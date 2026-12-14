@@ -1,0 +1,498 @@
+window.PVO = window.PVO || {};
+
+(function (PVO) {
+  'use strict';
+
+  const SAVE_KEY = 'pvo_sim_profile_v2';
+  const defaultProfile = {
+    dollars: 0,
+    totalKills: 0,
+    owned: {},
+    settings: {
+      sensitivity: 1.0,
+      volume: 78,
+      fov: 66,
+      invertY: false,
+      quality: 'high',
+      drawDistance: 'far',
+      language: 'ru',
+      difficulty: 'medium',
+      salvos: 10
+    }
+  };
+
+  function loadProfile() {
+    try {
+      const raw = localStorage.getItem(SAVE_KEY);
+      if (!raw) return JSON.parse(JSON.stringify(defaultProfile));
+      const parsed = JSON.parse(raw);
+      const settings = Object.assign({}, defaultProfile.settings, parsed.settings || {});
+      if (!['ru', 'ua', 'en'].includes(settings.language)) settings.language = defaultProfile.settings.language;
+      if (!['easy', 'medium', 'hard', 'dangerous'].includes(settings.difficulty)) settings.difficulty = defaultProfile.settings.difficulty;
+      if (![3, 5, 10, 15].includes(Number(settings.salvos))) settings.salvos = defaultProfile.settings.salvos;
+      settings.salvos = Number(settings.salvos);
+      return {
+        dollars: typeof parsed.dollars === 'number' ? parsed.dollars : 0,
+        totalKills: typeof parsed.totalKills === 'number' ? parsed.totalKills : 0,
+        owned: parsed.owned && typeof parsed.owned === 'object' ? parsed.owned : {},
+        settings
+      };
+    } catch (e) {
+      return JSON.parse(JSON.stringify(defaultProfile));
+    }
+  }
+
+  PVO.profile = loadProfile();
+
+  const translations = {
+    ru: {
+      documentTitle: 'Sky Keeper — симулятор ПВО',
+      loadingKicker: 'СИСТЕМА ЗАЩИТЫ ВОЗДУШНОГО ПРОСТРАНСТВА',
+      loadingStatus: 'СЕТЬ ПВО АКТИВНА',
+      loadingBoot: 'ПОДГОТОВКА СИСТЕМЫ',
+      loadingMission: 'РАЗВЁРТЫВАНИЕ СМЕНЫ',
+      menuSubtitle: 'Защита воздушного пространства',
+      startMission: 'Начать смену',
+      continueMission: 'Продолжить смену',
+      inventory: 'Инвентарь',
+      profile: 'Профиль',
+      settings: 'Настройки',
+      supportProject: 'Поддержать проект',
+      supportTitle: 'Поддержка проекта ↓',
+      supportDescription: 'Проект полностью разрабатывается в одиночку. Чтобы помочь его развитию — улучшать игровые системы, добавлять воздушные цели и системы ПВО, повышать реалистичность и выпускать плановые обновления почти каждый день — вы можете пожертвовать любую комфортную сумму в банку:',
+      donate: 'Пожертвовать',
+      donorListEmpty: 'Тут будут отображаться люди, которые сделали свой вклад',
+      placeFirst: '1 место',
+      placeSecond: '2 место',
+      placeThird: '3 место',
+      donorNote: 'Если вы хотите попасть в этот список, пожалуйста, указывайте свое имя или псевдоним в комментарии, когда отправляете донат в банку.',
+      balance: 'Баланс',
+      settingsTitle: 'НАСТРОЙКИ',
+      sensitivity: 'Чувствительность мыши',
+      volume: 'Громкость звука',
+      fov: 'Угол обзора FOV',
+      quality: 'Качество графики',
+      qualityLow: 'Низкое',
+      qualityMedium: 'Среднее',
+      qualityHigh: 'Высокое',
+      drawDistance: 'Дальность прорисовки',
+      distanceNear: '800 м',
+      distanceMedium: '1500 м',
+      distanceFar: '2200 м',
+      invertY: 'Инверсия оси Y',
+      language: 'Язык',
+      languageUa: 'Українська',
+      languageRu: 'Русский',
+      languageEn: 'English',
+      salvos: 'Количество залпов',
+      salvosHint: 'Один залп — 10 выстрелов. Больше залпов — больше боезапас.',
+      salvos3: '3 залпа',
+      salvos5: '5 залпов',
+      salvos10: '10 залпов',
+      salvos15: '15 залпов',
+      back: 'Назад',
+      inventoryTitle: 'ИНВЕНТАРЬ И СНАРЯЖЕНИЕ',
+      profileTitle: 'ПРОФИЛЬ',
+      profileKills: 'Сбито целей',
+      profileBalance: 'Баланс',
+      profileUpgrades: 'Улучшения',
+      authKicker: 'ЗАЩИЩЁННЫЙ ДОСТУП',
+      authTitle: 'ВХОД В SKY KEEPER',
+      authDescription: 'Войдите или создайте аккаунт, чтобы продолжить.',
+      authChecking: 'ПРОВЕРКА СОХРАНЁННОЙ СЕССИИ',
+      authEmail: 'Электронная почта',
+      authPassword: 'Пароль',
+      authSignIn: 'Войти',
+      authCreateAccount: 'Создать аккаунт',
+      authNeedAccount: 'Впервые здесь? Создать аккаунт',
+      authHaveAccount: 'Уже есть аккаунт? Войти',
+      authGoogle: 'Продолжить с Google',
+      authAnonymous: 'Войти анонимно',
+      authOr: 'ИЛИ',
+      authSignOut: 'Выйти из аккаунта',
+      authAccountLabel: 'АККАУНТ',
+      authAccountAnonymous: 'Анонимный защитник',
+      authLocalServerRequired: 'Для Firebase-входа откройте игру через localhost или HTTPS, не через file://.',
+      authErrorInvalidEmail: 'Введите корректный адрес электронной почты.',
+      authErrorWeakPassword: 'Пароль должен содержать не менее 6 символов.',
+      authErrorEmailInUse: 'Этот адрес уже зарегистрирован.',
+      authErrorCredential: 'Неверная почта или пароль.',
+      authErrorDomain: 'Этот домен не разрешён в Firebase Authentication.',
+      authErrorProvider: 'Этот способ входа отключён в Firebase Console.',
+      authErrorNetwork: 'Нет соединения с Firebase. Проверьте интернет.',
+      authErrorPopup: 'Не удалось открыть окно Google. Разрешите всплывающие окна.',
+      authErrorPopupClosed: 'Вход отменён.',
+      authErrorRate: 'Слишком много попыток. Попробуйте позже.',
+      authErrorGeneric: 'Не удалось выполнить вход. Попробуйте ещё раз.',
+      profileDisplayName: 'Имя в игре',
+      profileSaveName: 'Сохранить имя',
+      profileNameSaved: 'Имя сохранено.',
+      profileNameRequired: 'Укажите имя длиной от 1 до 32 символов.',
+      statWave: 'ВОЛНА',
+      statKills: 'СБИТО',
+      statActive: 'В ВОЗДУХЕ',
+      statMissed: 'ПРОРВАЛОСЬ',
+      statHealth: 'ЗДОРОВЬЕ',
+      heat: 'НАГРЕВ СТВОЛОВ',
+      ammo: 'ЗАЛПЫ',
+      ammoCount: '{current} / {max} · запас {reserve}',
+      controls1: 'МЫШЬ — обзор / наведение · ЛКМ — огонь · ПКМ — зум',
+      controls2: 'E / F — встать у турели / отойти · WASD + SHIFT + SPACE — ходьба · R — перезарядка · ESC — меню',
+      buy: 'КУПИТЬ ${price}',
+      equipped: 'УСТАНОВЛЕНО',
+      difficultyTitle: 'Сложность:',
+      difficultyEasy: 'Легкая',
+      difficultyEasyDesc: 'Скорость воздушных целей низкая, идеально для новичков',
+      difficultyMedium: 'Средняя',
+      difficultyMediumDesc: 'Скорость воздушных целей заметно быстрее, подходит для опытных ребят',
+      difficultyHard: 'Сложная',
+      difficultyHardDesc: 'Скорость воздушных целей очень большая, это для профессионалов',
+      difficultyDangerous: 'Опасная',
+      difficultyDangerousDesc: 'Сложно выжить, только экстремалы возьмутся',
+      waveFound: 'ВОЛНА {wave} — ОБНАРУЖЕНЫ ЦЕЛИ',
+      reloadHint: 'ПЕРЕЗАРЯДКА / ОХЛАЖДЕНИЕ...',
+      overheatedHint: 'ПЕРЕГРЕВ! НАЖМИТЕ [R]',
+      walkingHint: 'ВЫ ВНЕ ТУРЕЛИ — ПОДОЙДИТЕ И НАЖМИТЕ [E]',
+      lowAmmoHint: 'МАЛО БОЕПРИПАСОВ [R]',
+      interactHint: 'НАЖМИТЕ [E] ЧТОБЫ ЗАНЯТЬ МЕСТО У ПУЛЕМЁТА',
+      injured: 'ВЫ РАНЕНЫ',
+      deathMessage: 'Вы погибли, защищая мирное небо.',
+      deathMenu: 'В меню',
+      north: 'С',
+      northEast: 'СВ',
+      east: 'В',
+      southEast: 'ЮВ',
+      south: 'Ю',
+      southWest: 'ЮЗ',
+      west: 'З',
+      northWest: 'СЗ',
+      itemBeltName: 'Расширенная лента (300 патр.)',
+      itemBeltDesc: 'Увеличивает ёмкость короба с 200 до 300 патронов.',
+      itemCoolingName: 'Усиленный кожух охлаждения',
+      itemCoolingDesc: 'Снижает нагрев на 35% и ускоряет остывание стволов.',
+      itemOpticsName: 'Оптический модуль 3x',
+      itemOpticsDesc: 'Увеличенный зум через коллиматорный прицел (ПКМ).',
+      itemBztName: 'Патроны БЗТ-М (Усиленные)',
+      itemBztDesc: 'Повышенный урон: сбивает «Герань-2» за 2 попадания.'
+    },
+    ua: {
+      documentTitle: 'Sky Keeper — симулятор ППО',
+      loadingKicker: 'СИСТЕМА ЗАХИСТУ ПОВІТРЯНОГО ПРОСТОРУ',
+      loadingStatus: 'МЕРЕЖА ППО АКТИВНА',
+      loadingBoot: 'ПІДГОТОВКА СИСТЕМИ',
+      loadingMission: 'РОЗГОРТАННЯ ЗМІНИ',
+      menuSubtitle: 'Захист повітряного простору',
+      startMission: 'Почати зміну',
+      continueMission: 'Продовжити зміну',
+      inventory: 'Інвентар',
+      profile: 'Профіль',
+      settings: 'Налаштування',
+      supportProject: 'Підтримати проєкт',
+      supportTitle: 'Підтримка проєкту ↓',
+      supportDescription: 'Проєкт повністю розробляється самостійно. Щоб допомогти його розвитку — покращувати ігрові системи, додавати повітряні цілі та системи ППО, підвищувати реалістичність і випускати планові оновлення майже щодня — ви можете пожертвувати будь-яку комфортну суму в банку:',
+      donate: 'Зробити внесок',
+      donorListEmpty: 'Тут відображатимуться люди, які зробили свій внесок',
+      placeFirst: '1 місце',
+      placeSecond: '2 місце',
+      placeThird: '3 місце',
+      donorNote: 'Якщо ви хочете потрапити до цього списку, будь ласка, вкажіть своє ім’я або псевдонім у коментарі під час переказу донату на банку.',
+      balance: 'Баланс',
+      settingsTitle: 'НАЛАШТУВАННЯ',
+      sensitivity: 'Чутливість миші',
+      volume: 'Гучність звуку',
+      fov: 'Кут огляду FOV',
+      quality: 'Якість графіки',
+      qualityLow: 'Низька',
+      qualityMedium: 'Середня',
+      qualityHigh: 'Висока',
+      drawDistance: 'Дальність промальовування',
+      distanceNear: '800 м',
+      distanceMedium: '1500 м',
+      distanceFar: '2200 м',
+      invertY: 'Інверсія осі Y',
+      language: 'Мова',
+      languageUa: 'Українська',
+      languageRu: 'Російська',
+      languageEn: 'Англійська',
+      salvos: 'Кількість залпів',
+      salvosHint: 'Один залп — 10 пострілів. Більше залпів — більше боєзапасу.',
+      salvos3: '3 залпи',
+      salvos5: '5 залпів',
+      salvos10: '10 залпів',
+      salvos15: '15 залпів',
+      back: 'Назад',
+      inventoryTitle: 'ІНВЕНТАР І СПОРЯДЖЕННЯ',
+      profileTitle: 'ПРОФІЛЬ',
+      profileKills: 'Збито цілей',
+      profileBalance: 'Баланс',
+      profileUpgrades: 'Поліпшення',
+      authKicker: 'ЗАХИЩЕНИЙ ДОСТУП',
+      authTitle: 'ВХІД У SKY KEEPER',
+      authDescription: 'Увійдіть або створіть акаунт, щоб продовжити.',
+      authChecking: 'ПЕРЕВІРКА ЗБЕРЕЖЕНОЇ СЕСІЇ',
+      authEmail: 'Електронна пошта',
+      authPassword: 'Пароль',
+      authSignIn: 'Увійти',
+      authCreateAccount: 'Створити акаунт',
+      authNeedAccount: 'Вперше тут? Створити акаунт',
+      authHaveAccount: 'Вже маєте акаунт? Увійти',
+      authGoogle: 'Продовжити з Google',
+      authAnonymous: 'Увійти анонімно',
+      authOr: 'АБО',
+      authSignOut: 'Вийти з акаунта',
+      authAccountLabel: 'ОБЛІКОВИЙ ЗАПИС',
+      authAccountAnonymous: 'Анонімний захисник',
+      authLocalServerRequired: 'Для входу через Firebase відкрийте гру через localhost або HTTPS, а не через file://.',
+      authErrorInvalidEmail: 'Введіть коректну адресу електронної пошти.',
+      authErrorWeakPassword: 'Пароль має містити щонайменше 6 символів.',
+      authErrorEmailInUse: 'Цю адресу вже зареєстровано.',
+      authErrorCredential: 'Неправильна пошта або пароль.',
+      authErrorDomain: 'Цей домен не дозволений у Firebase Authentication.',
+      authErrorProvider: 'Цей спосіб входу вимкнений у Firebase Console.',
+      authErrorNetwork: 'Немає з’єднання з Firebase. Перевірте інтернет.',
+      authErrorPopup: 'Не вдалося відкрити вікно Google. Дозвольте спливні вікна.',
+      authErrorPopupClosed: 'Вхід скасовано.',
+      authErrorRate: 'Забагато спроб. Спробуйте пізніше.',
+      authErrorGeneric: 'Не вдалося увійти. Спробуйте ще раз.',
+      profileDisplayName: 'Ім’я у грі',
+      profileSaveName: 'Зберегти ім’я',
+      profileNameSaved: 'Ім’я збережено.',
+      profileNameRequired: 'Вкажіть ім’я довжиною від 1 до 32 символів.',
+      statWave: 'ХВИЛЯ',
+      statKills: 'ЗБИТО',
+      statActive: 'У ПОВІТРІ',
+      statMissed: 'ПРОРВАЛИСЯ',
+      statHealth: 'ЗДОРОВ’Я',
+      heat: 'НАГРІВ СТВОЛІВ',
+      ammo: 'ЗАЛПИ',
+      ammoCount: '{current} / {max} · запас {reserve}',
+      controls1: 'МИША — огляд / наведення · ЛКМ — вогонь · ПКМ — зум',
+      controls2: 'E / F — зайняти турель / відійти · WASD + SHIFT + SPACE — рух · R — перезаряджання · ESC — меню',
+      buy: 'КУПИТИ ${price}',
+      equipped: 'ВСТАНОВЛЕНО',
+      difficultyTitle: 'Складність:',
+      difficultyEasy: 'Легка',
+      difficultyEasyDesc: 'Швидкість повітряних цілей низька, ідеально для новачків',
+      difficultyMedium: 'Середня',
+      difficultyMediumDesc: 'Швидкість повітряних цілей помітно вища, підходить для досвідчених',
+      difficultyHard: 'Складна',
+      difficultyHardDesc: 'Швидкість повітряних цілей дуже висока, це для професіоналів',
+      difficultyDangerous: 'Небезпечна',
+      difficultyDangerousDesc: 'Вижити складно, лише екстремали наважаться',
+      waveFound: 'ХВИЛЯ {wave} — ВИЯВЛЕНО ЦІЛІ',
+      reloadHint: 'ПЕРЕЗАРЯДЖАННЯ / ОХОЛОДЖЕННЯ...',
+      overheatedHint: 'ПЕРЕГРІВ! НАТИСНІТЬ [R]',
+      walkingHint: 'ВИ ПОЗА ТУРЕЛЛЮ — ПІДІЙДІТЬ І НАТИСНІТЬ [E]',
+      lowAmmoHint: 'МАЛО БОЄПРИПАСІВ [R]',
+      interactHint: 'НАТИСНІТЬ [E], ЩОБ ЗАЙНЯТИ МІСЦЕ БІЛЯ КУЛЕМЕТА',
+      injured: 'ВАС ПОРАНЕНО',
+      deathMessage: 'Ви загинули, захищаючи мирне небо.',
+      deathMenu: 'До меню',
+      north: 'Пн',
+      northEast: 'ПнСх',
+      east: 'Сх',
+      southEast: 'ПдСх',
+      south: 'Пд',
+      southWest: 'ПдЗх',
+      west: 'Зх',
+      northWest: 'ПнЗх',
+      itemBeltName: 'Розширена стрічка (300 патр.)',
+      itemBeltDesc: 'Збільшує місткість короба з 200 до 300 набоїв.',
+      itemCoolingName: 'Посилений кожух охолодження',
+      itemCoolingDesc: 'Зменшує нагрів на 35% і прискорює охолодження стволів.',
+      itemOpticsName: 'Оптичний модуль 3x',
+      itemOpticsDesc: 'Збільшення через коліматорний приціл (ПКМ).',
+      itemBztName: 'Набої БЗТ-М (Посилені)',
+      itemBztDesc: 'Підвищена шкода: збиває «Герань-2» за 2 влучання.'
+    },
+    en: {
+      documentTitle: 'Sky Keeper — Air Defense Simulator',
+      loadingKicker: 'AIRSPACE DEFENSE SYSTEM',
+      loadingStatus: 'AIR DEFENSE NETWORK ONLINE',
+      loadingBoot: 'INITIALIZING SYSTEM',
+      loadingMission: 'PREPARING SHIFT',
+      menuSubtitle: 'Defend the skies',
+      startMission: 'Start mission',
+      continueMission: 'Continue mission',
+      inventory: 'Inventory',
+      profile: 'Profile',
+      settings: 'Settings',
+      supportProject: 'Support project',
+      supportTitle: 'Support the project ↓',
+      supportDescription: 'This project is developed entirely by one person. To help it grow—with gameplay improvements, new aerial targets and air-defense systems, greater realism, and planned updates almost every day—you can donate any amount you are comfortable with to the jar:',
+      donate: 'Donate',
+      donorListEmpty: 'This is where people who have supported the project will be featured',
+      placeFirst: '1st place',
+      placeSecond: '2nd place',
+      placeThird: '3rd place',
+      donorNote: 'To be included on this list, please add your name or nickname in the comment when donating to the jar.',
+      balance: 'Balance',
+      settingsTitle: 'SETTINGS',
+      sensitivity: 'Mouse sensitivity',
+      volume: 'Volume',
+      fov: 'Field of view',
+      quality: 'Graphics quality',
+      qualityLow: 'Low',
+      qualityMedium: 'Medium',
+      qualityHigh: 'High',
+      drawDistance: 'Draw distance',
+      distanceNear: '800 m',
+      distanceMedium: '1500 m',
+      distanceFar: '2200 m',
+      invertY: 'Invert Y axis',
+      language: 'Language',
+      languageUa: 'Ukrainian',
+      languageRu: 'Russian',
+      languageEn: 'English',
+      salvos: 'Number of salvos',
+      salvosHint: 'One salvo is 10 shots. More salvos mean more ammunition.',
+      salvos3: '3 salvos',
+      salvos5: '5 salvos',
+      salvos10: '10 salvos',
+      salvos15: '15 salvos',
+      back: 'Back',
+      inventoryTitle: 'INVENTORY & EQUIPMENT',
+      profileTitle: 'PROFILE',
+      profileKills: 'Targets destroyed',
+      profileBalance: 'Balance',
+      profileUpgrades: 'Upgrades',
+      authKicker: 'SECURE ACCESS',
+      authTitle: 'SIGN IN TO SKY KEEPER',
+      authDescription: 'Sign in or create an account to continue.',
+      authChecking: 'CHECKING SAVED SESSION',
+      authEmail: 'Email address',
+      authPassword: 'Password',
+      authSignIn: 'Sign in',
+      authCreateAccount: 'Create account',
+      authNeedAccount: 'New here? Create an account',
+      authHaveAccount: 'Already have an account? Sign in',
+      authGoogle: 'Continue with Google',
+      authAnonymous: 'Continue anonymously',
+      authOr: 'OR',
+      authSignOut: 'Sign out',
+      authAccountLabel: 'ACCOUNT',
+      authAccountAnonymous: 'Anonymous defender',
+      authLocalServerRequired: 'For Firebase sign-in, open the game through localhost or HTTPS, not file://.',
+      authErrorInvalidEmail: 'Enter a valid email address.',
+      authErrorWeakPassword: 'Password must be at least 6 characters.',
+      authErrorEmailInUse: 'This email is already registered.',
+      authErrorCredential: 'Incorrect email or password.',
+      authErrorDomain: 'This domain is not authorized in Firebase Authentication.',
+      authErrorProvider: 'This sign-in method is disabled in Firebase Console.',
+      authErrorNetwork: 'Could not connect to Firebase. Check your internet connection.',
+      authErrorPopup: 'Could not open the Google sign-in window. Allow pop-ups.',
+      authErrorPopupClosed: 'Sign-in was cancelled.',
+      authErrorRate: 'Too many attempts. Try again later.',
+      authErrorGeneric: 'Could not sign in. Please try again.',
+      profileDisplayName: 'In-game name',
+      profileSaveName: 'Save name',
+      profileNameSaved: 'Name saved.',
+      profileNameRequired: 'Enter a name between 1 and 32 characters.',
+      statWave: 'WAVE',
+      statKills: 'DESTROYED',
+      statActive: 'AIRBORNE',
+      statMissed: 'GOT THROUGH',
+      statHealth: 'HEALTH',
+      heat: 'BARREL HEAT',
+      ammo: 'SALVOS',
+      ammoCount: '{current} / {max} · reserve {reserve}',
+      controls1: 'MOUSE — aim · LMB — fire · RMB — zoom',
+      controls2: 'E / F — mount / leave turret · WASD + SHIFT + SPACE — move · R — reload · ESC — menu',
+      buy: 'BUY ${price}',
+      equipped: 'EQUIPPED',
+      difficultyTitle: 'Difficulty:',
+      difficultyEasy: 'Easy',
+      difficultyEasyDesc: 'Air targets move slowly, ideal for beginners',
+      difficultyMedium: 'Medium',
+      difficultyMediumDesc: 'Air targets are noticeably faster, suited to experienced players',
+      difficultyHard: 'Hard',
+      difficultyHardDesc: 'Air targets are very fast; intended for professionals',
+      difficultyDangerous: 'Dangerous',
+      difficultyDangerousDesc: 'Survival is difficult; only daredevils should try',
+      waveFound: 'WAVE {wave} — TARGETS DETECTED',
+      reloadHint: 'RELOADING / COOLING...',
+      overheatedHint: 'OVERHEATED! PRESS [R]',
+      walkingHint: 'AWAY FROM TURRET — APPROACH AND PRESS [E]',
+      lowAmmoHint: 'LOW AMMO [R]',
+      interactHint: 'PRESS [E] TO TAKE THE GUNNER POSITION',
+      injured: 'YOU ARE WOUNDED',
+      deathMessage: 'You died defending peaceful skies.',
+      deathMenu: 'Main menu',
+      north: 'N',
+      northEast: 'NE',
+      east: 'E',
+      southEast: 'SE',
+      south: 'S',
+      southWest: 'SW',
+      west: 'W',
+      northWest: 'NW',
+      itemBeltName: 'Extended belt (300 rounds)',
+      itemBeltDesc: 'Increases belt capacity from 200 to 300 rounds.',
+      itemCoolingName: 'Enhanced cooling jacket',
+      itemCoolingDesc: 'Reduces heat by 35% and cools the barrels faster.',
+      itemOpticsName: '3x optical module',
+      itemOpticsDesc: 'Increased zoom through the reflex sight (RMB).',
+      itemBztName: 'Enhanced BZT-M ammunition',
+      itemBztDesc: 'Increased damage: destroys a Geran-2 in 2 hits.'
+    }
+  };
+
+  PVO.t = function (key, values) {
+    const language = PVO.profile.settings.language;
+    const dictionary = translations[language] || translations.ru;
+    let text = dictionary[key] || translations.ru[key] || key;
+    if (values) {
+      text = text.replace(/\{(\w+)\}/g, (match, name) =>
+        Object.prototype.hasOwnProperty.call(values, name) ? values[name] : match
+      );
+    }
+    return text;
+  };
+
+  PVO.applyLanguage = function () {
+    const language = translations[PVO.profile.settings.language] ? PVO.profile.settings.language : 'ru';
+    PVO.profile.settings.language = language;
+    document.documentElement.lang = language === 'ua' ? 'uk' : language;
+    document.title = PVO.t('documentTitle');
+    document.querySelectorAll('[data-i18n]').forEach(element => {
+      element.textContent = PVO.t(element.dataset.i18n);
+    });
+    document.querySelectorAll('.language-option').forEach(button => {
+      const selected = button.dataset.language === language;
+      button.classList.toggle('active', selected);
+      button.setAttribute('aria-pressed', selected ? 'true' : 'false');
+      const labelKey = { ua: 'languageUa', ru: 'languageRu', en: 'languageEn' }[button.dataset.language];
+      button.setAttribute('aria-label', PVO.t(labelKey));
+      button.setAttribute('title', PVO.t(labelKey));
+    });
+    if (PVO.ui && PVO.ui.refreshLanguage) PVO.ui.refreshLanguage();
+    if (PVO.auth && PVO.auth.refreshLanguage) PVO.auth.refreshLanguage();
+  };
+
+  PVO.saveProfile = function () {
+    try {
+      localStorage.setItem(SAVE_KEY, JSON.stringify(PVO.profile));
+    } catch (e) {}
+  };
+
+  PVO.INVENTORY_ITEMS = [
+    { id: 'belt300', icon: 'fa-boxes-stacked', nameKey: 'itemBeltName', descKey: 'itemBeltDesc', price: 500 },
+    { id: 'cooling', icon: 'fa-snowflake', nameKey: 'itemCoolingName', descKey: 'itemCoolingDesc', price: 750 },
+    { id: 'optics', icon: 'fa-binoculars', nameKey: 'itemOpticsName', descKey: 'itemOpticsDesc', price: 600 },
+    { id: 'bzt', icon: 'fa-bullseye', nameKey: 'itemBztName', descKey: 'itemBztDesc', price: 1000 }
+  ];
+
+  PVO.DONORS = []; // Add { name: 'Display name' } entries in leaderboard order.
+
+  PVO.updateMoneyUI = function () {
+    const txt = '$' + PVO.profile.dollars.toLocaleString('en-US');
+    const menuEl = document.getElementById('menu-money');
+    const hudEl = document.getElementById('hud-money');
+    const profileEl = document.getElementById('profile-money');
+    if (menuEl) menuEl.textContent = txt;
+    if (hudEl) hudEl.textContent = txt;
+    if (profileEl) profileEl.textContent = txt;
+  };
+
+  PVO.applyLanguage();
+})(window.PVO);

@@ -1,0 +1,840 @@
+(function (PVO) {
+  'use strict';
+
+  PVO.initWorld();
+  PVO.initEntities();
+  PVO.ui.initMenuBindings();
+
+  const scene = PVO.scene;
+  const renderer = PVO.renderer;
+  const canvas = PVO.canvas;
+  const sound = PVO.sound;
+  const baseHeight = PVO.baseHeight;
+
+  const camera = new THREE.PerspectiveCamera(PVO.profile.settings.fov, window.innerWidth / window.innerHeight, 0.08, 2200);
+  PVO.camera = camera;
+  PVO.applyViewDistance = function () {
+    const presets = {
+      near: { far: 800, fogDensity: 0.0019 },
+      medium: { far: 1500, fogDensity: 0.0013 },
+      far: { far: 2200, fogDensity: 0.00105 }
+    };
+    const preset = presets[PVO.profile.settings.drawDistance] || presets.far;
+    camera.far = preset.far;
+    camera.updateProjectionMatrix();
+    if (scene.fog && 'density' in scene.fog) scene.fog.density = preset.fogDensity;
+  };
+  PVO.applyViewDistance();
+  const turretCamLocalPos = new THREE.Vector3(0, 0.20, 0.36);
+
+  const difficultyPresets = {
+    easy: { minSpeed: 12, maxSpeed: 17, attackChance: 0, deathChance: 0 },
+    medium: { minSpeed: 20, maxSpeed: 29, attackChance: 0.08, deathChance: 0.12 },
+    hard: { minSpeed: 32, maxSpeed: 44, attackChance: 0.5, deathChance: 0.24 },
+    dangerous: { minSpeed: 48, maxSpeed: 65, attackChance: 0.82, deathChance: 0.4 }
+  };
+
+  const state = {
+    playing: false,
+    onTurret: true,
+    walkPos: new THREE.Vector3(0, baseHeight + 1.75, 3.4),
+    walkVelY: 0,
+    grounded: true,
+
+    wave: 1,
+    kills: 0,
+    missed: 0,
+    health: 100,
+    dead: false,
+    missionStarted: false,
+    difficulty: PVO.profile.settings.difficulty || 'medium',
+    dronesToSpawn: 0,
+    spawnTimer: 0,
+    waveCooldown: 0,
+
+    yaw: 0,
+    pitch: 0.14,
+    targetYaw: 0,
+    targetPitch: 0.14,
+    lockAcquiredAt: 0,
+
+    zoomed: false,
+    firing: false,
+    fireTimer: 0,
+    barrelIdx: 0,
+    shotCounter: 0,
+
+    ammo: PVO.profile.owned.belt300 ? 300 : 200,
+    maxAmmo: PVO.profile.owned.belt300 ? 300 : 200,
+    reserveAmmo: 0,
+    reloading: false,
+    reloadTimer: 0,
+
+    heat: 0,
+    overheated: false,
+
+    shake: 0,
+    nextDroneId: 1
+  };
+  PVO.state = state;
+
+  PVO.applyUpgrades = function () {
+    state.maxAmmo = PVO.profile.owned.belt300 ? 300 : 200;
+    if (state.ammo > state.maxAmmo) state.ammo = state.maxAmmo;
+  };
+
+  const keys = {};
+  const drones = [];
+  const bullets = [];
+  const casings = [];
+  const particles = [];
+  const particlePool = [];
+  const particleLimit = 260;
+  const shockwaves = [];
+
+  function attachCameraToTurret() {
+    if (camera.parent !== PVO.turretPitch) {
+      scene.remove(camera);
+      PVO.turretPitch.add(camera);
+    }
+    camera.position.copy(turretCamLocalPos);
+    camera.rotation.set(0, 0, 0);
+    state.onTurret = true;
+  }
+
+  function detachCameraToWalk() {
+    const worldPos = new THREE.Vector3();
+    camera.getWorldPosition(worldPos);
+    if (camera.parent) camera.parent.remove(camera);
+    scene.add(camera);
+
+    const groundY = PVO.getTerrainHeight(worldPos.x, worldPos.z);
+    state.walkPos.set(worldPos.x, Math.max(groundY + 1.75, worldPos.y), worldPos.z);
+    state.walkVelY = 0;
+    state.onTurret = false;
+    state.firing = false;
+    state.zoomed = false;
+    camera.position.copy(state.walkPos);
+  }
+  attachCameraToTurret();
+
+  const bulletGeo = new THREE.BoxGeometry(0.06, 0.06, 0.9);
+  const tracerGeo = new THREE.BoxGeometry(0.11, 0.11, 4.8);
+  const bulletMat = new THREE.MeshBasicMaterial({ color: 0xffe8a3 });
+  const tracerMat = new THREE.MeshBasicMaterial({ color: 0xff5a22 });
+  const casingGeo = new THREE.CylinderGeometry(0.011, 0.011, 0.075, 6);
+  const particleGeo = new THREE.DodecahedronGeometry(0.5, 0);
+  const sparkGeo = new THREE.BoxGeometry(0.12, 0.12, 0.45);
+  const ringGeo = new THREE.RingGeometry(0.8, 1.15, 24);
+
+  function spawnParticle(pos, vel, color, size, life, gravity = -3.5, isSmoke = false) {
+    if (particles.length >= particleLimit) return;
+    let particle = particlePool.pop();
+    if (!particle) {
+      const material = new THREE.MeshBasicMaterial({
+        transparent: true, depthWrite: false
+      });
+      particle = {
+        mesh: new THREE.Mesh(particleGeo, material),
+        vel: new THREE.Vector3()
+      };
+      scene.add(particle.mesh);
+    }
+    particle.mesh.geometry = isSmoke ? particleGeo : sparkGeo;
+    particle.mesh.material.color.setHex(color);
+    particle.mesh.material.opacity = isSmoke ? 0.68 : 0.95;
+    particle.mesh.position.copy(pos);
+    particle.mesh.scale.setScalar(size);
+    particle.mesh.rotation.set(Math.random() * 6, Math.random() * 6, Math.random() * 6);
+    particle.mesh.visible = true;
+    particle.vel.copy(vel);
+    particle.life = life;
+    particle.maxLife = life;
+    particle.gravity = gravity;
+    particle.isSmoke = isSmoke;
+    particle.size = size;
+    particles.push(particle);
+  }
+
+  function spawnExplosion(pos, isMidAir = false) {
+    const camWorld = new THREE.Vector3();
+    camera.getWorldPosition(camWorld);
+    const dist = pos.distanceTo(camWorld);
+    sound.playExplosion(dist);
+    if (dist < 220) state.shake = Math.min(0.55, state.shake + (1 - dist / 220) * 0.42);
+
+    const rMat = new THREE.MeshBasicMaterial({
+      color: isMidAir ? 0xffdf88 : 0xffc978,
+      transparent: true, opacity: 0.85,
+      side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false
+    });
+    const ring = new THREE.Mesh(ringGeo, rMat);
+    ring.position.copy(pos);
+    ring.lookAt(camWorld);
+    scene.add(ring);
+    shockwaves.push({ mesh: ring, life: 0.52, maxLife: 0.52 });
+
+    const fireCount = isMidAir ? 18 : 14;
+    for (let i = 0; i < fireCount; i++) {
+      const v = new THREE.Vector3(Math.random() - 0.5, Math.random() - 0.35, Math.random() - 0.5)
+        .normalize().multiplyScalar(10 + Math.random() * 32);
+      spawnParticle(pos, v, i % 2 ? 0xff7b1a : 0xffe066, 1.6 + Math.random() * 2.7, 0.6 + Math.random() * 0.45, isMidAir ? -1.5 : 2.5, true);
+    }
+    for (let i = 0; i < 12; i++) {
+      const v = new THREE.Vector3(Math.random() - 0.5, Math.random() * 0.7, Math.random() - 0.5)
+        .normalize().multiplyScalar(5 + Math.random() * 18);
+      spawnParticle(pos, v, 0x22201e, 2.2 + Math.random() * 3.2, 1.7 + Math.random() * 1.4, 2.8, true);
+    }
+    for (let i = 0; i < 10; i++) {
+      const v = new THREE.Vector3(Math.random() - 0.5, Math.random() * 0.6, Math.random() - 0.5)
+        .normalize().multiplyScalar(18 + Math.random() * 48);
+      spawnParticle(pos, v, 0xffaa33, 1.0 + Math.random() * 0.85, 1.3 + Math.random() * 1.1, -18, false);
+    }
+  }
+
+  function spawnCasing(barrelIdx) {
+    if (casings.length > 48) {
+      const old = casings.shift();
+      scene.remove(old.mesh);
+    }
+    const mesh = new THREE.Mesh(casingGeo, PVO.brassMat);
+    const localPos = new THREE.Vector3(barrelIdx === 0 ? -0.22 : 0.22, 0.04, -0.14);
+    PVO.gunGroup.localToWorld(localPos);
+    mesh.position.copy(localPos);
+
+    const sideDir = new THREE.Vector3(barrelIdx === 0 ? -1 : 1, 0.65 + Math.random() * 0.4, 0.25 + Math.random() * 0.3)
+      .applyQuaternion(PVO.turretYaw.quaternion)
+      .normalize()
+      .multiplyScalar(2.4 + Math.random() * 1.1);
+
+    scene.add(mesh);
+    casings.push({
+      mesh,
+      vel: sideDir,
+      rotVel: new THREE.Vector3(Math.random() * 18, Math.random() * 18, Math.random() * 18),
+      life: 1.5
+    });
+  }
+
+  function fireShot() {
+    if (!state.onTurret) return;
+    if (state.reloading || state.overheated || state.ammo <= 0) {
+      if (state.ammo <= 0 && !state.reloading) startReload();
+      return;
+    }
+
+    state.ammo--;
+    state.shotCounter++;
+    state.barrelIdx = 1 - state.barrelIdx;
+    const idx = state.barrelIdx;
+    const isTracer = (state.shotCounter % 3 === 0);
+
+    const heatStep = PVO.profile.owned.cooling ? 1.5 : 2.35;
+    state.heat = Math.min(100, state.heat + heatStep);
+    if (state.heat >= 100) {
+      state.overheated = true;
+      sound.playReloadCool();
+    }
+
+    PVO.barrelAssemblies[idx].recoil = 0.14;
+    const flash = PVO.muzzleFlashMeshes[idx];
+    flash.visible = true;
+    flash.rotation.z = Math.random() * Math.PI;
+    flash.scale.setScalar(0.85 + Math.random() * 0.45);
+    setTimeout(() => { flash.visible = false; }, 38);
+
+    PVO.muzzleLight.intensity = 7.5;
+    state.shake = Math.min(0.10, state.shake + 0.018);
+
+    sound.playShot(idx);
+    spawnCasing(idx);
+
+    const startPos = PVO.muzzleLocalPositions[idx].clone();
+    PVO.gunGroup.localToWorld(startPos);
+
+    const aimPoint = new THREE.Vector3(0, 0.20, -240);
+    PVO.turretPitch.localToWorld(aimPoint);
+    const dir = aimPoint.sub(startPos).normalize();
+
+    const spread = state.zoomed ? 0.0020 : 0.0035;
+    dir.x += (Math.random() - 0.5) * spread;
+    dir.y += (Math.random() - 0.5) * spread;
+    dir.z += (Math.random() - 0.5) * spread;
+    dir.normalize();
+
+    const mesh = new THREE.Mesh(isTracer ? tracerGeo : bulletGeo, isTracer ? tracerMat : bulletMat);
+    mesh.position.copy(startPos);
+    mesh.lookAt(startPos.clone().add(dir));
+    scene.add(mesh);
+
+    bullets.push({
+      mesh,
+      pos: startPos.clone(),
+      prevPos: startPos.clone(),
+      vel: dir.multiplyScalar(430),
+      life: 2.6,
+      isTracer
+    });
+  }
+
+  function startReload() {
+    if (state.reloading) return;
+    if (state.reserveAmmo <= 0 && state.heat < 10) return;
+    if (state.ammo === state.maxAmmo && state.heat < 10) return;
+    state.reloading = true;
+    state.reloadTimer = 1.65;
+    sound.playReloadCool();
+  }
+
+  function takeImpactDamage() {
+    if (state.dead) return;
+    state.missed++;
+    const difficulty = difficultyPresets[state.difficulty] || difficultyPresets.medium;
+    if (Math.random() < difficulty.deathChance) state.health = 0;
+    else state.health = Math.max(0, state.health - 40);
+    PVO.ui.triggerDamageFlash();
+    PVO.ui.updateHealth(state.health);
+
+    if (state.health <= 0) {
+      state.dead = true;
+      state.missionStarted = false;
+      state.firing = false;
+      state.zoomed = false;
+      PVO.ui.showDeathScreen();
+      if (document.pointerLockElement === canvas) document.exitPointerLock();
+    } else {
+      PVO.ui.showInjured();
+    }
+  }
+
+  function awardKillDollars(amount) {
+    PVO.profile.dollars += amount;
+    PVO.profile.totalKills++;
+    PVO.saveProfile();
+    PVO.updateMoneyUI();
+    PVO.ui.showRewardPopup(amount);
+  }
+
+  function startWave(waveNum) {
+    state.wave = waveNum;
+    state.dronesToSpawn = 4 + waveNum * 2;
+    state.spawnTimer = 1.2;
+    PVO.ui.showBanner(PVO.t('waveFound', { wave: waveNum }));
+  }
+
+  function clearMissionEntities() {
+    drones.forEach(drone => scene.remove(drone.mesh));
+    drones.length = 0;
+    bullets.forEach(bullet => scene.remove(bullet.mesh));
+    bullets.length = 0;
+    casings.forEach(casing => scene.remove(casing.mesh));
+    casings.length = 0;
+    particles.forEach(particle => {
+      particle.mesh.visible = false;
+      particlePool.push(particle);
+    });
+    particles.length = 0;
+    shockwaves.forEach(wave => {
+      scene.remove(wave.mesh);
+      wave.mesh.material.dispose();
+    });
+    shockwaves.length = 0;
+  }
+
+  PVO.startMission = function (difficulty) {
+    const selectedDifficulty = difficultyPresets[difficulty] ? difficulty : 'medium';
+    const savedSalvos = Number(PVO.profile.settings.salvos);
+    const selectedSalvos = [3, 5, 10, 15].includes(savedSalvos) ? savedSalvos : 10;
+    clearMissionEntities();
+    state.difficulty = selectedDifficulty;
+    state.missionStarted = true;
+    state.dead = false;
+    state.health = 100;
+    state.wave = 0;
+    state.kills = 0;
+    state.missed = 0;
+    state.waveCooldown = 0;
+    state.firing = false;
+    state.zoomed = false;
+    state.reloading = false;
+    state.reloadTimer = 0;
+    state.fireTimer = 0;
+    state.overheated = false;
+    state.heat = 0;
+    state.shake = 0;
+    state.maxAmmo = PVO.profile.owned.belt300 ? 300 : 200;
+    state.ammo = Math.min(selectedSalvos * 10, state.maxAmmo);
+    state.reserveAmmo = Math.max(0, selectedSalvos * 10 - state.ammo);
+    PVO.ui.updateHealth(state.health);
+    startWave(1);
+  }
+
+  function spawnDroneGroup() {
+    const groupSize = (state.wave >= 2 && state.dronesToSpawn >= 2 && Math.random() < 0.45)
+      ? Math.min(state.dronesToSpawn, 2 + (Math.random() < 0.35 ? 1 : 0))
+      : 1;
+
+    const spawnAngle = Math.random() * Math.PI * 2;
+    const spawnDist = 520 + Math.random() * 120;
+    const baseAlt = 42 + Math.random() * 115;
+    const difficulty = difficultyPresets[state.difficulty] || difficultyPresets.medium;
+    const speed = difficulty.minSpeed + Math.random() * (difficulty.maxSpeed - difficulty.minSpeed) +
+      Math.min(5, (state.wave - 1) * 0.7);
+
+    const modeRoll = Math.random();
+    let mode = 'flyby';
+    if (modeRoll < difficulty.attackChance) mode = 'attack';
+    else if (modeRoll < difficulty.attackChance + 0.38) mode = 'weave';
+
+    const missOffset = mode === 'attack'
+      ? new THREE.Vector3(0, baseHeight + 3, 0)
+      : new THREE.Vector3(
+          Math.cos(spawnAngle + Math.PI + (Math.random() - 0.5) * 0.55) * 600,
+          baseAlt + (Math.random() - 0.5) * 28,
+          Math.sin(spawnAngle + Math.PI + (Math.random() - 0.5) * 0.55) * 600
+        );
+
+    const passAngle = spawnAngle + Math.PI / 2;
+    const passOffset = mode === 'attack' ? 0 : (Math.random() < 0.5 ? -1 : 1) * (35 + Math.random() * 85);
+    const droneMaxHp = PVO.profile.owned.bzt ? 2 : 3;
+
+    for (let i = 0; i < groupSize; i++) {
+      state.dronesToSpawn--;
+      const formOff = new THREE.Vector3(
+        Math.cos(passAngle) * (i * 22 - (groupSize - 1) * 11),
+        (i % 2) * 8,
+        Math.sin(passAngle) * (i * 22 - (groupSize - 1) * 11)
+      );
+
+      const startPos = new THREE.Vector3(
+        Math.cos(spawnAngle) * spawnDist + Math.cos(passAngle) * passOffset,
+        baseHeight + baseAlt,
+        Math.sin(spawnAngle) * spawnDist + Math.sin(passAngle) * passOffset
+      ).add(formOff);
+
+      const endPos = missOffset.clone().add(
+        mode === 'attack' ? new THREE.Vector3(0, 0, 0) : new THREE.Vector3(Math.cos(passAngle) * passOffset, 0, Math.sin(passAngle) * passOffset)
+      ).add(formOff);
+
+      const dir = endPos.clone().sub(startPos).normalize();
+      const mesh = PVO.createGeran2Mesh();
+      mesh.position.copy(startPos);
+      scene.add(mesh);
+
+      drones.push({
+        id: state.nextDroneId++,
+        mesh,
+        pos: startPos,
+        vel: dir.multiplyScalar(speed),
+        baseDir: dir.clone().normalize(),
+        speed,
+        hp: droneMaxHp,
+        maxHp: droneMaxHp,
+        mode,
+        phase: Math.random() * Math.PI * 2,
+        alive: true,
+        dying: false,
+        spinRate: 0,
+        smokeTimer: 0,
+        age: 0
+      });
+    }
+  }
+
+  function getDistanceToTurret() {
+    const turretWorld = new THREE.Vector3();
+    PVO.turretBase.getWorldPosition(turretWorld);
+    return Math.hypot(state.walkPos.x - turretWorld.x, state.walkPos.z - turretWorld.z);
+  }
+
+  // Input & Pointer Lock
+  document.addEventListener('pointerlockchange', () => {
+    const locked = (document.pointerLockElement === canvas);
+    state.playing = locked;
+    PVO.ui.overlay.style.display = locked ? 'none' : 'flex';
+    PVO.ui.hud.style.display = locked ? 'block' : 'none';
+    if (locked) {
+      state.lockAcquiredAt = performance.now();
+      state.targetYaw = state.yaw;
+      state.targetPitch = state.pitch;
+      if (!state.missionStarted && !state.dead) PVO.startMission(PVO.profile.settings.difficulty);
+    } else {
+      state.firing = false;
+      state.zoomed = false;
+      Object.keys(keys).forEach(k => { keys[k] = false; });
+      if (state.dead) {
+        PVO.ui.overlay.style.display = 'none';
+        PVO.ui.hud.style.display = 'none';
+        return;
+      }
+      PVO.ui.showMenuScreen('main');
+      PVO.ui.refreshLanguage();
+    }
+  });
+
+  document.addEventListener('mousemove', (e) => {
+    if (!state.playing) return;
+    if (performance.now() - state.lockAcquiredAt < 140) return;
+
+    const mx = e.movementX || 0;
+    const my = e.movementY || 0;
+    if (Math.abs(mx) > 95 || Math.abs(my) > 95) return;
+
+    const baseSens = state.onTurret ? (state.zoomed ? 0.0008 : 0.0017) : 0.0019;
+    const sens = baseSens * PVO.profile.settings.sensitivity;
+    const inv = PVO.profile.settings.invertY ? -1 : 1;
+
+    state.targetYaw -= mx * sens;
+    const minPitch = state.onTurret ? -0.32 : -1.25;
+    const maxPitch = state.onTurret ?  1.38 :  1.35;
+    state.targetPitch = THREE.MathUtils.clamp(state.targetPitch - my * sens * inv, minPitch, maxPitch);
+  });
+
+  window.addEventListener('mousedown', (e) => {
+    if (!state.playing) return;
+    if (e.button === 0 && state.onTurret) state.firing = true;
+    if (e.button === 2 && state.onTurret) state.zoomed = true;
+  });
+
+  window.addEventListener('mouseup', (e) => {
+    if (e.button === 0) state.firing = false;
+    if (e.button === 2) state.zoomed = false;
+  });
+
+  window.addEventListener('contextmenu', (e) => e.preventDefault());
+
+  window.addEventListener('keydown', (e) => {
+    keys[e.code] = true;
+    if (!state.playing) return;
+
+    if (e.code === 'KeyR' && state.onTurret) startReload();
+
+    if (e.code === 'KeyE' || e.code === 'KeyF') {
+      if (state.onTurret) detachCameraToWalk();
+      else if (getDistanceToTurret() <= 5.2) attachCameraToTurret();
+    }
+
+    if (e.code === 'Space' && !state.onTurret && state.grounded) {
+      state.walkVelY = 7.2;
+      state.grounded = false;
+    }
+  });
+
+  window.addEventListener('keyup', (e) => { keys[e.code] = false; });
+
+  window.addEventListener('resize', () => {
+    camera.aspect = window.innerWidth / window.innerHeight;
+    camera.updateProjectionMatrix();
+    renderer.setSize(window.innerWidth, window.innerHeight);
+  });
+
+  // Main Loop
+  const clock = new THREE.Clock();
+  const tmpSeg = new THREE.Vector3();
+  const tmpToCenter = new THREE.Vector3();
+  const tmpClosest = new THREE.Vector3();
+  const listenerPos = new THREE.Vector3();
+  const listenerRight = new THREE.Vector3();
+  const moveForward = new THREE.Vector3();
+  const moveRight = new THREE.Vector3();
+
+  function segmentHitsSphere(p0, p1, center, radius) {
+    tmpSeg.subVectors(p1, p0);
+    const segLenSq = tmpSeg.lengthSq();
+    if (segLenSq < 1e-6) return p0.distanceTo(center) <= radius;
+    tmpToCenter.subVectors(center, p0);
+    const t = THREE.MathUtils.clamp(tmpToCenter.dot(tmpSeg) / segLenSq, 0, 1);
+    tmpClosest.copy(p0).addScaledVector(tmpSeg, t);
+    return tmpClosest.distanceTo(center) <= radius;
+  }
+
+  function animate() {
+    requestAnimationFrame(animate);
+    const dt = Math.min(clock.getDelta(), 0.05);
+    PVO.windUniform.value += dt;
+    PVO.skyUniforms.uTime.value += dt;
+
+    const smoothFactor = 1 - Math.exp(-32 * dt);
+    state.yaw += (state.targetYaw - state.yaw) * smoothFactor;
+    state.pitch += (state.targetPitch - state.pitch) * smoothFactor;
+
+    const zoomFov = PVO.profile.owned.optics ? 22 : 30;
+    const targetFov = (state.onTurret && state.zoomed) ? zoomFov : PVO.profile.settings.fov;
+    camera.fov = THREE.MathUtils.lerp(camera.fov, targetFov, dt * 12);
+    camera.updateProjectionMatrix();
+
+    state.shake = Math.max(0, state.shake - dt * 1.4);
+    const shakeX = (Math.random() - 0.5) * state.shake * 0.06;
+    const shakeY = (Math.random() - 0.5) * state.shake * 0.06;
+
+    if (state.onTurret) {
+      PVO.turretYaw.rotation.y = state.yaw + shakeX;
+      PVO.turretPitch.rotation.x = state.pitch + shakeY;
+      camera.position.copy(turretCamLocalPos);
+      camera.rotation.set(0, 0, 0);
+    } else {
+      if (state.playing) {
+        const speed = (keys['ShiftLeft'] || keys['ShiftRight']) ? 10.5 : 5.6;
+        moveForward.set(-Math.sin(state.yaw), 0, -Math.cos(state.yaw));
+        moveRight.set(Math.cos(state.yaw), 0, -Math.sin(state.yaw));
+
+        let fwd = 0, str = 0;
+        if (keys['KeyW'] || keys['ArrowUp']) fwd += 1;
+        if (keys['KeyS'] || keys['ArrowDown']) fwd -= 1;
+        if (keys['KeyD'] || keys['ArrowRight']) str += 1;
+        if (keys['KeyA'] || keys['ArrowLeft']) str -= 1;
+
+        if (fwd !== 0 || str !== 0) {
+          const len = Math.hypot(fwd, str);
+          fwd /= len; str /= len;
+          state.walkPos.x += (moveForward.x * fwd + moveRight.x * str) * speed * dt;
+          state.walkPos.z += (moveForward.z * fwd + moveRight.z * str) * speed * dt;
+          state.walkPos.x = THREE.MathUtils.clamp(state.walkPos.x, -720, 720);
+          state.walkPos.z = THREE.MathUtils.clamp(state.walkPos.z, -720, 720);
+        }
+
+        const dx = state.walkPos.x - PVO.pickupGroup.position.x;
+        const dz = state.walkPos.z - PVO.pickupGroup.position.z;
+        const distPickup = Math.hypot(dx, dz);
+        if (distPickup < 2.55 && distPickup > 0.001) {
+          state.walkPos.x = PVO.pickupGroup.position.x + (dx / distPickup) * 2.55;
+          state.walkPos.z = PVO.pickupGroup.position.z + (dz / distPickup) * 2.55;
+        }
+
+        state.walkVelY -= 19.6 * dt;
+        state.walkPos.y += state.walkVelY * dt;
+        const groundEyeY = PVO.getTerrainHeight(state.walkPos.x, state.walkPos.z) + 1.75;
+        if (state.walkPos.y <= groundEyeY) {
+          state.walkPos.y = groundEyeY;
+          state.walkVelY = 0;
+          state.grounded = true;
+        }
+      }
+
+      camera.position.set(state.walkPos.x + shakeX, state.walkPos.y + shakeY, state.walkPos.z);
+      camera.rotation.order = 'YXZ';
+      camera.rotation.y = state.yaw;
+      camera.rotation.x = state.pitch;
+    }
+
+    PVO.muzzleLight.intensity = Math.max(0, PVO.muzzleLight.intensity - dt * 75);
+    for (let i = 0; i < PVO.barrelAssemblies.length; i++) {
+      const ba = PVO.barrelAssemblies[i];
+      ba.recoil = THREE.MathUtils.lerp(ba.recoil, 0, dt * 22);
+      ba.group.position.z = ba.recoil;
+      PVO.ammoBeltLinks[i].position.y = (state.onTurret && state.firing && !state.reloading && !state.overheated)
+        ? Math.sin(PVO.windUniform.value * 55 + i) * 0.012 : 0;
+    }
+
+    if (state.playing) {
+      PVO.ui.tickHitmarker(dt);
+
+      if (state.reloading) {
+        state.reloadTimer -= dt;
+        state.heat = Math.max(0, state.heat - dt * 65);
+        if (state.reloadTimer <= 0) {
+          state.reloading = false;
+          const loaded = Math.min(state.maxAmmo - state.ammo, state.reserveAmmo);
+          state.ammo += loaded;
+          state.reserveAmmo -= loaded;
+          state.overheated = false;
+        }
+      } else {
+        const coolMult = PVO.profile.owned.cooling ? 1.45 : 1.0;
+        const coolRate = (state.firing ? 4.5 : (state.overheated ? 26 : 19)) * coolMult;
+        state.heat = Math.max(0, state.heat - dt * coolRate);
+        if (state.overheated && state.heat <= 25) state.overheated = false;
+      }
+
+      state.fireTimer -= dt;
+      if (state.onTurret && state.firing && state.fireTimer <= 0) {
+        fireShot();
+        state.fireTimer = 0.092;
+      }
+
+      if (state.dronesToSpawn > 0) {
+        state.spawnTimer -= dt;
+        if (state.spawnTimer <= 0) {
+          spawnDroneGroup();
+          state.spawnTimer = Math.max(2.2, 5.2 - state.wave * 0.25) + Math.random() * 2.2;
+        }
+      } else if (drones.filter(d => d.alive).length === 0) {
+        state.waveCooldown += dt;
+        if (state.waveCooldown > 3.2) {
+          state.waveCooldown = 0;
+          startWave(state.wave + 1);
+        }
+      }
+
+      for (let i = drones.length - 1; i >= 0; i--) {
+        const d = drones[i];
+        if (!d.alive) {
+          scene.remove(d.mesh);
+          drones.splice(i, 1);
+          continue;
+        }
+        d.age += dt;
+        d.mesh.userData.prop.rotation.z += dt * 45;
+
+        if (d.dying) {
+          d.vel.y -= 16 * dt;
+          d.pos.addScaledVector(d.vel, dt);
+          d.mesh.position.copy(d.pos);
+          d.mesh.rotation.z += d.spinRate * dt;
+          d.mesh.rotation.x += 0.9 * dt;
+
+          d.smokeTimer -= dt;
+          if (d.smokeTimer <= 0) {
+            d.smokeTimer = 0.04;
+            spawnParticle(d.pos, new THREE.Vector3((Math.random() - 0.5) * 4, 2, (Math.random() - 0.5) * 4), 0x262422, 1.4, 1.1, 1.5, true);
+            spawnParticle(d.pos, new THREE.Vector3((Math.random() - 0.5) * 3, 1, (Math.random() - 0.5) * 3), 0xff6b1a, 0.9, 0.35, 1.0, true);
+          }
+
+          const groundY = PVO.getTerrainHeight(d.pos.x, d.pos.z);
+          if (d.pos.y <= groundY + 1.5 || d.age > 99) {
+            spawnExplosion(d.pos, false);
+            d.alive = false;
+          }
+        } else {
+          if (d.mode === 'weave') {
+            const perp = new THREE.Vector3(-d.baseDir.z, 0, d.baseDir.x);
+            const sway = Math.sin(d.age * 1.15 + d.phase) * 14;
+            d.vel.copy(d.baseDir).multiplyScalar(d.speed).addScaledVector(perp, sway);
+          } else if (d.mode === 'attack') {
+            const target = new THREE.Vector3(0, baseHeight + 2.2, 0);
+            const desired = target.sub(d.pos).normalize().multiplyScalar(d.speed * 1.08);
+            d.vel.lerp(desired, dt * 1.6);
+          }
+
+          d.pos.addScaledVector(d.vel, dt);
+          d.mesh.position.copy(d.pos);
+          d.mesh.lookAt(d.pos.clone().sub(d.vel));
+
+          if (d.hp < d.maxHp) {
+            d.smokeTimer -= dt;
+            if (d.smokeTimer <= 0) {
+              d.smokeTimer = 0.06;
+              spawnParticle(d.pos, new THREE.Vector3(0, 1.5, 0), 0x3b3835, 0.9, 0.9, 1.0, true);
+            }
+          }
+
+          if (d.mode === 'attack' && d.pos.distanceTo(PVO.pickupGroup.position) < 9.5) {
+            spawnExplosion(d.pos, true);
+            takeImpactDamage();
+            d.alive = false;
+          } else if (d.pos.length() > 740 && d.age > 5) {
+            state.missed++;
+            d.alive = false;
+          }
+        }
+      }
+
+      for (let i = bullets.length - 1; i >= 0; i--) {
+        const b = bullets[i];
+        b.prevPos.copy(b.pos);
+        b.vel.y -= 13.5 * dt;
+        b.vel.multiplyScalar(1 - 0.04 * dt);
+        b.pos.addScaledVector(b.vel, dt);
+        b.life -= dt;
+
+        b.mesh.position.copy(b.pos);
+        b.mesh.lookAt(b.pos.clone().add(b.vel));
+
+        let hit = false;
+        for (const d of drones) {
+          if (!d.alive) continue;
+          if (segmentHitsSphere(b.prevPos, b.pos, d.pos, 3.3)) {
+            hit = true;
+            d.hp--;
+            for (let s = 0; s < 8; s++) {
+              const sv = new THREE.Vector3(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5)
+                .normalize().multiplyScalar(14 + Math.random() * 24);
+              spawnParticle(b.pos, sv, 0xffe066, 0.7, 0.25 + Math.random() * 0.2, -12, false);
+            }
+
+            if (d.hp <= 0 && !d.dying) {
+              state.kills++;
+              PVO.ui.triggerHitmarker(true);
+              sound.playHit(true);
+              awardKillDollars(d.mode === 'attack' ? 300 : 250);
+
+              d.dying = true;
+              d.spinRate = (Math.random() < 0.5 ? -1 : 1) * (3.5 + Math.random() * 3.5);
+              d.vel.multiplyScalar(0.65);
+            } else {
+              PVO.ui.triggerHitmarker(false);
+              sound.playHit(false);
+            }
+            break;
+          }
+        }
+
+        if (hit || b.life <= 0 || b.pos.y < PVO.getTerrainHeight(b.pos.x, b.pos.z)) {
+          scene.remove(b.mesh);
+          bullets.splice(i, 1);
+        }
+      }
+
+      for (let i = casings.length - 1; i >= 0; i--) {
+        const c = casings[i];
+        c.life -= dt;
+        c.vel.y -= 9.8 * dt;
+        c.mesh.position.addScaledVector(c.vel, dt);
+        c.mesh.rotation.x += c.rotVel.x * dt;
+        c.mesh.rotation.y += c.rotVel.y * dt;
+        c.mesh.rotation.z += c.rotVel.z * dt;
+        if (c.mesh.position.y < baseHeight + 0.98) {
+          c.mesh.position.y = baseHeight + 0.98;
+          c.vel.y *= -0.35;
+          c.vel.x *= 0.6;
+          c.vel.z *= 0.6;
+        }
+        if (c.life <= 0) {
+          scene.remove(c.mesh);
+          casings.splice(i, 1);
+        }
+      }
+
+      for (let i = particles.length - 1; i >= 0; i--) {
+        const p = particles[i];
+        p.life -= dt;
+        if (p.life <= 0) {
+          p.mesh.visible = false;
+          particlePool.push(p);
+          particles.splice(i, 1);
+          continue;
+        }
+        p.vel.y += p.gravity * dt;
+        p.mesh.position.addScaledVector(p.vel, dt);
+        const frac = p.life / p.maxLife;
+        p.mesh.material.opacity = frac * (p.isSmoke ? 0.68 : 0.95);
+        if (p.isSmoke) p.mesh.scale.setScalar(p.size * (1 + (1 - frac) * 1.8));
+      }
+
+      for (let i = shockwaves.length - 1; i >= 0; i--) {
+        const s = shockwaves[i];
+        s.life -= dt;
+        if (s.life <= 0) {
+          scene.remove(s.mesh);
+          s.mesh.material.dispose();
+          shockwaves.splice(i, 1);
+          continue;
+        }
+        const p = 1 - s.life / s.maxLife;
+        s.mesh.scale.setScalar(1 + p * 28);
+        s.mesh.material.opacity = (1 - p) * 0.78;
+      }
+
+      PVO.ui.updateHUD(state, drones, getDistanceToTurret());
+    }
+
+    camera.getWorldPosition(listenerPos);
+    listenerRight.set(1, 0, 0).applyQuaternion(camera.getWorldQuaternion(new THREE.Quaternion()));
+    sound.updateDrones(drones, listenerPos, listenerRight, !state.playing);
+
+    renderer.render(scene, camera);
+  }
+
+  animate();
+  PVO.ui.completeInitialLoad();
+})(window.PVO);

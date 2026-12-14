@@ -1,0 +1,212 @@
+window.PVO = window.PVO || {};
+
+(function (PVO) {
+  'use strict';
+
+  class SoundEngine {
+    constructor() {
+      this.ctx = null;
+      this.noiseBuf = null;
+      this.master = null;
+      this.droneChannels = [];
+      this.enabled = false;
+      this.reloadAudioFailed = false;
+      this.reloadAudio = new Audio();
+      this.reloadAudio.preload = 'auto';
+      this.reloadAudio.addEventListener('error', () => {
+        this.reloadAudioFailed = true;
+        console.error('Unable to load reload audio:', this.reloadAudio.currentSrc);
+      });
+    }
+
+    init() {
+      if (!this.reloadAudio.src) this.reloadAudio.src = encodeURI('звук перезарядки.mp3');
+      if (this.ctx) {
+        if (this.ctx.state === 'suspended') this.ctx.resume();
+        this.setVolume(PVO.profile.settings.volume / 100);
+        return;
+      }
+      const AC = window.AudioContext || window.webkitAudioContext;
+      this.ctx = new AC();
+      this.master = this.ctx.createGain();
+      this.master.gain.value = PVO.profile.settings.volume / 100;
+      this.setVolume(PVO.profile.settings.volume / 100);
+      this.master.connect(this.ctx.destination);
+
+      const sr = this.ctx.sampleRate;
+      this.noiseBuf = this.ctx.createBuffer(1, sr * 2.5, sr);
+      const data = this.noiseBuf.getChannelData(0);
+      for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
+
+      for (let i = 0; i < 4; i++) {
+        const osc = this.ctx.createOscillator();
+        osc.type = 'sawtooth';
+        osc.frequency.value = 115;
+
+        const osc2 = this.ctx.createOscillator();
+        osc2.type = 'square';
+        osc2.frequency.value = 57.5;
+
+        const filter = this.ctx.createBiquadFilter();
+        filter.type = 'bandpass';
+        filter.frequency.value = 380;
+        filter.Q.value = 2.2;
+
+        const gain = this.ctx.createGain();
+        gain.gain.value = 0.0001;
+
+        const panner = this.ctx.createStereoPanner();
+        panner.pan.value = 0;
+
+        osc.connect(filter);
+        osc2.connect(filter);
+        filter.connect(gain);
+        gain.connect(panner);
+        panner.connect(this.master);
+
+        osc.start();
+        osc2.start();
+        this.droneChannels.push({ osc, osc2, filter, gain, panner });
+      }
+      this.enabled = true;
+    }
+
+    setVolume(v) {
+      const volume = Math.max(0, Math.min(1, v));
+      if (this.master) this.master.gain.value = volume;
+      this.reloadAudio.volume = volume;
+    }
+
+    playShot(barrelIdx) {
+      if (!this.enabled) return;
+      const now = this.ctx.currentTime;
+      const src = this.ctx.createBufferSource();
+      src.buffer = this.noiseBuf;
+      const bp = this.ctx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.setValueAtTime(1150 + (barrelIdx ? 75 : -55) + Math.random() * 130, now);
+      bp.Q.value = 0.85;
+      const ng = this.ctx.createGain();
+      ng.gain.setValueAtTime(0.42, now);
+      ng.gain.exponentialRampToValueAtTime(0.001, now + 0.13);
+      src.connect(bp); bp.connect(ng); ng.connect(this.master);
+      src.start(now, Math.random() * 1.2, 0.14);
+
+      const osc = this.ctx.createOscillator();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(155 + Math.random() * 18, now);
+      osc.frequency.exponentialRampToValueAtTime(34, now + 0.11);
+      const og = this.ctx.createGain();
+      og.gain.setValueAtTime(0.54, now);
+      og.gain.exponentialRampToValueAtTime(0.001, now + 0.12);
+      osc.connect(og); og.connect(this.master);
+      osc.start(now); osc.stop(now + 0.13);
+    }
+
+    playHit(isKill) {
+      if (!this.enabled) return;
+      const now = this.ctx.currentTime;
+      const osc = this.ctx.createOscillator();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(isKill ? 920 : 1450, now);
+      osc.frequency.exponentialRampToValueAtTime(isKill ? 480 : 900, now + 0.06);
+      const g = this.ctx.createGain();
+      g.gain.setValueAtTime(isKill ? 0.18 : 0.11, now);
+      g.gain.exponentialRampToValueAtTime(0.001, now + 0.07);
+      osc.connect(g); g.connect(this.master);
+      osc.start(now); osc.stop(now + 0.08);
+    }
+
+    playExplosion(distance) {
+      if (!this.enabled) return;
+      const delay = Math.min(0.65, distance / 460);
+      const now = this.ctx.currentTime + delay;
+      const atten = Math.max(0.24, Math.min(1.0, 310 / (distance + 80)));
+
+      const sub = this.ctx.createOscillator();
+      sub.type = 'sine';
+      sub.frequency.setValueAtTime(115, now);
+      sub.frequency.exponentialRampToValueAtTime(20, now + 0.95);
+      const sg = this.ctx.createGain();
+      sg.gain.setValueAtTime(1.0 * atten, now);
+      sg.gain.exponentialRampToValueAtTime(0.001, now + 1.05);
+      sub.connect(sg); sg.connect(this.master);
+      sub.start(now); sub.stop(now + 1.1);
+
+      const crackSrc = this.ctx.createBufferSource();
+      crackSrc.buffer = this.noiseBuf;
+      const hp = this.ctx.createBiquadFilter();
+      hp.type = 'bandpass';
+      hp.frequency.setValueAtTime(950, now);
+      hp.Q.value = 0.65;
+      const cg = this.ctx.createGain();
+      cg.gain.setValueAtTime(0.75 * atten, now);
+      cg.gain.exponentialRampToValueAtTime(0.001, now + 0.35);
+      crackSrc.connect(hp); hp.connect(cg); cg.connect(this.master);
+      crackSrc.start(now, Math.random() * 0.8, 0.38);
+
+      const roarSrc = this.ctx.createBufferSource();
+      roarSrc.buffer = this.noiseBuf;
+      const lp = this.ctx.createBiquadFilter();
+      lp.type = 'lowpass';
+      lp.frequency.setValueAtTime(560 * atten + 140, now);
+      lp.frequency.exponentialRampToValueAtTime(68, now + 1.55);
+      const rg = this.ctx.createGain();
+      rg.gain.setValueAtTime(0.85 * atten, now);
+      rg.gain.exponentialRampToValueAtTime(0.001, now + 1.65);
+      roarSrc.connect(lp); lp.connect(rg); rg.connect(this.master);
+      roarSrc.start(now, Math.random() * 0.6, 1.7);
+    }
+
+    playReloadCool() {
+      if (!this.enabled || this.reloadAudioFailed) return;
+      this.reloadAudio.pause();
+      this.reloadAudio.currentTime = 0;
+      const playback = this.reloadAudio.play();
+      if (playback) playback.catch(error => {
+        this.reloadAudioFailed = true;
+        console.error('Unable to play reload audio:', error);
+      });
+    }
+
+    updateDrones(drones, listenerPos, listenerRight, isPaused) {
+      if (!this.enabled) return;
+      const now = this.ctx.currentTime;
+      if (isPaused) {
+        for (const ch of this.droneChannels) ch.gain.gain.setTargetAtTime(0.0001, now, 0.08);
+        return;
+      }
+
+      const active = drones
+        .filter(d => d.alive && !d.dying)
+        .map(d => ({ d, dist: d.pos.distanceTo(listenerPos) }))
+        .sort((a, b) => a.dist - b.dist);
+
+      for (let i = 0; i < this.droneChannels.length; i++) {
+        const ch = this.droneChannels[i];
+        if (i < active.length && active[i].dist < 620) {
+          const { d, dist } = active[i];
+          const toDrone = d.pos.clone().sub(listenerPos).normalize();
+          const radialVel = d.vel.dot(toDrone);
+          const speedOfSound = 340;
+          const doppler = THREE.MathUtils.clamp(speedOfSound / (speedOfSound + radialVel), 0.72, 1.38);
+
+          const baseFreq = (118 + (d.id % 5) * 4.5) * doppler;
+          ch.osc.frequency.setTargetAtTime(baseFreq, now, 0.06);
+          ch.osc2.frequency.setTargetAtTime(baseFreq * 0.5, now, 0.06);
+          ch.filter.frequency.setTargetAtTime(320 + (1 - Math.min(1, dist / 600)) * 550, now, 0.08);
+
+          const vol = Math.pow(Math.max(0, 1 - dist / 620), 2.1) * 0.14;
+          ch.gain.gain.setTargetAtTime(Math.max(0.0001, vol), now, 0.08);
+
+          const pan = THREE.MathUtils.clamp(toDrone.dot(listenerRight), -0.95, 0.95);
+          ch.panner.pan.setTargetAtTime(pan, now, 0.06);
+        } else {
+          ch.gain.gain.setTargetAtTime(0.0001, now, 0.12);
+        }
+      }
+    }
+  }
+
+  PVO.sound = new SoundEngine();
+})(window.PVO);

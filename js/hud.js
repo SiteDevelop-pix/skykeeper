@@ -1,0 +1,456 @@
+window.PVO = window.PVO || {};
+
+(function (PVO) {
+  'use strict';
+
+  const compassCanvas = document.getElementById('compass-canvas');
+  const cctx = compassCanvas.getContext('2d');
+  const radarCanvas = document.getElementById('radar-canvas');
+  const rctx = radarCanvas.getContext('2d');
+  const hitmarkerEl = document.getElementById('hitmarker');
+  const damageVig = document.getElementById('damage-vignette');
+  const interactPrompt = document.getElementById('interact-prompt');
+
+  const overlay = document.getElementById('overlay');
+  const hud = document.getElementById('hud');
+  const loadingScreen = document.getElementById('loading-screen');
+  const loadingCaption = document.getElementById('loading-caption');
+  const loadingCaptionText = loadingCaption.querySelector('[data-i18n]');
+  const menuMain = document.getElementById('menu-main');
+  const panelSettings = document.getElementById('panel-settings');
+  const panelInventory = document.getElementById('panel-inventory');
+  const panelProfile = document.getElementById('panel-profile');
+  const panelDifficulty = document.getElementById('panel-difficulty');
+  const panelSupport = document.getElementById('panel-support');
+  const deathScreen = document.getElementById('death-screen');
+  const btnPlay = document.getElementById('btn-play');
+
+  let hitmarkerTimer = 0;
+  let rewardTimeout = null;
+  let loadingTimer = null;
+  const loadingStartedAt = performance.now();
+
+  PVO.ui = {
+    overlay,
+    hud,
+    btnPlay,
+
+    showMenuScreen(screen) {
+      menuMain.style.display = screen === 'main' ? 'flex' : 'none';
+      panelSettings.style.display = screen === 'settings' ? 'block' : 'none';
+      panelInventory.style.display = screen === 'inventory' ? 'block' : 'none';
+      panelProfile.style.display = screen === 'profile' ? 'block' : 'none';
+      panelDifficulty.style.display = screen === 'difficulty' ? 'block' : 'none';
+      panelSupport.style.display = screen === 'support' ? 'block' : 'none';
+      if (screen === 'inventory') PVO.ui.renderInventory();
+      if (screen === 'profile') PVO.ui.renderProfile();
+      if (screen === 'support') PVO.ui.renderSupport();
+    },
+
+    showLoading(message, duration = 1000) {
+      clearTimeout(loadingTimer);
+      loadingCaptionText.textContent = message;
+      loadingScreen.classList.remove('is-hidden');
+      loadingTimer = setTimeout(() => PVO.ui.hideLoading(), duration);
+    },
+
+    hideLoading() {
+      clearTimeout(loadingTimer);
+      loadingScreen.classList.add('is-hidden');
+    },
+
+    showDeathScreen() {
+      PVO.ui.hideLoading();
+      overlay.style.display = 'none';
+      hud.style.display = 'none';
+      deathScreen.style.display = 'flex';
+    },
+
+    hideDeathScreen() {
+      deathScreen.style.display = 'none';
+    },
+
+    updateHealth(health) {
+      document.getElementById('health-value').textContent = Math.ceil(health);
+      document.getElementById('health-fill').style.width = health + '%';
+    },
+
+    refreshLanguage() {
+      if (PVO.state) {
+        const key = PVO.state.missionStarted && !PVO.state.dead ? 'continueMission' : 'startMission';
+        btnPlay.querySelector('[data-i18n]').textContent = PVO.t(key);
+      }
+      if (panelInventory.style.display === 'block') PVO.ui.renderInventory();
+      if (panelProfile.style.display === 'block') PVO.ui.renderProfile();
+    },
+
+    completeInitialLoad() {
+      const remaining = Math.max(0, 1400 - (performance.now() - loadingStartedAt));
+      loadingTimer = setTimeout(() => PVO.ui.hideLoading(), remaining);
+    },
+
+    renderInventory() {
+      const list = document.getElementById('inv-list');
+      list.innerHTML = '';
+      PVO.INVENTORY_ITEMS.forEach(item => {
+        const isOwned = !!PVO.profile.owned[item.id];
+        const row = document.createElement('div');
+        row.className = 'inv-item' + (isOwned ? ' owned' : '');
+
+        const info = document.createElement('div');
+        info.className = 'inv-info';
+        const itemIcon = document.createElement('i');
+        itemIcon.className = `fa-solid ${item.icon} inv-icon`;
+        itemIcon.setAttribute('aria-hidden', 'true');
+        const itemText = document.createElement('div');
+        itemText.className = 'inv-text';
+        const itemName = document.createElement('b');
+        itemName.textContent = PVO.t(item.nameKey);
+        const itemDescription = document.createElement('span');
+        itemDescription.textContent = PVO.t(item.descKey);
+        itemText.append(itemName, itemDescription);
+        info.append(itemIcon, itemText);
+
+        const btn = document.createElement('button');
+        if (isOwned) {
+          btn.className = 'inv-btn equipped';
+          const icon = document.createElement('i');
+          icon.className = 'fa-solid fa-check';
+          icon.setAttribute('aria-hidden', 'true');
+          const label = document.createElement('span');
+          label.textContent = PVO.t('equipped');
+          btn.append(icon, label);
+        } else {
+          btn.className = 'inv-btn buy';
+          const icon = document.createElement('i');
+          icon.className = 'fa-solid fa-cart-shopping';
+          icon.setAttribute('aria-hidden', 'true');
+          const label = document.createElement('span');
+          label.textContent = PVO.t('buy', { price: item.price });
+          btn.append(icon, label);
+          btn.disabled = PVO.profile.dollars < item.price;
+          btn.addEventListener('click', () => {
+            if (PVO.profile.dollars >= item.price) {
+              PVO.profile.dollars -= item.price;
+              PVO.profile.owned[item.id] = true;
+              PVO.saveProfile();
+              PVO.applyUpgrades();
+              PVO.updateMoneyUI();
+              PVO.ui.renderInventory();
+            }
+          });
+        }
+
+        row.appendChild(info);
+        row.appendChild(btn);
+        list.appendChild(row);
+      });
+    },
+
+    renderProfile() {
+      const locale = { ru: 'ru-RU', ua: 'uk-UA', en: 'en-US' }[PVO.profile.settings.language] || 'ru-RU';
+      document.getElementById('profile-kills').textContent = PVO.profile.totalKills.toLocaleString(locale);
+      document.getElementById('profile-money').textContent = '$' + PVO.profile.dollars.toLocaleString('en-US');
+      document.getElementById('profile-upgrades').textContent = PVO.INVENTORY_ITEMS.filter(item => PVO.profile.owned[item.id]).length;
+      if (PVO.auth && PVO.auth.renderProfile) PVO.auth.renderProfile();
+    },
+
+    renderSupport() {
+      [1, 2, 3].forEach(place => {
+        const donor = PVO.DONORS[place - 1];
+        const name = donor && typeof donor.name === 'string' ? donor.name.trim() : '';
+        const nameElement = document.getElementById(`donor-name-${place}`);
+        nameElement.textContent = name || '—';
+        nameElement.parentElement.classList.toggle('has-donor', !!name);
+      });
+    },
+
+    initMenuBindings() {
+      const setSens = document.getElementById('set-sens');
+      const setVol = document.getElementById('set-vol');
+      const setFov = document.getElementById('set-fov');
+      const setInvert = document.getElementById('set-invert');
+      const setQuality = document.getElementById('set-quality');
+      const setDistance = document.getElementById('set-distance');
+      const salvoButtons = document.querySelectorAll('.salvo-option');
+      const languageButtons = document.querySelectorAll('.language-option');
+
+      setSens.value = PVO.profile.settings.sensitivity;
+      document.getElementById('val-sens').textContent = Number(PVO.profile.settings.sensitivity).toFixed(1);
+      setVol.value = PVO.profile.settings.volume;
+      document.getElementById('val-vol').textContent = PVO.profile.settings.volume;
+      setFov.value = PVO.profile.settings.fov;
+      document.getElementById('val-fov').textContent = PVO.profile.settings.fov;
+      setInvert.checked = !!PVO.profile.settings.invertY;
+      setQuality.value = PVO.profile.settings.quality;
+      setDistance.value = PVO.profile.settings.drawDistance;
+      salvoButtons.forEach(button => {
+        const selected = Number(button.dataset.salvos) === Number(PVO.profile.settings.salvos);
+        button.classList.toggle('active', selected);
+        button.setAttribute('aria-pressed', selected ? 'true' : 'false');
+      });
+
+      PVO.updateMoneyUI();
+
+      setSens.addEventListener('input', () => {
+        PVO.profile.settings.sensitivity = parseFloat(setSens.value);
+        document.getElementById('val-sens').textContent = PVO.profile.settings.sensitivity.toFixed(1);
+        PVO.saveProfile();
+      });
+      setVol.addEventListener('input', () => {
+        PVO.profile.settings.volume = parseInt(setVol.value, 10);
+        document.getElementById('val-vol').textContent = PVO.profile.settings.volume;
+        PVO.sound.setVolume(PVO.profile.settings.volume / 100);
+        PVO.saveProfile();
+      });
+      setFov.addEventListener('input', () => {
+        PVO.profile.settings.fov = parseInt(setFov.value, 10);
+        document.getElementById('val-fov').textContent = PVO.profile.settings.fov;
+        PVO.saveProfile();
+      });
+      setQuality.addEventListener('change', () => {
+        PVO.profile.settings.quality = setQuality.value;
+        PVO.saveProfile();
+        PVO.applyGraphicsSettings();
+      });
+      setDistance.addEventListener('change', () => {
+        PVO.profile.settings.drawDistance = setDistance.value;
+        PVO.saveProfile();
+        PVO.applyViewDistance();
+      });
+      salvoButtons.forEach(button => button.addEventListener('click', () => {
+        PVO.profile.settings.salvos = Number(button.dataset.salvos);
+        PVO.saveProfile();
+        salvoButtons.forEach(option => {
+          const selected = option === button;
+          option.classList.toggle('active', selected);
+          option.setAttribute('aria-pressed', selected ? 'true' : 'false');
+        });
+      }));
+      languageButtons.forEach(button => button.addEventListener('click', () => {
+        PVO.profile.settings.language = button.dataset.language;
+        PVO.saveProfile();
+        PVO.applyLanguage();
+      }));
+      setInvert.addEventListener('change', () => {
+        PVO.profile.settings.invertY = setInvert.checked;
+        PVO.saveProfile();
+      });
+
+      btnPlay.addEventListener('click', () => {
+        if (PVO.state.missionStarted && !PVO.state.dead) {
+          PVO.sound.init();
+          PVO.ui.showLoading(PVO.t('loadingMission'), 1100);
+          PVO.canvas.requestPointerLock();
+        } else {
+          PVO.ui.showMenuScreen('difficulty');
+        }
+      });
+      document.querySelectorAll('.difficulty-card').forEach(button => button.addEventListener('click', () => {
+        const difficulty = button.dataset.difficulty;
+        PVO.profile.settings.difficulty = difficulty;
+        PVO.saveProfile();
+        PVO.startMission(difficulty);
+        PVO.sound.init();
+        PVO.ui.showLoading(PVO.t('loadingMission'), 1100);
+        PVO.canvas.requestPointerLock();
+      }));
+      document.getElementById('btn-difficulty-back').addEventListener('click', () => PVO.ui.showMenuScreen('main'));
+      document.getElementById('btn-settings').addEventListener('click', () => PVO.ui.showMenuScreen('settings'));
+      document.getElementById('btn-inventory').addEventListener('click', () => PVO.ui.showMenuScreen('inventory'));
+      document.getElementById('btn-profile').addEventListener('click', () => PVO.ui.showMenuScreen('profile'));
+      document.getElementById('btn-support').addEventListener('click', () => PVO.ui.showMenuScreen('support'));
+      document.getElementById('btn-settings-back').addEventListener('click', () => PVO.ui.showMenuScreen('main'));
+      document.getElementById('btn-inv-back').addEventListener('click', () => PVO.ui.showMenuScreen('main'));
+      document.getElementById('btn-profile-back').addEventListener('click', () => PVO.ui.showMenuScreen('main'));
+      document.getElementById('btn-support-back').addEventListener('click', () => PVO.ui.showMenuScreen('main'));
+      document.getElementById('btn-death-menu').addEventListener('click', () => {
+        PVO.ui.hideDeathScreen();
+        PVO.state.dead = false;
+        PVO.state.missionStarted = false;
+        PVO.ui.overlay.style.display = 'flex';
+        PVO.ui.showMenuScreen('main');
+        PVO.ui.refreshLanguage();
+      });
+      PVO.applyLanguage();
+    },
+
+    showBanner(text) {
+      const el = document.getElementById('wave-banner');
+      el.textContent = text;
+      el.style.opacity = '1';
+      setTimeout(() => { el.style.opacity = '0'; }, 2400);
+    },
+
+    showRewardPopup(amount) {
+      const pop = document.getElementById('reward-popup');
+      pop.textContent = `+$${amount}`;
+      pop.style.opacity = '1';
+      pop.style.transform = 'translate(-50%, -14px)';
+      clearTimeout(rewardTimeout);
+      rewardTimeout = setTimeout(() => {
+        pop.style.opacity = '0';
+        pop.style.transform = 'translate(-50%, 0)';
+      }, 850);
+    },
+
+    triggerHitmarker(isKill) {
+      hitmarkerEl.classList.toggle('kill', isKill);
+      hitmarkerEl.style.opacity = '1';
+      hitmarkerEl.style.transform = 'translate(-50%, -50%) scale(1.15)';
+      hitmarkerTimer = isKill ? 0.24 : 0.12;
+    },
+
+    tickHitmarker(dt) {
+      if (hitmarkerTimer > 0) {
+        hitmarkerTimer -= dt;
+        if (hitmarkerTimer <= 0) {
+          hitmarkerEl.style.opacity = '0';
+          hitmarkerEl.style.transform = 'translate(-50%, -50%) scale(0.9)';
+        }
+      }
+    },
+
+    triggerDamageFlash() {
+      damageVig.style.opacity = '1';
+      PVO.state.shake = 0.4;
+      setTimeout(() => { damageVig.style.opacity = '0'; }, 350);
+    },
+
+    showInjured() {
+      PVO.ui.showBanner(PVO.t('injured'));
+    },
+
+    updateHUD(state, drones, distToTurret) {
+      document.getElementById('stat-wave').textContent = state.wave;
+      document.getElementById('stat-kills').textContent = state.kills;
+      document.getElementById('stat-active').textContent = drones.filter(d => d.alive && !d.dying).length;
+      document.getElementById('stat-missed').textContent = state.missed;
+      PVO.ui.updateHealth(state.health);
+
+      const heatPct = Math.round(state.heat);
+      document.getElementById('heat-pct').textContent = heatPct + '%';
+      document.getElementById('heat-fill').style.width = heatPct + '%';
+      document.getElementById('ammo-count').textContent = PVO.t('ammoCount', {
+        current: state.ammo,
+        max: state.maxAmmo,
+        reserve: state.reserveAmmo
+      });
+
+      const hint = document.getElementById('reload-hint');
+      if (state.reloading) hint.textContent = PVO.t('reloadHint');
+      else if (state.overheated) hint.textContent = PVO.t('overheatedHint');
+      else if (!state.onTurret) hint.textContent = PVO.t('walkingHint');
+      else if (state.ammo < 35 && state.reserveAmmo > 0) hint.textContent = PVO.t('lowAmmoHint');
+      else hint.textContent = '';
+
+      if (!state.onTurret && distToTurret <= 5.2) {
+        interactPrompt.style.display = 'block';
+        interactPrompt.textContent = PVO.t('interactHint');
+      } else {
+        interactPrompt.style.display = 'none';
+      }
+
+      drawCompassAndRadar(state, drones);
+    }
+  };
+
+  function drawCompassAndRadar(state, drones) {
+    const headingDeg = ((-THREE.MathUtils.radToDeg(state.yaw)) % 360 + 360) % 360;
+    const originX = state.onTurret ? 0 : state.walkPos.x;
+    const originZ = state.onTurret ? 0 : state.walkPos.z;
+
+    const cw = compassCanvas.width, ch = compassCanvas.height;
+    cctx.clearRect(0, 0, cw, ch);
+    const pxPerDeg = 3.2;
+
+    cctx.strokeStyle = 'rgba(149, 213, 178, 0.45)';
+    cctx.fillStyle = '#d8f3dc';
+    cctx.font = 'bold 12px monospace';
+    cctx.textAlign = 'center';
+
+    const cardinals = {
+      0: PVO.t('north'), 45: PVO.t('northEast'), 90: PVO.t('east'), 135: PVO.t('southEast'),
+      180: PVO.t('south'), 225: PVO.t('southWest'), 270: PVO.t('west'), 315: PVO.t('northWest')
+    };
+    const startDeg = Math.floor((headingDeg - 80) / 5) * 5;
+    for (let d = startDeg; d <= headingDeg + 80; d += 5) {
+      const norm = ((d % 360) + 360) % 360;
+      const x = cw / 2 + (d - headingDeg) * pxPerDeg;
+      const isMajor = (norm % 45 === 0);
+      const isMed = (norm % 15 === 0);
+
+      cctx.beginPath();
+      cctx.moveTo(x, ch);
+      cctx.lineTo(x, ch - (isMajor ? 16 : isMed ? 11 : 6));
+      cctx.stroke();
+
+      if (cardinals[norm]) {
+        cctx.fillStyle = norm === 0 ? '#ffd166' : '#95d5b2';
+        cctx.fillText(cardinals[norm], x, 20);
+      } else if (norm % 30 === 0) {
+        cctx.fillStyle = 'rgba(216,243,220,0.6)';
+        cctx.fillText(String(norm), x, 20);
+      }
+    }
+
+    for (const dr of drones) {
+      if (!dr.alive) continue;
+      const dx = dr.pos.x - originX;
+      const dz = dr.pos.z - originZ;
+      const ang = Math.atan2(dx, -dz);
+      const deg = (THREE.MathUtils.radToDeg(ang) + 360) % 360;
+      let diff = deg - headingDeg;
+      if (diff > 180) diff -= 360;
+      if (diff < -180) diff += 360;
+      if (Math.abs(diff) < 70) {
+        const mx = cw / 2 + diff * pxPerDeg;
+        cctx.fillStyle = dr.dying ? '#ff9f1c' : (dr.mode === 'attack' ? '#ff3b30' : '#ff6b6b');
+        cctx.beginPath();
+        cctx.moveTo(mx, 34);
+        cctx.lineTo(mx - 5, 25);
+        cctx.lineTo(mx + 5, 25);
+        cctx.closePath();
+        cctx.fill();
+      }
+    }
+
+    const rw = radarCanvas.width, rh = radarCanvas.height;
+    const cx = rw / 2, cy = rh / 2, rad = rw / 2 - 4;
+    rctx.clearRect(0, 0, rw, rh);
+
+    rctx.strokeStyle = 'rgba(116, 198, 157, 0.25)';
+    rctx.lineWidth = 1;
+    [0.33, 0.66, 1.0].forEach(f => {
+      rctx.beginPath(); rctx.arc(cx, cy, rad * f, 0, Math.PI * 2); rctx.stroke();
+    });
+    rctx.beginPath(); rctx.moveTo(cx, 4); rctx.lineTo(cx, rh - 4); rctx.stroke();
+    rctx.beginPath(); rctx.moveTo(4, cy); rctx.lineTo(rw - 4, cy); rctx.stroke();
+
+    rctx.fillStyle = 'rgba(116, 198, 157, 0.16)';
+    rctx.beginPath();
+    rctx.moveTo(cx, cy);
+    rctx.arc(cx, cy, rad, -Math.PI / 2 - 0.45, -Math.PI / 2 + 0.45);
+    rctx.closePath();
+    rctx.fill();
+
+    const cosY = Math.cos(state.yaw), sinY = Math.sin(state.yaw);
+    for (const dr of drones) {
+      if (!dr.alive) continue;
+      const dx = dr.pos.x - originX;
+      const dz = dr.pos.z - originZ;
+      const rx = dx * cosY - dz * sinY;
+      const rz = dx * sinY + dz * cosY;
+      const scale = rad / 620;
+      let px = cx + rx * scale;
+      let py = cy + rz * scale;
+      const dLen = Math.hypot(px - cx, py - cy);
+      if (dLen > rad - 3) {
+        px = cx + ((px - cx) / dLen) * (rad - 3);
+        py = cy + ((py - cy) / dLen) * (rad - 3);
+      }
+      rctx.fillStyle = dr.dying ? '#ff9f1c' : (dr.mode === 'attack' ? '#ff3b30' : '#ffd166');
+      rctx.beginPath(); rctx.arc(px, py, 3.2, 0, Math.PI * 2); rctx.fill();
+    }
+  }
+})(window.PVO);
