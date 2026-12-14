@@ -14,8 +14,8 @@ window.PVO = window.PVO || {};
   const overlay = document.getElementById('overlay');
   const hud = document.getElementById('hud');
   const loadingScreen = document.getElementById('loading-screen');
-  const loadingCaption = document.getElementById('loading-caption');
-  const loadingCaptionText = loadingCaption.querySelector('[data-i18n]');
+  const loadingPercent = document.getElementById('loading-percent');
+  const loadingProgressFill = document.getElementById('loading-progress-fill');
   const menuMain = document.getElementById('menu-main');
   const panelSettings = document.getElementById('panel-settings');
   const panelInventory = document.getElementById('panel-inventory');
@@ -31,6 +31,8 @@ window.PVO = window.PVO || {};
   let hitmarkerTimer = 0;
   let rewardTimeout = null;
   let loadingTimer = null;
+  let loadingProgressTimer = null;
+  let shiftEndTimer = null;
   const loadingStartedAt = performance.now();
 
   PVO.ui = {
@@ -50,15 +52,29 @@ window.PVO = window.PVO || {};
       if (screen === 'support') PVO.ui.renderSupport();
     },
 
-    showLoading(message, duration = 1000) {
+    showLoading(duration = 1000) {
       clearTimeout(loadingTimer);
-      loadingCaptionText.textContent = message;
+      clearInterval(loadingProgressTimer);
+      clearTimeout(shiftEndTimer);
+      document.getElementById('shift-end-notification').hidden = true;
       loadingScreen.classList.remove('is-hidden');
-      loadingTimer = setTimeout(() => PVO.ui.hideLoading(), duration);
+      const startedAt = performance.now();
+      const durationMs = Math.max(1, duration);
+      const updateProgress = () => {
+        const percent = Math.min(100, Math.floor((performance.now() - startedAt) / durationMs * 100));
+        loadingProgressFill.style.width = percent + '%';
+        loadingPercent.textContent = PVO.t('loadingPercent', { percent });
+      };
+      updateProgress();
+      loadingProgressTimer = setInterval(updateProgress, 50);
+      loadingTimer = setTimeout(() => PVO.ui.hideLoading(), durationMs);
     },
 
     hideLoading() {
       clearTimeout(loadingTimer);
+      clearInterval(loadingProgressTimer);
+      loadingProgressFill.style.width = '100%';
+      loadingPercent.textContent = PVO.t('loadingPercent', { percent: 100 });
       loadingScreen.classList.add('is-hidden');
     },
 
@@ -71,6 +87,18 @@ window.PVO = window.PVO || {};
 
     hideDeathScreen() {
       deathScreen.style.display = 'none';
+    },
+
+    showShiftEndNotification(kills, earnings) {
+      const notification = document.getElementById('shift-end-notification');
+      const locale = { ru: 'ru-RU', ua: 'uk-UA', en: 'en-US' }[PVO.profile.settings.language] || 'ru-RU';
+      document.getElementById('shift-end-summary').textContent = PVO.t('shiftEndSummary', {
+        kills: kills.toLocaleString(locale),
+        reward: earnings.toLocaleString(locale)
+      });
+      notification.hidden = false;
+      clearTimeout(shiftEndTimer);
+      shiftEndTimer = setTimeout(() => { notification.hidden = true; }, 5000);
     },
 
     enterGameplay() {
@@ -88,6 +116,7 @@ window.PVO = window.PVO || {};
       PVO.state.playing = false;
       PVO.state.firing = false;
       PVO.state.zoomed = false;
+      PVO.clearTouchMovement();
       overlay.style.display = 'flex';
       hud.style.display = 'none';
       PVO.ui.showMenuScreen('main');
@@ -111,7 +140,8 @@ window.PVO = window.PVO || {};
 
     completeInitialLoad() {
       const remaining = Math.max(0, 1400 - (performance.now() - loadingStartedAt));
-      loadingTimer = setTimeout(() => PVO.ui.hideLoading(), remaining);
+      if (remaining > 0) PVO.ui.showLoading(remaining);
+      else PVO.ui.hideLoading();
     },
 
     renderInventory() {
@@ -290,7 +320,7 @@ window.PVO = window.PVO || {};
         PVO.saveProfile();
         PVO.startMission(difficulty);
         PVO.sound.init();
-        PVO.ui.showLoading(PVO.t('loadingMission'), 1100);
+        PVO.ui.showLoading(1100);
         PVO.ui.enterGameplay();
       }));
       document.getElementById('touch-pause').addEventListener('click', () => PVO.ui.pauseGameplay());
@@ -305,14 +335,10 @@ window.PVO = window.PVO || {};
       });
       document.getElementById('touch-reload').addEventListener('click', () => PVO.reloadWeapon());
       document.getElementById('touch-interact').addEventListener('click', () => PVO.toggleTurret());
-      document.getElementById('touch-zoom').addEventListener('pointerdown', event => {
+      document.getElementById('touch-zoom').addEventListener('click', event => {
         if (!PVO.state.playing || !PVO.state.onTurret) return;
-        event.preventDefault();
-        PVO.state.zoomed = true;
-        event.currentTarget.setPointerCapture(event.pointerId);
-      });
-      ['pointerup', 'pointercancel', 'lostpointercapture'].forEach(eventName => {
-        document.getElementById('touch-zoom').addEventListener(eventName, () => { PVO.state.zoomed = false; });
+        PVO.state.zoomed = !PVO.state.zoomed;
+        event.currentTarget.setAttribute('aria-pressed', PVO.state.zoomed ? 'true' : 'false');
       });
       document.getElementById('btn-difficulty-back').addEventListener('click', () => PVO.ui.showMenuScreen('main'));
       document.getElementById('btn-settings').addEventListener('click', () => PVO.ui.showMenuScreen('settings'));
@@ -413,6 +439,7 @@ window.PVO = window.PVO || {};
       document.getElementById('touch-fire').hidden = !state.onTurret;
       document.getElementById('touch-reload').hidden = !state.onTurret;
       document.getElementById('touch-zoom').hidden = !state.onTurret;
+      document.getElementById('touch-zoom').setAttribute('aria-pressed', state.zoomed ? 'true' : 'false');
 
       drawCompassAndRadar(state, drones);
     }

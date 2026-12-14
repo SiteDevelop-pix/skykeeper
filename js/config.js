@@ -47,10 +47,7 @@ window.PVO = window.PVO || {};
   const translations = {
     ru: {
       documentTitle: 'Sky Keeper — симулятор ПВО',
-      loadingKicker: 'СИСТЕМА ЗАЩИТЫ ВОЗДУШНОГО ПРОСТРАНСТВА',
-      loadingStatus: 'СЕТЬ ПВО АКТИВНА',
-      loadingBoot: 'ПОДГОТОВКА СИСТЕМЫ',
-      loadingMission: 'РАЗВЁРТЫВАНИЕ СМЕНЫ',
+      loadingPercent: 'ЗАГРУЗКА {percent}%',
       menuSubtitle: 'Защита воздушного пространства',
       startMission: 'Начать смену',
       continueMission: 'Продолжить смену',
@@ -99,6 +96,8 @@ window.PVO = window.PVO || {};
       profileUpgrades: 'Улучшения',
       inventoryEconomyRemaining: 'Ещё ${cost} — примерно {kills} стандартных целей.',
       inventoryComplete: 'Все улучшения куплены.',
+      shiftEndTitle: 'Смена завершена',
+      shiftEndSummary: 'Сбито целей: {kills} · заработано: ${reward}',
       rotatePhone: 'Поверните телефон горизонтально',
       rotatePhoneHint: 'Игра удобнее работает в альбомной ориентации',
       authKicker: 'ЗАЩИЩЁННЫЙ ДОСТУП',
@@ -204,10 +203,7 @@ window.PVO = window.PVO || {};
     },
     ua: {
       documentTitle: 'Sky Keeper — симулятор ППО',
-      loadingKicker: 'СИСТЕМА ЗАХИСТУ ПОВІТРЯНОГО ПРОСТОРУ',
-      loadingStatus: 'МЕРЕЖА ППО АКТИВНА',
-      loadingBoot: 'ПІДГОТОВКА СИСТЕМИ',
-      loadingMission: 'РОЗГОРТАННЯ ЗМІНИ',
+      loadingPercent: 'ЗАВАНТАЖЕННЯ {percent}%',
       menuSubtitle: 'Захист повітряного простору',
       startMission: 'Почати зміну',
       continueMission: 'Продовжити зміну',
@@ -256,6 +252,8 @@ window.PVO = window.PVO || {};
       profileUpgrades: 'Поліпшення',
       inventoryEconomyRemaining: 'Ще ${cost} — приблизно {kills} звичайних цілей.',
       inventoryComplete: 'Усі поліпшення придбано.',
+      shiftEndTitle: 'Зміну завершено',
+      shiftEndSummary: 'Знищено цілей: {kills} · зароблено: ${reward}',
       rotatePhone: 'Поверніть телефон горизонтально',
       rotatePhoneHint: 'Гра зручніша в альбомній орієнтації',
       authKicker: 'ЗАХИЩЕНИЙ ДОСТУП',
@@ -361,10 +359,7 @@ window.PVO = window.PVO || {};
     },
     en: {
       documentTitle: 'Sky Keeper — Air Defense Simulator',
-      loadingKicker: 'AIRSPACE DEFENSE SYSTEM',
-      loadingStatus: 'AIR DEFENSE NETWORK ONLINE',
-      loadingBoot: 'INITIALIZING SYSTEM',
-      loadingMission: 'PREPARING SHIFT',
+      loadingPercent: 'LOADING {percent}%',
       menuSubtitle: 'Defend the skies',
       startMission: 'Start mission',
       continueMission: 'Continue mission',
@@ -413,6 +408,8 @@ window.PVO = window.PVO || {};
       profileUpgrades: 'Upgrades',
       inventoryEconomyRemaining: 'Another ${cost} — about {kills} standard targets.',
       inventoryComplete: 'All upgrades purchased.',
+      shiftEndTitle: 'Shift complete',
+      shiftEndSummary: 'Targets destroyed: {kills} · earned: ${reward}',
       rotatePhone: 'Rotate your phone to landscape',
       rotatePhoneHint: 'The game is easier to play in landscape orientation',
       authKicker: 'SECURE ACCESS',
@@ -536,7 +533,9 @@ window.PVO = window.PVO || {};
     document.documentElement.lang = language === 'ua' ? 'uk' : language;
     document.title = PVO.t('documentTitle');
     document.querySelectorAll('[data-i18n]').forEach(element => {
-      element.textContent = PVO.t(element.dataset.i18n);
+      element.textContent = element.dataset.i18n === 'loadingPercent'
+        ? PVO.t('loadingPercent', { percent: 0 })
+        : PVO.t(element.dataset.i18n);
     });
     document.querySelectorAll('[data-i18n-aria-label]').forEach(element => {
       element.setAttribute('aria-label', PVO.t(element.dataset.i18nAriaLabel));

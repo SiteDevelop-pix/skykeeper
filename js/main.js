@@ -1,9 +1,10 @@
 (function (PVO) {
   'use strict';
 
-  PVO.isTouchDevice = navigator.maxTouchPoints > 0 ||
-    ('ontouchstart' in window) ||
-    (window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
+  const hasCoarsePointer = window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
+  const hasFinePointer = window.matchMedia && window.matchMedia('(pointer: fine)').matches;
+  PVO.isTouchDevice = !!hasCoarsePointer ||
+    (!hasFinePointer && (navigator.maxTouchPoints > 0 || 'ontouchstart' in window));
   PVO.initWorld();
   PVO.initEntities();
   PVO.ui.initMenuBindings();
@@ -46,6 +47,7 @@
 
     wave: 1,
     kills: 0,
+    shiftEarnings: 0,
     missed: 0,
     health: 100,
     dead: false,
@@ -93,7 +95,7 @@
   const debrisPieces = [];
   const particles = [];
   const particlePool = [];
-  const particleLimit = 260;
+  const particleLimit = PVO.isTouchDevice ? 120 : 260;
   const shockwaves = [];
 
   function attachCameraToTurret() {
@@ -349,6 +351,7 @@
       state.playing = false;
       state.firing = false;
       state.zoomed = false;
+      PVO.clearTouchMovement();
       PVO.ui.showDeathScreen();
       if (document.pointerLockElement === canvas) document.exitPointerLock();
     } else {
@@ -358,6 +361,7 @@
 
   function awardKillDollars(amount) {
     PVO.profile.dollars += amount;
+    if (state.missionStarted) state.shiftEarnings += amount;
     PVO.profile.totalKills++;
     PVO.saveProfile();
     PVO.updateMoneyUI();
@@ -408,6 +412,7 @@
     state.health = 100;
     state.wave = 0;
     state.kills = 0;
+    state.shiftEarnings = 0;
     state.missed = 0;
     state.waveCooldown = 0;
     state.firing = false;
@@ -431,8 +436,11 @@
 
   PVO.endMission = function () {
     if (!state.missionStarted || state.dead) return;
+    const shiftKills = state.kills;
+    const shiftEarnings = state.shiftEarnings;
     state.missionStarted = false;
     state.playing = false;
+    PVO.clearTouchMovement();
     state.firing = false;
     state.zoomed = false;
     state.reloading = false;
@@ -441,6 +449,7 @@
     clearMissionEntities();
     PVO.ui.showMenuScreen('main');
     PVO.ui.refreshLanguage();
+    PVO.ui.showShiftEndNotification(shiftKills, shiftEarnings);
   };
 
   function spawnDroneGroup() {
@@ -450,7 +459,10 @@
 
     const spawnAngle = Math.random() * Math.PI * 2;
     const spawnDist = 520 + Math.random() * 120;
-    const baseAlt = 42 + Math.random() * 115;
+    const lowFlight = Math.random() < 0.18;
+    const baseAlt = lowFlight
+      ? 28 + Math.random() * 32
+      : 85 + Math.random() * 65;
     const difficulty = difficultyPresets[state.difficulty] || difficultyPresets.medium;
     const speed = difficulty.minSpeed + Math.random() * (difficulty.maxSpeed - difficulty.minSpeed) +
       Math.min(5, (state.wave - 1) * 0.7);
@@ -521,8 +533,13 @@
     return Math.hypot(state.walkPos.x - turretWorld.x, state.walkPos.z - turretWorld.z);
   }
   PVO.toggleTurret = function () {
-    if (state.onTurret) detachCameraToWalk();
-    else if (getDistanceToTurret() <= 5.2) attachCameraToTurret();
+    if (state.onTurret) {
+      state.firing = false;
+      state.zoomed = false;
+      detachCameraToWalk();
+    } else if (getDistanceToTurret() <= 5.2) {
+      attachCameraToTurret();
+    }
   };
   PVO.setTouchMovement = function (x, y) {
     keys.KeyW = y < -0.28;
@@ -576,7 +593,7 @@
     const dy = event.clientY - touchAimY;
     touchAimX = event.clientX;
     touchAimY = event.clientY;
-    const baseSens = state.onTurret ? (state.zoomed ? 0.0008 : 0.0017) : 0.0019;
+    const baseSens = state.onTurret ? (state.zoomed ? 0.0024 : 0.0043) : 0.0048;
     const sens = baseSens * PVO.profile.settings.sensitivity;
     const inv = PVO.profile.settings.invertY ? -1 : 1;
     state.targetYaw -= dx * sens;
@@ -626,7 +643,7 @@
   });
 
   document.addEventListener('mousemove', (e) => {
-    if (!state.playing) return;
+    if (!state.playing || PVO.isTouchDevice) return;
     if (performance.now() - state.lockAcquiredAt < 140) return;
 
     const mx = e.movementX || 0;
@@ -644,12 +661,13 @@
   });
 
   window.addEventListener('mousedown', (e) => {
-    if (!state.playing) return;
+    if (!state.playing || PVO.isTouchDevice) return;
     if (e.button === 0 && state.onTurret) state.firing = true;
     if (e.button === 2 && state.onTurret) state.zoomed = true;
   });
 
   window.addEventListener('mouseup', (e) => {
+    if (PVO.isTouchDevice) return;
     if (e.button === 0) state.firing = false;
     if (e.button === 2) state.zoomed = false;
   });
@@ -697,6 +715,9 @@
     camera.aspect = window.innerWidth / window.innerHeight;
     camera.updateProjectionMatrix();
     renderer.setSize(window.innerWidth, window.innerHeight);
+    if (PVO.isTouchDevice && window.matchMedia('(orientation: portrait)').matches && state.playing) {
+      PVO.ui.pauseGameplay();
+    }
   });
 
   // Main Loop

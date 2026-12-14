@@ -20,15 +20,9 @@
 <div id="damage-vignette"></div>
 <div id="loading-screen" class="loading-screen" role="status" aria-live="polite">
   <div class="loading-card">
-    <div class="loading-emblem" aria-hidden="true">
-      <i class="fa-solid fa-shield-halved"></i>
-      <i class="fa-solid fa-plane-up loading-emblem-plane"></i>
-    </div>
-    <div class="loading-kicker"><i class="fa-solid fa-satellite-dish" aria-hidden="true"></i><span data-i18n="loadingKicker">СИСТЕМА ЗАЩИТЫ ВОЗДУШНОГО ПРОСТРАНСТВА</span></div>
-    <h1>SKY <span>KEEPER</span></h1>
-    <div class="loading-progress"><span></span></div>
-    <div class="loading-mission-status"><span class="loading-status-light"></span><span data-i18n="loadingStatus">СЕТЬ ПВО АКТИВНА</span></div>
-    <div id="loading-caption" class="loading-caption"><i class="fa-solid fa-circle-notch loading-spinner" aria-hidden="true"></i><span data-i18n="loadingBoot">ПОДГОТОВКА СИСТЕМЫ</span></div>
+    <h1>SKY KEEPER</h1>
+    <div class="loading-progress"><span id="loading-progress-fill"></span></div>
+    <p id="loading-percent" class="loading-caption" data-i18n="loadingPercent">ЗАГРУЗКА 0%</p>
   </div>
 </div>
 
@@ -131,7 +125,7 @@
     <button id="touch-reload" class="touch-control touch-reload" type="button" aria-label="Перезарядка" data-i18n-aria-label="touchReload">
       <i class="fa-solid fa-rotate" aria-hidden="true"></i>
     </button>
-    <button id="touch-zoom" class="touch-control touch-zoom" type="button" aria-label="Увеличение" data-i18n-aria-label="touchZoom">
+    <button id="touch-zoom" class="touch-control touch-zoom" type="button" aria-label="Увеличение" aria-pressed="false" data-i18n-aria-label="touchZoom">
       <i class="fa-solid fa-magnifying-glass-plus" aria-hidden="true"></i>
     </button>
     <button id="touch-fire" class="touch-control touch-fire" type="button" aria-label="Огонь" data-i18n-aria-label="touchFire">
@@ -335,6 +329,14 @@
     <h1 data-i18n="deathMessage">Вы погибли, защищая мирное небо.</h1>
     <div class="blood-drips" aria-hidden="true"><i></i><i></i><i></i></div>
     <button id="btn-death-menu" class="menu-btn secondary"><i class="fa-solid fa-house" aria-hidden="true"></i><span data-i18n="deathMenu">В меню</span></button>
+  </div>
+
+  <div id="shift-end-notification" class="shift-end-notification" role="status" aria-live="polite" hidden>
+    <div class="shift-end-icon" aria-hidden="true"><i class="fa-solid fa-flag-checkered"></i></div>
+    <div>
+      <h2 data-i18n="shiftEndTitle">Смена завершена</h2>
+      <p id="shift-end-summary"></p>
+    </div>
   </div>
 </div>
 
