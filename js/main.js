@@ -353,6 +353,13 @@
     PVO.ui.showRewardPopup(amount);
   }
 
+  function registerDroneKill(drone) {
+    state.kills++;
+    PVO.ui.triggerHitmarker(true);
+    sound.playHit(true);
+    awardKillDollars(drone.mode === 'attack' ? 300 : 250);
+  }
+
   function startWave(waveNum) {
     state.wave = waveNum;
     state.dronesToSpawn = 4 + waveNum * 2;
@@ -816,18 +823,12 @@
             }
 
             if (noseDetonation) {
-              state.kills++;
-              PVO.ui.triggerHitmarker(true);
-              sound.playHit(true);
-              awardKillDollars(d.mode === 'attack' ? 300 : 250);
+              registerDroneKill(d);
               spawnExplosion(d.pos, true);
               spawnDroneDebris(d.pos, d.vel);
               d.alive = false;
             } else if (d.hp <= 0 && !d.dying) {
-              state.kills++;
-              PVO.ui.triggerHitmarker(true);
-              sound.playHit(true);
-              awardKillDollars(d.mode === 'attack' ? 300 : 250);
+              registerDroneKill(d);
 
               d.dying = true;
               d.spinRate = (Math.random() < 0.5 ? -1 : 1) * (3.5 + Math.random() * 3.5);

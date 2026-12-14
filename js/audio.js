@@ -35,7 +35,7 @@ window.PVO = window.PVO || {};
     init() {
       if (!this.reloadAudio.src) this.reloadAudio.src = encodeURI('звук перезарядки.mp3');
       this.explosionAudioPool.forEach(({ audio }) => {
-        if (!audio.src) audio.src = encodeURI('звук взрыва.mp3');
+        if (!audio.src) audio.src = encodeURI('звук взрыва.mp3') + '?v=2';
       });
       if (this.ctx) {
         if (this.ctx.state === 'suspended') this.ctx.resume();
