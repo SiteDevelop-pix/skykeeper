@@ -10,6 +10,7 @@ window.PVO = window.PVO || {};
       this.master = null;
       this.droneChannels = [];
       this.enabled = false;
+      this.volume = 1;
       this.reloadAudioFailed = false;
       this.reloadAudio = new Audio();
       this.reloadAudio.preload = 'auto';
@@ -17,10 +18,25 @@ window.PVO = window.PVO || {};
         this.reloadAudioFailed = true;
         console.error('Unable to load reload audio:', this.reloadAudio.currentSrc);
       });
+      this.explosionAudioFailed = false;
+      this.explosionAudioPool = Array.from({ length: 4 }, () => {
+        const audio = new Audio();
+        audio.preload = 'auto';
+        audio.addEventListener('error', () => {
+          if (this.explosionAudioFailed) return;
+          this.explosionAudioFailed = true;
+          console.error('Unable to load explosion audio:', audio.currentSrc);
+        });
+        return { audio, attenuation: 1 };
+      });
+      this.explosionAudioIndex = 0;
     }
 
     init() {
       if (!this.reloadAudio.src) this.reloadAudio.src = encodeURI('звук перезарядки.mp3');
+      this.explosionAudioPool.forEach(({ audio }) => {
+        if (!audio.src) audio.src = encodeURI('звук взрыва.mp3');
+      });
       if (this.ctx) {
         if (this.ctx.state === 'suspended') this.ctx.resume();
         this.setVolume(PVO.profile.settings.volume / 100);
@@ -73,8 +89,12 @@ window.PVO = window.PVO || {};
 
     setVolume(v) {
       const volume = Math.max(0, Math.min(1, v));
+      this.volume = volume;
       if (this.master) this.master.gain.value = volume;
       this.reloadAudio.volume = volume;
+      this.explosionAudioPool.forEach(({ audio, attenuation }) => {
+        audio.volume = volume * attenuation;
+      });
     }
 
     playShot(barrelIdx) {
@@ -118,44 +138,25 @@ window.PVO = window.PVO || {};
     }
 
     playExplosion(distance) {
-      if (!this.enabled) return;
-      const delay = Math.min(0.65, distance / 460);
-      const now = this.ctx.currentTime + delay;
-      const atten = Math.max(0.24, Math.min(1.0, 310 / (distance + 80)));
+      if (!this.enabled || this.explosionAudioFailed || this.volume === 0) return;
+      const delay = Math.min(650, distance / 460 * 1000);
+      const attenuation = Math.max(0.24, Math.min(1, 310 / (distance + 80)));
 
-      const sub = this.ctx.createOscillator();
-      sub.type = 'sine';
-      sub.frequency.setValueAtTime(115, now);
-      sub.frequency.exponentialRampToValueAtTime(20, now + 0.95);
-      const sg = this.ctx.createGain();
-      sg.gain.setValueAtTime(1.0 * atten, now);
-      sg.gain.exponentialRampToValueAtTime(0.001, now + 1.05);
-      sub.connect(sg); sg.connect(this.master);
-      sub.start(now); sub.stop(now + 1.1);
-
-      const crackSrc = this.ctx.createBufferSource();
-      crackSrc.buffer = this.noiseBuf;
-      const hp = this.ctx.createBiquadFilter();
-      hp.type = 'bandpass';
-      hp.frequency.setValueAtTime(950, now);
-      hp.Q.value = 0.65;
-      const cg = this.ctx.createGain();
-      cg.gain.setValueAtTime(0.75 * atten, now);
-      cg.gain.exponentialRampToValueAtTime(0.001, now + 0.35);
-      crackSrc.connect(hp); hp.connect(cg); cg.connect(this.master);
-      crackSrc.start(now, Math.random() * 0.8, 0.38);
-
-      const roarSrc = this.ctx.createBufferSource();
-      roarSrc.buffer = this.noiseBuf;
-      const lp = this.ctx.createBiquadFilter();
-      lp.type = 'lowpass';
-      lp.frequency.setValueAtTime(560 * atten + 140, now);
-      lp.frequency.exponentialRampToValueAtTime(68, now + 1.55);
-      const rg = this.ctx.createGain();
-      rg.gain.setValueAtTime(0.85 * atten, now);
-      rg.gain.exponentialRampToValueAtTime(0.001, now + 1.65);
-      roarSrc.connect(lp); lp.connect(rg); rg.connect(this.master);
-      roarSrc.start(now, Math.random() * 0.6, 1.7);
+      window.setTimeout(() => {
+        if (this.explosionAudioFailed) return;
+        const voice = this.explosionAudioPool[this.explosionAudioIndex];
+        this.explosionAudioIndex = (this.explosionAudioIndex + 1) % this.explosionAudioPool.length;
+        voice.attenuation = attenuation;
+        voice.audio.pause();
+        voice.audio.currentTime = 0;
+        voice.audio.volume = this.volume * attenuation;
+        const playback = voice.audio.play();
+        if (playback) playback.catch(error => {
+          if (this.explosionAudioFailed) return;
+          this.explosionAudioFailed = true;
+          console.error('Unable to play explosion audio:', error);
+        });
+      }, delay);
     }
 
     playReloadCool() {

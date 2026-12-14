@@ -128,7 +128,9 @@ window.PVO = window.PVO || {};
       const script = document.createElement('script');
       const timeout = window.setTimeout(() => {
         script.remove();
-        reject(new Error('Firebase SDK load timed out'));
+        const error = new Error('Firebase SDK load timed out');
+        error.code = 'auth/network-request-failed';
+        reject(error);
       }, 8000);
 
       script.src = src;
@@ -139,7 +141,9 @@ window.PVO = window.PVO || {};
       };
       script.onerror = () => {
         window.clearTimeout(timeout);
-        reject(new Error('Firebase SDK failed to load'));
+        const error = new Error('Firebase SDK failed to load');
+        error.code = 'auth/network-request-failed';
+        reject(error);
       };
       document.head.appendChild(script);
     });

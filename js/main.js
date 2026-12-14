@@ -87,6 +87,7 @@
   const drones = [];
   const bullets = [];
   const casings = [];
+  const debrisPieces = [];
   const particles = [];
   const particlePool = [];
   const particleLimit = 260;
@@ -123,6 +124,12 @@
   const bulletMat = new THREE.MeshBasicMaterial({ color: 0xffe8a3 });
   const tracerMat = new THREE.MeshBasicMaterial({ color: 0xff5a22 });
   const casingGeo = new THREE.CylinderGeometry(0.011, 0.011, 0.075, 6);
+  const debrisGeo = new THREE.BoxGeometry(0.16, 0.08, 0.42);
+  const debrisMaterials = [
+    new THREE.MeshStandardMaterial({ color: 0x48443c, roughness: 0.82, metalness: 0.42 }),
+    new THREE.MeshStandardMaterial({ color: 0x282b2a, roughness: 0.78, metalness: 0.36 }),
+    new THREE.MeshStandardMaterial({ color: 0x645c4e, roughness: 0.88, metalness: 0.28 })
+  ];
   const particleGeo = new THREE.DodecahedronGeometry(0.5, 0);
   const sparkGeo = new THREE.BoxGeometry(0.12, 0.12, 0.45);
   const ringGeo = new THREE.RingGeometry(0.8, 1.15, 24);
@@ -189,6 +196,37 @@
       const v = new THREE.Vector3(Math.random() - 0.5, Math.random() * 0.6, Math.random() - 0.5)
         .normalize().multiplyScalar(18 + Math.random() * 48);
       spawnParticle(pos, v, 0xffaa33, 1.0 + Math.random() * 0.85, 1.3 + Math.random() * 1.1, -18, false);
+    }
+  }
+
+  function spawnDroneDebris(pos, droneVelocity) {
+    for (let i = 0; i < 7; i++) {
+      const mesh = new THREE.Mesh(debrisGeo, debrisMaterials[Math.floor(Math.random() * debrisMaterials.length)]);
+      mesh.position.copy(pos);
+      mesh.scale.set(
+        0.55 + Math.random() * 0.8,
+        0.55 + Math.random() * 0.7,
+        0.65 + Math.random() * 1.0
+      );
+      mesh.rotation.set(Math.random() * Math.PI, Math.random() * Math.PI, Math.random() * Math.PI);
+      scene.add(mesh);
+
+      const velocity = new THREE.Vector3(
+        Math.random() - 0.5,
+        0.2 + Math.random() * 0.9,
+        Math.random() - 0.5
+      ).normalize().multiplyScalar(5 + Math.random() * 11);
+      velocity.addScaledVector(droneVelocity, 0.16);
+      debrisPieces.push({
+        mesh,
+        velocity,
+        rotation: new THREE.Vector3(
+          (Math.random() - 0.5) * 14,
+          (Math.random() - 0.5) * 14,
+          (Math.random() - 0.5) * 14
+        ),
+        life: 2.2 + Math.random() * 1.3
+      });
     }
   }
 
@@ -533,19 +571,40 @@
   const tmpSeg = new THREE.Vector3();
   const tmpToCenter = new THREE.Vector3();
   const tmpClosest = new THREE.Vector3();
+  const bulletImpact = new THREE.Vector3();
+  const droneForward = new THREE.Vector3();
+  const droneNose = new THREE.Vector3();
   const listenerPos = new THREE.Vector3();
   const listenerRight = new THREE.Vector3();
   const moveForward = new THREE.Vector3();
   const moveRight = new THREE.Vector3();
 
-  function segmentHitsSphere(p0, p1, center, radius) {
+  function segmentHitsSphere(p0, p1, center, radius, hitPoint) {
     tmpSeg.subVectors(p1, p0);
     const segLenSq = tmpSeg.lengthSq();
-    if (segLenSq < 1e-6) return p0.distanceTo(center) <= radius;
+    if (segLenSq < 1e-6) {
+      const hit = p0.distanceTo(center) <= radius;
+      if (hit && hitPoint) hitPoint.copy(p0);
+      return hit;
+    }
     tmpToCenter.subVectors(center, p0);
     const t = THREE.MathUtils.clamp(tmpToCenter.dot(tmpSeg) / segLenSq, 0, 1);
     tmpClosest.copy(p0).addScaledVector(tmpSeg, t);
-    return tmpClosest.distanceTo(center) <= radius;
+    if (tmpClosest.distanceTo(center) > radius) return false;
+
+    if (hitPoint) {
+      const offsetSq = tmpToCenter.lengthSq();
+      if (offsetSq <= radius * radius) {
+        hitPoint.copy(p0);
+      } else {
+        const halfB = -tmpToCenter.dot(tmpSeg);
+        const discriminant = Math.max(0, halfB * halfB - segLenSq * (offsetSq - radius * radius));
+        const entryT = (-halfB - Math.sqrt(discriminant)) / segLenSq;
+        if (entryT >= 0 && entryT <= 1) hitPoint.copy(p0).addScaledVector(tmpSeg, entryT);
+        else hitPoint.copy(tmpClosest);
+      }
+    }
+    return true;
   }
 
   function animate() {
@@ -743,16 +802,28 @@
         let hit = false;
         for (const d of drones) {
           if (!d.alive) continue;
-          if (segmentHitsSphere(b.prevPos, b.pos, d.pos, 3.3)) {
+          if (segmentHitsSphere(b.prevPos, b.pos, d.pos, 3.3, bulletImpact)) {
             hit = true;
+            droneForward.copy(d.vel).normalize();
+            droneNose.copy(d.pos).addScaledVector(droneForward, 2.45);
+            const noseHit = bulletImpact.distanceToSquared(droneNose) <= 1.15 * 1.15;
+            const noseDetonation = !d.dying && noseHit && Math.random() < 0.5;
             d.hp--;
             for (let s = 0; s < 8; s++) {
               const sv = new THREE.Vector3(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5)
                 .normalize().multiplyScalar(14 + Math.random() * 24);
-              spawnParticle(b.pos, sv, 0xffe066, 0.7, 0.25 + Math.random() * 0.2, -12, false);
+              spawnParticle(bulletImpact, sv, 0xffe066, 0.7, 0.25 + Math.random() * 0.2, -12, false);
             }
 
-            if (d.hp <= 0 && !d.dying) {
+            if (noseDetonation) {
+              state.kills++;
+              PVO.ui.triggerHitmarker(true);
+              sound.playHit(true);
+              awardKillDollars(d.mode === 'attack' ? 300 : 250);
+              spawnExplosion(d.pos, true);
+              spawnDroneDebris(d.pos, d.vel);
+              d.alive = false;
+            } else if (d.hp <= 0 && !d.dying) {
               state.kills++;
               PVO.ui.triggerHitmarker(true);
               sound.playHit(true);
@@ -792,6 +863,21 @@
         if (c.life <= 0) {
           scene.remove(c.mesh);
           casings.splice(i, 1);
+        }
+      }
+
+      for (let i = debrisPieces.length - 1; i >= 0; i--) {
+        const piece = debrisPieces[i];
+        piece.life -= dt;
+        piece.velocity.y -= 16 * dt;
+        piece.mesh.position.addScaledVector(piece.velocity, dt);
+        piece.mesh.rotation.x += piece.rotation.x * dt;
+        piece.mesh.rotation.y += piece.rotation.y * dt;
+        piece.mesh.rotation.z += piece.rotation.z * dt;
+
+        if (piece.life <= 0 || piece.mesh.position.y <= PVO.getTerrainHeight(piece.mesh.position.x, piece.mesh.position.z)) {
+          scene.remove(piece.mesh);
+          debrisPieces.splice(i, 1);
         }
       }
 
