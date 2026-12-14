@@ -24,6 +24,9 @@ window.PVO = window.PVO || {};
   const panelSupport = document.getElementById('panel-support');
   const deathScreen = document.getElementById('death-screen');
   const btnPlay = document.getElementById('btn-play');
+  const btnEndShift = document.getElementById('btn-end-shift');
+  const controlsToggle = document.getElementById('controls-toggle');
+  const controlsHint = document.getElementById('controls-hint');
 
   let hitmarkerTimer = 0;
   let rewardTimeout = null;
@@ -79,6 +82,7 @@ window.PVO = window.PVO || {};
       if (PVO.state) {
         const key = PVO.state.missionStarted && !PVO.state.dead ? 'continueMission' : 'startMission';
         btnPlay.querySelector('[data-i18n]').textContent = PVO.t(key);
+        btnEndShift.hidden = !PVO.state.missionStarted || PVO.state.dead;
       }
       if (panelInventory.style.display === 'block') PVO.ui.renderInventory();
       if (panelProfile.style.display === 'block') PVO.ui.renderProfile();
@@ -91,6 +95,21 @@ window.PVO = window.PVO || {};
 
     renderInventory() {
       const list = document.getElementById('inv-list');
+      const locale = { ru: 'ru-RU', ua: 'uk-UA', en: 'en-US' }[PVO.profile.settings.language] || 'ru-RU';
+      const totalCost = PVO.INVENTORY_ITEMS.reduce((sum, item) => sum + item.price, 0);
+      const remainingCost = PVO.INVENTORY_ITEMS.reduce((sum, item) =>
+        sum + (PVO.profile.owned[item.id] ? 0 : item.price), 0);
+      const totalTargets = Math.ceil(totalCost / PVO.KILL_REWARDS.standard);
+      document.getElementById('inventory-economy-total').textContent = PVO.t('inventoryEconomyTitle', {
+        cost: totalCost.toLocaleString(locale),
+        kills: totalTargets
+      });
+      document.getElementById('inventory-economy-remaining').textContent = remainingCost > 0
+        ? PVO.t('inventoryEconomyRemaining', {
+          cost: remainingCost.toLocaleString(locale),
+          kills: Math.ceil(remainingCost / PVO.KILL_REWARDS.standard)
+        })
+        : PVO.t('inventoryComplete');
       list.innerHTML = '';
       PVO.INVENTORY_ITEMS.forEach(item => {
         const isOwned = !!PVO.profile.owned[item.id];
@@ -240,11 +259,15 @@ window.PVO = window.PVO || {};
       btnPlay.addEventListener('click', () => {
         if (PVO.state.missionStarted && !PVO.state.dead) {
           PVO.sound.init();
-          PVO.ui.showLoading(PVO.t('loadingMission'), 1100);
           PVO.canvas.requestPointerLock();
         } else {
           PVO.ui.showMenuScreen('difficulty');
         }
+      });
+      btnEndShift.addEventListener('click', () => PVO.endMission());
+      controlsToggle.addEventListener('click', () => {
+        controlsHint.hidden = !controlsHint.hidden;
+        controlsToggle.setAttribute('aria-expanded', controlsHint.hidden ? 'false' : 'true');
       });
       document.querySelectorAll('.difficulty-card').forEach(button => button.addEventListener('click', () => {
         const difficulty = button.dataset.difficulty;

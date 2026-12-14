@@ -64,8 +64,8 @@
     barrelIdx: 0,
     shotCounter: 0,
 
-    ammo: PVO.profile.owned.belt300 ? 300 : 200,
-    maxAmmo: PVO.profile.owned.belt300 ? 300 : 200,
+    ammo: 0,
+    maxAmmo: 200,
     reserveAmmo: 0,
     reloading: false,
     reloadTimer: 0,
@@ -79,7 +79,7 @@
   PVO.state = state;
 
   PVO.applyUpgrades = function () {
-    state.maxAmmo = PVO.profile.owned.belt300 ? 300 : 200;
+    state.maxAmmo = PVO.profile.owned.belt400 ? 400 : PVO.profile.owned.belt300 ? 300 : 200;
     if (state.ammo > state.maxAmmo) state.ammo = state.maxAmmo;
   };
 
@@ -123,6 +123,7 @@
   const tracerGeo = new THREE.BoxGeometry(0.11, 0.11, 4.8);
   const bulletMat = new THREE.MeshBasicMaterial({ color: 0xffe8a3 });
   const tracerMat = new THREE.MeshBasicMaterial({ color: 0xff5a22 });
+  const redTracerMat = new THREE.MeshBasicMaterial({ color: 0xff1d2d });
   const casingGeo = new THREE.CylinderGeometry(0.011, 0.011, 0.075, 6);
   const debrisGeo = new THREE.BoxGeometry(0.16, 0.08, 0.42);
   const debrisMaterials = [
@@ -265,9 +266,11 @@
     state.shotCounter++;
     state.barrelIdx = 1 - state.barrelIdx;
     const idx = state.barrelIdx;
-    const isTracer = (state.shotCounter % 3 === 0);
+    const isTracer = PVO.profile.owned.redTracers
+      ? state.shotCounter % 2 === 0
+      : state.shotCounter % 3 === 0;
 
-    const heatStep = PVO.profile.owned.cooling ? 1.5 : 2.35;
+    const heatStep = PVO.profile.owned.coolingPro ? 1.1 : PVO.profile.owned.cooling ? 1.5 : 2.35;
     state.heat = Math.min(100, state.heat + heatStep);
     if (state.heat >= 100) {
       state.overheated = true;
@@ -294,13 +297,15 @@
     PVO.turretPitch.localToWorld(aimPoint);
     const dir = aimPoint.sub(startPos).normalize();
 
-    const spread = state.zoomed ? 0.0020 : 0.0035;
+    const spreadFactor = PVO.profile.owned.stabilizer ? 0.55 : 1;
+    const spread = (state.zoomed ? 0.0020 : 0.0035) * spreadFactor;
     dir.x += (Math.random() - 0.5) * spread;
     dir.y += (Math.random() - 0.5) * spread;
     dir.z += (Math.random() - 0.5) * spread;
     dir.normalize();
 
-    const mesh = new THREE.Mesh(isTracer ? tracerGeo : bulletGeo, isTracer ? tracerMat : bulletMat);
+    const tracerMaterial = PVO.profile.owned.redTracers ? redTracerMat : tracerMat;
+    const mesh = new THREE.Mesh(isTracer ? tracerGeo : bulletGeo, isTracer ? tracerMaterial : bulletMat);
     mesh.position.copy(startPos);
     mesh.lookAt(startPos.clone().add(dir));
     scene.add(mesh);
@@ -328,8 +333,9 @@
     if (state.dead) return;
     state.missed++;
     const difficulty = difficultyPresets[state.difficulty] || difficultyPresets.medium;
-    if (Math.random() < difficulty.deathChance) state.health = 0;
-    else state.health = Math.max(0, state.health - 40);
+    const armor = !!PVO.profile.owned.armor;
+    if (Math.random() < difficulty.deathChance * (armor ? 0.5 : 1)) state.health = 0;
+    else state.health = Math.max(0, state.health - (armor ? 25 : 40));
     PVO.ui.triggerDamageFlash();
     PVO.ui.updateHealth(state.health);
 
@@ -357,7 +363,7 @@
     state.kills++;
     PVO.ui.triggerHitmarker(true);
     sound.playHit(true);
-    awardKillDollars(drone.mode === 'attack' ? 300 : 250);
+    awardKillDollars(drone.mode === 'attack' ? PVO.KILL_REWARDS.attack : PVO.KILL_REWARDS.standard);
   }
 
   function startWave(waveNum) {
@@ -407,12 +413,29 @@
     state.overheated = false;
     state.heat = 0;
     state.shake = 0;
-    state.maxAmmo = PVO.profile.owned.belt300 ? 300 : 200;
-    state.ammo = Math.min(selectedSalvos * 10, state.maxAmmo);
-    state.reserveAmmo = Math.max(0, selectedSalvos * 10 - state.ammo);
+    const hasBelt400 = !!PVO.profile.owned.belt400;
+    const hasBelt300 = !!PVO.profile.owned.belt300;
+    state.maxAmmo = hasBelt400 ? 400 : hasBelt300 ? 300 : 200;
+    const bonusRounds = hasBelt400 ? 100 : hasBelt300 ? 50 : 0;
+    const missionAmmo = selectedSalvos * 10 + bonusRounds;
+    state.ammo = Math.min(missionAmmo, state.maxAmmo);
+    state.reserveAmmo = Math.max(0, missionAmmo - state.ammo);
     PVO.ui.updateHealth(state.health);
     startWave(1);
   }
+
+  PVO.endMission = function () {
+    if (!state.missionStarted || state.dead) return;
+    state.missionStarted = false;
+    state.firing = false;
+    state.zoomed = false;
+    state.reloading = false;
+    state.dronesToSpawn = 0;
+    state.waveCooldown = 0;
+    clearMissionEntities();
+    PVO.ui.showMenuScreen('main');
+    PVO.ui.refreshLanguage();
+  };
 
   function spawnDroneGroup() {
     const groupSize = (state.wave >= 2 && state.dronesToSpawn >= 2 && Math.random() < 0.45)
@@ -552,6 +575,13 @@
     keys[e.code] = true;
     if (!state.playing) return;
 
+    if (e.code === 'KeyH') {
+      const controlsHint = document.getElementById('controls-hint');
+      const controlsToggle = document.getElementById('controls-toggle');
+      controlsHint.hidden = !controlsHint.hidden;
+      controlsToggle.setAttribute('aria-expanded', controlsHint.hidden ? 'false' : 'true');
+    }
+
     if (e.code === 'KeyR' && state.onTurret) startReload();
 
     if (e.code === 'KeyE' || e.code === 'KeyF') {
@@ -624,7 +654,7 @@
     state.yaw += (state.targetYaw - state.yaw) * smoothFactor;
     state.pitch += (state.targetPitch - state.pitch) * smoothFactor;
 
-    const zoomFov = PVO.profile.owned.optics ? 22 : 30;
+    const zoomFov = PVO.profile.owned.optics4 ? 16 : PVO.profile.owned.optics ? 22 : 30;
     const targetFov = (state.onTurret && state.zoomed) ? zoomFov : PVO.profile.settings.fov;
     camera.fov = THREE.MathUtils.lerp(camera.fov, targetFov, dt * 12);
     camera.updateProjectionMatrix();
@@ -706,7 +736,7 @@
           state.overheated = false;
         }
       } else {
-        const coolMult = PVO.profile.owned.cooling ? 1.45 : 1.0;
+        const coolMult = PVO.profile.owned.coolingPro ? 2 : PVO.profile.owned.cooling ? 1.45 : 1.0;
         const coolRate = (state.firing ? 4.5 : (state.overheated ? 26 : 19)) * coolMult;
         state.heat = Math.max(0, state.heat - dt * coolRate);
         if (state.overheated && state.heat <= 25) state.overheated = false;
@@ -715,7 +745,7 @@
       state.fireTimer -= dt;
       if (state.onTurret && state.firing && state.fireTimer <= 0) {
         fireShot();
-        state.fireTimer = 0.092;
+        state.fireTimer = PVO.profile.owned.rapidFeed ? 0.075 : 0.092;
       }
 
       if (state.dronesToSpawn > 0) {

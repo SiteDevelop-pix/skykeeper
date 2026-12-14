@@ -51,12 +51,14 @@ window.PVO = window.PVO || {};
   }
 
   function revealAuthScreen() {
+    document.body.classList.remove('auth-pending');
     authScreen.classList.remove('is-hidden');
     if (PVO.ui) PVO.ui.hideLoading();
   }
 
   function hideAuthScreen() {
     authScreen.classList.add('is-hidden');
+    document.body.classList.remove('auth-pending');
     if (PVO.ui) PVO.ui.hideLoading();
   }
 
@@ -150,16 +152,17 @@ window.PVO = window.PVO || {};
   }
 
   async function initializeAuth() {
-    revealAuthScreen();
     setAuthControlsDisabled(true);
 
     if (window.location.protocol === 'file:') {
+      revealAuthScreen();
       showAuthErrorKey('authLocalServerRequired');
       return;
     }
 
     if (!window.PVO_FIREBASE_CONFIG) {
       console.error('Firebase authentication is not configured.');
+      revealAuthScreen();
       showAuthErrorKey('authErrorGeneric');
       return;
     }
@@ -182,10 +185,12 @@ window.PVO = window.PVO || {};
         console.error('Firebase authentication state could not be restored:', error);
         authReady = false;
         setAuthControlsDisabled(true);
+        revealAuthScreen();
         showAuthErrorKey(authErrorKey(error));
       });
     } catch (error) {
       console.error('Firebase authentication initialization failed:', error);
+      revealAuthScreen();
       showAuthErrorKey(authErrorKey(error));
     }
   }

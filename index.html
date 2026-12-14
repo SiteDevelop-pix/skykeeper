@@ -7,7 +7,7 @@
   <link rel="stylesheet" href="css/style.css">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/7.3.1/css/all.min.css" integrity="sha512-QeR2VH+lsBE5LSAe1Q5EnTBbe7XTBubt8dG93Y7gidSgdMCr8nVqKcfKAMyN96SV8KDbZVTDXChatu5G2KQGzg==" crossorigin="anonymous" referrerpolicy="no-referrer">
 </head>
-<body>
+<body class="auth-pending">
 
 <canvas id="game-canvas"></canvas>
 <div id="damage-vignette"></div>
@@ -25,7 +25,7 @@
   </div>
 </div>
 
-<div id="auth-screen" class="auth-screen" role="dialog" aria-modal="true" aria-labelledby="auth-title">
+<div id="auth-screen" class="auth-screen is-hidden" role="dialog" aria-modal="true" aria-labelledby="auth-title">
   <div class="auth-card">
     <div class="auth-emblem" aria-hidden="true">
       <i class="fa-solid fa-shield-halved"></i>
@@ -86,13 +86,13 @@
 
   <div id="weapon-panel">
     <div class="bar-label">
-      <span><i class="fa-solid fa-temperature-high ui-icon" aria-hidden="true"></i><span data-i18n="heat">НАГРЕВ СТВОЛОВ</span></span>
+      <span><i class="fa-solid fa-temperature-high ui-icon" aria-hidden="true"></i><span data-i18n="heat">НАГРЕВ ОРУДИЯ</span></span>
       <span id="heat-pct">0%</span>
     </div>
     <div class="bar-track"><div id="heat-fill"></div></div>
     <div id="ammo-row">
-      <span><i class="fa-solid fa-boxes-stacked ui-icon" aria-hidden="true"></i><span data-i18n="ammo">ЗАЛПЫ</span></span>
-      <span id="ammo-count">200 / 200</span>
+      <span><i class="fa-solid fa-cartridge ui-icon" aria-hidden="true"></i></span>
+      <span id="ammo-count">0/0</span>
     </div>
     <div id="reload-hint"></div>
   </div>
@@ -100,7 +100,10 @@
   <div id="interact-prompt"></div>
   <div id="reward-popup">+$250</div>
 
-  <div id="controls-hint">
+  <button id="controls-toggle" type="button" aria-label="Управление" aria-expanded="false" aria-controls="controls-hint" data-i18n-aria-label="controlsButton">
+    <i class="fa-solid fa-keyboard" aria-hidden="true"></i><span class="sr-only" data-i18n="controlsButton">Управление</span>
+  </button>
+  <div id="controls-hint" hidden>
     <span><i class="fa-solid fa-computer-mouse ui-icon" aria-hidden="true"></i><span data-i18n="controls1">МЫШЬ — обзор / наведение · ЛКМ — огонь · ПКМ — зум</span></span><br>
     <span><i class="fa-solid fa-keyboard ui-icon" aria-hidden="true"></i><span data-i18n="controls2">E / F — встать у турели / отойти · WASD + SHIFT + SPACE — ходьба · R — перезарядка · ESC — меню</span></span>
   </div>
@@ -124,6 +127,7 @@
     <div class="subtitle" data-i18n="menuSubtitle">Защита воздушного пространства</div>
     <div class="menu-buttons">
       <button id="btn-play" class="menu-btn primary"><i class="fa-solid fa-plane-up" aria-hidden="true"></i><span data-i18n="startMission">Начать смену</span></button>
+      <button id="btn-end-shift" class="menu-btn danger" hidden><i class="fa-solid fa-flag-checkered" aria-hidden="true"></i><span data-i18n="endShift">Завершить смену</span></button>
       <button id="btn-inventory" class="menu-btn secondary"><i class="fa-solid fa-box-open" aria-hidden="true"></i><span data-i18n="inventory">Инвентарь</span></button>
       <button id="btn-profile" class="menu-btn secondary"><i class="fa-solid fa-user" aria-hidden="true"></i><span data-i18n="profile">Профиль</span></button>
       <button id="btn-settings" class="menu-btn secondary"><i class="fa-solid fa-gear" aria-hidden="true"></i><span data-i18n="settings">Настройки</span></button>
@@ -221,6 +225,10 @@
   <!-- INVENTORY MODAL -->
   <div id="panel-inventory" class="modal-panel">
     <h2><i class="fa-solid fa-box-open heading-icon" aria-hidden="true"></i><span data-i18n="inventoryTitle">ИНВЕНТАРЬ И СНАРЯЖЕНИЕ</span></h2>
+    <div class="inv-economy">
+      <p id="inventory-economy-total"></p>
+      <p id="inventory-economy-remaining"></p>
+    </div>
     <div class="inv-grid" id="inv-list"></div>
     <div class="modal-actions">
       <button id="btn-inv-back" class="menu-btn secondary" style="padding:10px 22px;font-size:13px;"><i class="fa-solid fa-arrow-left" aria-hidden="true"></i><span data-i18n="back">Назад</span></button>
