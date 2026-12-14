@@ -630,7 +630,7 @@ window.PVO = window.PVO || {};
       bumpScale: 0.08,
       roughness: 0.90
     });
-    const bushCount = 540;
+    const bushCount = 210;
     const bushMesh = new THREE.InstancedMesh(bushGeo, bushMat, bushCount);
     bushMesh.castShadow = true;
     bushMesh.receiveShadow = true;
@@ -732,7 +732,7 @@ window.PVO = window.PVO || {};
     const trunks=[],arms=[],crowns=[[],[]],firs=[[],[]];
     const small=PVO.isTouchDevice||PVO.profile.settings.quality==='low';
     const occupied=new Set();
-    for(let i=0;i<(small?650:1120);i++){
+    for(let i=0;i<(small?325:560);i++){
       const a=rand()*tau,r=26+Math.pow(rand(),.92)*562;
       const x=r*Math.cos(a),z=r*Math.sin(a),key=Math.floor(x/6)+','+Math.floor(z/6);
       if(occupied.has(key)||(z>3 && road(x,z)<7))continue;
