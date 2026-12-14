@@ -9,12 +9,12 @@ window.PVO = window.PVO || {};
   const tau = Math.PI*2;
   function road(x,z){return Math.abs(x-10*Math.sin(z*.018));}
   function relief(x,z,d){
-    if(d<10) return 0;
+    if(d<26) return 0;
     const a=x+4*Math.sin(.13*z), b=z+3*Math.cos(.16*x);
     const wave=Math.sin(a*.26)*Math.cos(b*.23);
     const dips=Math.max(0,Math.cos(.39*a+.12*b)*Math.sin(.44*b));
     const detail=1-smooth(d,48,125);
-    const strength=smooth(d,10,21)*(z>3 ? .18+.82*smooth(road(x,z),3,9):1);
+    const strength=smooth(d,26,42)*(z>3 ? .18+.82*smooth(road(x,z),3,9):1);
     return strength*(3.1*Math.sin(a*.061)*Math.cos(b*.084)+detail*(1.25*wave-1.15*dips*dips+.16*Math.sin(.87*x)*Math.cos(.75*z)));
   }
   PVO.getTerrainHeight = function (x, z) {
@@ -23,8 +23,8 @@ window.PVO = window.PVO || {};
       Math.sin(x * 0.0065) * Math.cos(z * 0.0065) * 14 +
       Math.sin(x * 0.017 + 1.4) * Math.sin(z * 0.015 - 0.8) * 5.5 +
       Math.cos((x + z) * 0.0035) * 11;
-    const ridge = Math.exp(-(dist * dist) / (110 * 110)) * 8.5;
-    const flatten = THREE.MathUtils.smoothstep(dist, 9, 34);
+    const ridge = 20 * (1 - THREE.MathUtils.smoothstep(dist, 12, 110));
+    const flatten = THREE.MathUtils.smoothstep(dist, 72, 112);
     return ridge + hill * flatten + relief(x,z,dist);
   };
 
@@ -630,13 +630,13 @@ window.PVO = window.PVO || {};
       bumpScale: 0.08,
       roughness: 0.90
     });
-    const bushCount = 210;
+    const bushCount = 165;
     const bushMesh = new THREE.InstancedMesh(bushGeo, bushMat, bushCount);
     bushMesh.castShadow = true;
     bushMesh.receiveShadow = true;
     let bPlaced = 0;
     for (let i = 0; i < bushCount * 2 && bPlaced < bushCount; i++) {
-      const r = 13 + Math.pow(rand(),1.32) * 228;
+      const r = 20 + Math.pow(rand(),1.32) * 221;
       const a = rand() * Math.PI * 2;
       const x = Math.cos(a) * r, z = Math.sin(a) * r;
       if (z > 4 && Math.abs(x - Math.sin(z * 0.018) * 10.0) < 5.0) continue;
@@ -732,8 +732,8 @@ window.PVO = window.PVO || {};
     const trunks=[],arms=[],crowns=[[],[]],firs=[[],[]];
     const small=PVO.isTouchDevice||PVO.profile.settings.quality==='low';
     const occupied=new Set();
-    for(let i=0;i<(small?325:560);i++){
-      const a=rand()*tau,r=26+Math.pow(rand(),.92)*562;
+    for(let i=0;i<(small?280:480);i++){
+      const a=rand()*tau,r=52+Math.pow(rand(),.92)*536;
       const x=r*Math.cos(a),z=r*Math.sin(a),key=Math.floor(x/6)+','+Math.floor(z/6);
       if(occupied.has(key)||(z>3 && road(x,z)<7))continue;
       occupied.add(key);
