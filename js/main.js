@@ -1,6 +1,9 @@
 (function (PVO) {
   'use strict';
 
+  PVO.isTouchDevice = navigator.maxTouchPoints > 0 ||
+    ('ontouchstart' in window) ||
+    (window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
   PVO.initWorld();
   PVO.initEntities();
   PVO.ui.initMenuBindings();
@@ -328,6 +331,7 @@
     state.reloadTimer = 1.65;
     sound.playReloadCool();
   }
+  PVO.reloadWeapon = startReload;
 
   function takeImpactDamage() {
     if (state.dead) return;
@@ -342,6 +346,7 @@
     if (state.health <= 0) {
       state.dead = true;
       state.missionStarted = false;
+      state.playing = false;
       state.firing = false;
       state.zoomed = false;
       PVO.ui.showDeathScreen();
@@ -427,6 +432,7 @@
   PVO.endMission = function () {
     if (!state.missionStarted || state.dead) return;
     state.missionStarted = false;
+    state.playing = false;
     state.firing = false;
     state.zoomed = false;
     state.reloading = false;
@@ -514,6 +520,19 @@
     PVO.turretBase.getWorldPosition(turretWorld);
     return Math.hypot(state.walkPos.x - turretWorld.x, state.walkPos.z - turretWorld.z);
   }
+  PVO.toggleTurret = function () {
+    if (state.onTurret) detachCameraToWalk();
+    else if (getDistanceToTurret() <= 5.2) attachCameraToTurret();
+  };
+  PVO.setTouchMovement = function (x, y) {
+    keys.KeyW = y < -0.28;
+    keys.KeyS = y > 0.28;
+    keys.KeyA = x < -0.28;
+    keys.KeyD = x > 0.28;
+  };
+  PVO.clearTouchMovement = function () {
+    keys.KeyW = keys.KeyS = keys.KeyA = keys.KeyD = false;
+  };
 
   // Input & Pointer Lock
   document.addEventListener('pointerlockchange', () => {
@@ -538,6 +557,72 @@
       PVO.ui.showMenuScreen('main');
       PVO.ui.refreshLanguage();
     }
+  });
+
+  let touchAimPointerId = null;
+  let touchAimX = 0;
+  let touchAimY = 0;
+  canvas.addEventListener('pointerdown', event => {
+    if (!PVO.isTouchDevice || !state.playing || event.pointerType !== 'touch') return;
+    touchAimPointerId = event.pointerId;
+    touchAimX = event.clientX;
+    touchAimY = event.clientY;
+    canvas.setPointerCapture(event.pointerId);
+    event.preventDefault();
+  });
+  canvas.addEventListener('pointermove', event => {
+    if (event.pointerId !== touchAimPointerId || !state.playing) return;
+    const dx = event.clientX - touchAimX;
+    const dy = event.clientY - touchAimY;
+    touchAimX = event.clientX;
+    touchAimY = event.clientY;
+    const baseSens = state.onTurret ? (state.zoomed ? 0.0008 : 0.0017) : 0.0019;
+    const sens = baseSens * PVO.profile.settings.sensitivity;
+    const inv = PVO.profile.settings.invertY ? -1 : 1;
+    state.targetYaw -= dx * sens;
+    const minPitch = state.onTurret ? -0.32 : -1.25;
+    const maxPitch = state.onTurret ? 1.38 : 1.35;
+    state.targetPitch = THREE.MathUtils.clamp(state.targetPitch - dy * sens * inv, minPitch, maxPitch);
+    event.preventDefault();
+  });
+  ['pointerup', 'pointercancel', 'lostpointercapture'].forEach(eventName => {
+    canvas.addEventListener(eventName, event => {
+      if (event.pointerId === touchAimPointerId) touchAimPointerId = null;
+    });
+  });
+
+  const touchJoystick = document.getElementById('touch-joystick');
+  const touchJoystickKnob = document.getElementById('touch-joystick-knob');
+  let joystickPointerId = null;
+  function updateTouchJoystick(event) {
+    const rect = touchJoystick.getBoundingClientRect();
+    const radius = rect.width * 0.34;
+    const dx = event.clientX - (rect.left + rect.width / 2);
+    const dy = event.clientY - (rect.top + rect.height / 2);
+    const distance = Math.hypot(dx, dy);
+    const scale = distance > radius ? radius / distance : 1;
+    const x = dx * scale;
+    const y = dy * scale;
+    touchJoystickKnob.style.transform = `translate(${x}px, ${y}px)`;
+    PVO.setTouchMovement(x / radius, y / radius);
+  }
+  touchJoystick.addEventListener('pointerdown', event => {
+    if (!state.playing || state.onTurret) return;
+    joystickPointerId = event.pointerId;
+    touchJoystick.setPointerCapture(event.pointerId);
+    updateTouchJoystick(event);
+    event.preventDefault();
+  });
+  touchJoystick.addEventListener('pointermove', event => {
+    if (event.pointerId === joystickPointerId) updateTouchJoystick(event);
+  });
+  ['pointerup', 'pointercancel', 'lostpointercapture'].forEach(eventName => {
+    touchJoystick.addEventListener(eventName, event => {
+      if (event.pointerId !== joystickPointerId) return;
+      joystickPointerId = null;
+      touchJoystickKnob.style.transform = 'translate(0, 0)';
+      PVO.clearTouchMovement();
+    });
   });
 
   document.addEventListener('mousemove', (e) => {
@@ -582,12 +667,23 @@
       controlsToggle.setAttribute('aria-expanded', controlsHint.hidden ? 'false' : 'true');
     }
 
-    if (e.code === 'KeyR' && state.onTurret) startReload();
-
-    if (e.code === 'KeyE' || e.code === 'KeyF') {
-      if (state.onTurret) detachCameraToWalk();
-      else if (getDistanceToTurret() <= 5.2) attachCameraToTurret();
+    if (e.code === 'Space') {
+      const controlsHint = document.getElementById('controls-hint');
+      if (!controlsHint.hidden) {
+        controlsHint.hidden = true;
+        document.getElementById('controls-toggle').setAttribute('aria-expanded', 'false');
+        keys[e.code] = false;
+        e.preventDefault();
+        return;
+      }
+      if (e.repeat) {
+        e.preventDefault();
+        return;
+      }
     }
+
+    if (e.code === 'KeyR' && state.onTurret) startReload();
+    if (e.code === 'KeyE' || e.code === 'KeyF') PVO.toggleTurret();
 
     if (e.code === 'Space' && !state.onTurret && state.grounded) {
       state.walkVelY = 7.2;

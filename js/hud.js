@@ -73,6 +73,27 @@ window.PVO = window.PVO || {};
       deathScreen.style.display = 'none';
     },
 
+    enterGameplay() {
+      if (PVO.isTouchDevice) {
+        PVO.state.playing = true;
+        overlay.style.display = 'none';
+        hud.style.display = 'block';
+        return;
+      }
+      PVO.canvas.requestPointerLock();
+    },
+
+    pauseGameplay() {
+      if (!PVO.isTouchDevice || !PVO.state.playing) return;
+      PVO.state.playing = false;
+      PVO.state.firing = false;
+      PVO.state.zoomed = false;
+      overlay.style.display = 'flex';
+      hud.style.display = 'none';
+      PVO.ui.showMenuScreen('main');
+      PVO.ui.refreshLanguage();
+    },
+
     updateHealth(health) {
       document.getElementById('health-value').textContent = Math.ceil(health);
       document.getElementById('health-fill').style.width = health + '%';
@@ -96,14 +117,8 @@ window.PVO = window.PVO || {};
     renderInventory() {
       const list = document.getElementById('inv-list');
       const locale = { ru: 'ru-RU', ua: 'uk-UA', en: 'en-US' }[PVO.profile.settings.language] || 'ru-RU';
-      const totalCost = PVO.INVENTORY_ITEMS.reduce((sum, item) => sum + item.price, 0);
       const remainingCost = PVO.INVENTORY_ITEMS.reduce((sum, item) =>
         sum + (PVO.profile.owned[item.id] ? 0 : item.price), 0);
-      const totalTargets = Math.ceil(totalCost / PVO.KILL_REWARDS.standard);
-      document.getElementById('inventory-economy-total').textContent = PVO.t('inventoryEconomyTitle', {
-        cost: totalCost.toLocaleString(locale),
-        kills: totalTargets
-      });
       document.getElementById('inventory-economy-remaining').textContent = remainingCost > 0
         ? PVO.t('inventoryEconomyRemaining', {
           cost: remainingCost.toLocaleString(locale),
@@ -259,7 +274,7 @@ window.PVO = window.PVO || {};
       btnPlay.addEventListener('click', () => {
         if (PVO.state.missionStarted && !PVO.state.dead) {
           PVO.sound.init();
-          PVO.canvas.requestPointerLock();
+          PVO.ui.enterGameplay();
         } else {
           PVO.ui.showMenuScreen('difficulty');
         }
@@ -276,8 +291,29 @@ window.PVO = window.PVO || {};
         PVO.startMission(difficulty);
         PVO.sound.init();
         PVO.ui.showLoading(PVO.t('loadingMission'), 1100);
-        PVO.canvas.requestPointerLock();
+        PVO.ui.enterGameplay();
       }));
+      document.getElementById('touch-pause').addEventListener('click', () => PVO.ui.pauseGameplay());
+      document.getElementById('touch-fire').addEventListener('pointerdown', event => {
+        if (!PVO.state.playing || !PVO.state.onTurret) return;
+        event.preventDefault();
+        PVO.state.firing = true;
+        event.currentTarget.setPointerCapture(event.pointerId);
+      });
+      ['pointerup', 'pointercancel', 'lostpointercapture'].forEach(eventName => {
+        document.getElementById('touch-fire').addEventListener(eventName, () => { PVO.state.firing = false; });
+      });
+      document.getElementById('touch-reload').addEventListener('click', () => PVO.reloadWeapon());
+      document.getElementById('touch-interact').addEventListener('click', () => PVO.toggleTurret());
+      document.getElementById('touch-zoom').addEventListener('pointerdown', event => {
+        if (!PVO.state.playing || !PVO.state.onTurret) return;
+        event.preventDefault();
+        PVO.state.zoomed = true;
+        event.currentTarget.setPointerCapture(event.pointerId);
+      });
+      ['pointerup', 'pointercancel', 'lostpointercapture'].forEach(eventName => {
+        document.getElementById('touch-zoom').addEventListener(eventName, () => { PVO.state.zoomed = false; });
+      });
       document.getElementById('btn-difficulty-back').addEventListener('click', () => PVO.ui.showMenuScreen('main'));
       document.getElementById('btn-settings').addEventListener('click', () => PVO.ui.showMenuScreen('settings'));
       document.getElementById('btn-inventory').addEventListener('click', () => PVO.ui.showMenuScreen('inventory'));
@@ -373,6 +409,10 @@ window.PVO = window.PVO || {};
       } else {
         interactPrompt.style.display = 'none';
       }
+      document.getElementById('touch-interact').hidden = !state.onTurret && distToTurret > 5.2;
+      document.getElementById('touch-fire').hidden = !state.onTurret;
+      document.getElementById('touch-reload').hidden = !state.onTurret;
+      document.getElementById('touch-zoom').hidden = !state.onTurret;
 
       drawCompassAndRadar(state, drones);
     }

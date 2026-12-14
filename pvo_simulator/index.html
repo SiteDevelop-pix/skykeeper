@@ -1,0 +1,311 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Sky Keeper — симулятор ПВО</title>
+  <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/7.3.1/css/all.min.css" integrity="sha512-QeR2VH+lsBE5LSAe1Q5EnTBbe7XTBubt8dG93Y7gidSgdMCr8nVqKcfKAMyN96SV8KDbZVTDXChatu5G2KQGzg==" crossorigin="anonymous" referrerpolicy="no-referrer">
+</head>
+<body class="auth-pending">
+
+<canvas id="game-canvas"></canvas>
+<div id="damage-vignette"></div>
+<div id="loading-screen" class="loading-screen" role="status" aria-live="polite">
+  <div class="loading-card">
+    <div class="loading-emblem" aria-hidden="true">
+      <i class="fa-solid fa-shield-halved"></i>
+      <i class="fa-solid fa-plane-up loading-emblem-plane"></i>
+    </div>
+    <h1>SKY <span>KEEPER</span></h1>
+    <div class="loading-progress"><span></span></div>
+    <div id="loading-caption" class="loading-caption"><span data-i18n="loadingBoot">ЗАГРУЗКА…</span></div>
+  </div>
+</div>
+
+<div id="auth-screen" class="auth-screen is-hidden" role="dialog" aria-modal="true" aria-labelledby="auth-title">
+  <div class="auth-card">
+    <div class="auth-emblem" aria-hidden="true">
+      <i class="fa-solid fa-shield-halved"></i>
+      <i class="fa-solid fa-key auth-emblem-key"></i>
+    </div>
+    <div class="auth-kicker"><i class="fa-solid fa-lock" aria-hidden="true"></i><span data-i18n="authKicker">ЗАЩИЩЁННЫЙ ДОСТУП</span></div>
+    <h1 id="auth-title" data-i18n="authTitle">ВХОД В SKY KEEPER</h1>
+    <p class="auth-description" data-i18n="authDescription">Войдите или создайте аккаунт, чтобы продолжить.</p>
+    <div id="auth-content" hidden>
+      <form id="auth-form">
+        <label class="auth-field">
+          <span data-i18n="authEmail">Электронная почта</span>
+          <input id="auth-email" type="email" autocomplete="email" required maxlength="254">
+        </label>
+        <label class="auth-field">
+          <span data-i18n="authPassword">Пароль</span>
+          <input id="auth-password" type="password" autocomplete="current-password" required minlength="6" maxlength="128">
+        </label>
+        <button id="auth-submit" class="auth-button auth-button-primary" type="submit">
+          <i class="fa-solid fa-right-to-bracket" aria-hidden="true"></i><span id="auth-submit-label" data-i18n="authSignIn">Войти</span>
+        </button>
+      </form>
+      <button id="auth-google" class="auth-button auth-button-secondary" type="button">
+        <i class="fa-brands fa-google google-logo" aria-hidden="true"></i><span data-i18n="authGoogle">Продолжить с Google</span>
+      </button>
+      <div class="auth-divider"><span></span><b data-i18n="authOr">ИЛИ</b><span></span></div>
+      <button id="auth-anonymous" class="auth-button auth-button-secondary" type="button">
+        <i class="fa-solid fa-user-secret" aria-hidden="true"></i><span data-i18n="authAnonymous">Войти анонимно</span>
+      </button>
+      <button id="auth-mode-toggle" class="auth-mode-toggle" type="button">
+        <span id="auth-mode-label" data-i18n="authNeedAccount">Впервые здесь? Создать аккаунт</span>
+      </button>
+    </div>
+    <p id="auth-error" class="auth-error" role="alert" hidden></p>
+  </div>
+</div>
+
+<!-- ==================== IN-GAME HUD ==================== -->
+<div id="hud">
+  <div id="compass-wrap">
+    <canvas id="compass-canvas" width="440" height="48"></canvas>
+    <div id="compass-pointer"></div>
+  </div>
+
+  <div id="stats-panel">
+    <div><i class="fa-solid fa-coins ui-icon" aria-hidden="true"></i><span data-i18n="balance">БАЛАНС</span>: <span id="hud-money" class="stat-money">$0</span></div>
+    <div><i class="fa-solid fa-water ui-icon" aria-hidden="true"></i><span data-i18n="statWave">ВОЛНА</span>: <span id="stat-wave" class="stat-val">1</span></div>
+    <div><i class="fa-solid fa-crosshairs ui-icon" aria-hidden="true"></i><span data-i18n="statKills">СБИТО</span>: <span id="stat-kills" class="stat-val">0</span></div>
+    <div><i class="fa-solid fa-plane ui-icon" aria-hidden="true"></i><span data-i18n="statActive">В ВОЗДУХЕ</span>: <span id="stat-active" class="stat-val">0</span></div>
+    <div><i class="fa-solid fa-triangle-exclamation ui-icon" aria-hidden="true"></i><span data-i18n="statMissed">ПРОРВАЛОСЬ</span>: <span id="stat-missed" class="stat-warn">0</span></div>
+    <div id="health-line"><span><i class="fa-solid fa-heart ui-icon" aria-hidden="true"></i><span data-i18n="statHealth">ЗДОРОВЬЕ</span></span><b><span id="health-value">100</span>%</b></div>
+    <div class="health-track"><div id="health-fill"></div></div>
+  </div>
+
+  <div id="radar-wrap">
+    <canvas id="radar-canvas" width="132" height="132"></canvas>
+  </div>
+
+  <div id="weapon-panel">
+    <div class="bar-label">
+      <span><i class="fa-solid fa-temperature-high ui-icon" aria-hidden="true"></i><span data-i18n="heat">НАГРЕВ СТВОЛОВ</span></span>
+      <span id="heat-pct">0%</span>
+    </div>
+    <div class="bar-track"><div id="heat-fill"></div></div>
+    <div id="ammo-row">
+      <span><i class="fa-solid fa-boxes-stacked ui-icon" aria-hidden="true"></i><span data-i18n="ammo">ЗАЛПЫ</span></span>
+      <span id="ammo-count">200 / 200</span>
+    </div>
+    <div id="reload-hint"></div>
+  </div>
+
+  <div id="interact-prompt"></div>
+  <div id="reward-popup">+$250</div>
+
+  <div id="controls-hint">
+    <span><i class="fa-solid fa-computer-mouse ui-icon" aria-hidden="true"></i><span data-i18n="controls1">МЫШЬ — обзор / наведение · ЛКМ — огонь · ПКМ — зум</span></span><br>
+    <span><i class="fa-solid fa-keyboard ui-icon" aria-hidden="true"></i><span data-i18n="controls2">E / F — встать у турели / отойти · WASD + SHIFT + SPACE — ходьба · R — перезарядка · ESC — меню</span></span>
+  </div>
+
+  <div id="hitmarker"></div>
+  <div id="wave-banner"></div>
+</div>
+
+<!-- ==================== MAIN MENU OVERLAY ==================== -->
+<div id="overlay">
+  <div id="menu-topbar">
+    <div class="brand-tag">SKY KEEPER</div>
+    <div class="currency-badge">
+      <span class="sub"><i class="fa-solid fa-coins ui-icon" aria-hidden="true"></i><span data-i18n="balance">БАЛАНС</span></span>
+      <span id="menu-money">$0</span>
+    </div>
+  </div>
+
+  <div id="menu-main">
+    <h1>SKY KEEPER</h1>
+    <div class="subtitle" data-i18n="menuSubtitle">Защита воздушного пространства</div>
+    <div class="menu-buttons">
+      <button id="btn-play" class="menu-btn primary"><i class="fa-solid fa-plane-up" aria-hidden="true"></i><span data-i18n="startMission">Начать смену</span></button>
+      <button id="btn-inventory" class="menu-btn secondary"><i class="fa-solid fa-box-open" aria-hidden="true"></i><span data-i18n="inventory">Инвентарь</span></button>
+      <button id="btn-profile" class="menu-btn secondary"><i class="fa-solid fa-user" aria-hidden="true"></i><span data-i18n="profile">Профиль</span></button>
+      <button id="btn-settings" class="menu-btn secondary"><i class="fa-solid fa-gear" aria-hidden="true"></i><span data-i18n="settings">Настройки</span></button>
+    </div>
+    <button id="btn-support" class="menu-btn"><i class="fa-solid fa-heart" aria-hidden="true"></i><span data-i18n="supportProject">Поддержать проект</span></button>
+  </div>
+
+  <div id="panel-difficulty" class="modal-panel difficulty-panel">
+    <h2><i class="fa-solid fa-crosshairs heading-icon" aria-hidden="true"></i><span data-i18n="difficultyTitle">Сложность:</span></h2>
+    <div class="salvo-picker">
+      <label id="salvo-picker-label"><i class="fa-solid fa-boxes-stacked label-icon" aria-hidden="true"></i><span data-i18n="salvos">Количество залпов</span></label>
+      <div class="salvo-options" role="group" aria-labelledby="salvo-picker-label">
+        <button class="salvo-option" type="button" data-salvos="3" aria-pressed="false"><span data-i18n="salvos3">3 залпа</span></button>
+        <button class="salvo-option" type="button" data-salvos="5" aria-pressed="false"><span data-i18n="salvos5">5 залпов</span></button>
+        <button class="salvo-option" type="button" data-salvos="10" aria-pressed="false"><span data-i18n="salvos10">10 залпов</span></button>
+        <button class="salvo-option" type="button" data-salvos="15" aria-pressed="false"><span data-i18n="salvos15">15 залпов</span></button>
+      </div>
+      <small data-i18n="salvosHint">Один залп — 10 выстрелов. Больше залпов — больше боезапас.</small>
+    </div>
+    <div class="difficulty-grid">
+      <button class="difficulty-card easy" data-difficulty="easy">
+        <i class="fa-solid fa-shield-halved difficulty-logo" aria-hidden="true"></i>
+        <b data-i18n="difficultyEasy">Легкая</b>
+        <span data-i18n="difficultyEasyDesc">Скорость воздушных целей низкая, идеально для новичков</span>
+      </button>
+      <button class="difficulty-card medium" data-difficulty="medium">
+        <i class="fa-solid fa-crosshairs difficulty-logo" aria-hidden="true"></i>
+        <b data-i18n="difficultyMedium">Средняя</b>
+        <span data-i18n="difficultyMediumDesc">Скорость воздушных целей заметно быстрее, подходит для опытных ребят</span>
+      </button>
+      <button class="difficulty-card hard" data-difficulty="hard">
+        <i class="fa-solid fa-bolt difficulty-logo" aria-hidden="true"></i>
+        <b data-i18n="difficultyHard">Сложная</b>
+        <span data-i18n="difficultyHardDesc">Скорость воздушных целей очень большая, это для профессионалов</span>
+      </button>
+      <button class="difficulty-card dangerous" data-difficulty="dangerous">
+        <i class="fa-solid fa-skull-crossbones difficulty-logo" aria-hidden="true"></i>
+        <b data-i18n="difficultyDangerous">Опасная</b>
+        <span data-i18n="difficultyDangerousDesc">Сложно выжить, только экстремалы возьмутся</span>
+      </button>
+    </div>
+    <div class="modal-actions">
+      <button id="btn-difficulty-back" class="menu-btn secondary" style="padding:10px 22px;font-size:13px;"><i class="fa-solid fa-arrow-left" aria-hidden="true"></i><span data-i18n="back">Назад</span></button>
+    </div>
+  </div>
+
+  <!-- SETTINGS MODAL -->
+  <div id="panel-settings" class="modal-panel">
+    <h2><i class="fa-solid fa-gear heading-icon" aria-hidden="true"></i><span data-i18n="settingsTitle">НАСТРОЙКИ</span></h2>
+    <div class="setting-row">
+      <label for="set-sens"><i class="fa-solid fa-computer-mouse label-icon" aria-hidden="true"></i><span data-i18n="sensitivity">Чувствительность мыши</span> (<span id="val-sens">1.0</span>x)</label>
+      <input id="set-sens" type="range" min="0.3" max="2.5" step="0.1" value="1.0">
+    </div>
+    <div class="setting-row">
+      <label for="set-vol"><i class="fa-solid fa-volume-high label-icon" aria-hidden="true"></i><span data-i18n="volume">Громкость звука</span> (<span id="val-vol">78</span>%)</label>
+      <input id="set-vol" type="range" min="0" max="100" step="2" value="78">
+    </div>
+    <div class="setting-row">
+      <label for="set-fov"><i class="fa-solid fa-eye label-icon" aria-hidden="true"></i><span data-i18n="fov">Угол обзора FOV</span> (<span id="val-fov">66</span>°)</label>
+      <input id="set-fov" type="range" min="55" max="85" step="1" value="66">
+    </div>
+    <div class="setting-row">
+      <label for="set-quality"><i class="fa-solid fa-gauge-high label-icon" aria-hidden="true"></i><span data-i18n="quality">Качество графики</span></label>
+      <select id="set-quality">
+        <option value="low" data-i18n="qualityLow">Низкое</option>
+        <option value="medium" data-i18n="qualityMedium">Среднее</option>
+        <option value="high" data-i18n="qualityHigh">Высокое</option>
+      </select>
+    </div>
+    <div class="setting-row">
+      <label for="set-distance"><i class="fa-solid fa-arrows-left-right-to-line label-icon" aria-hidden="true"></i><span data-i18n="drawDistance">Дальность прорисовки</span></label>
+      <select id="set-distance">
+        <option value="near" data-i18n="distanceNear">800 м</option>
+        <option value="medium" data-i18n="distanceMedium">1500 м</option>
+        <option value="far" data-i18n="distanceFar">2200 м</option>
+      </select>
+    </div>
+    <div class="setting-row">
+      <label><i class="fa-solid fa-globe label-icon" aria-hidden="true"></i><span data-i18n="language">Язык</span></label>
+      <div class="language-switch" role="group" aria-label="Language">
+        <button class="language-option" type="button" data-language="ua" aria-pressed="false"><img src="https://flagcdn.com/w40/ua.png" alt="" aria-hidden="true"> UA</button>
+        <button class="language-option" type="button" data-language="ru" aria-pressed="false"><img src="https://flagcdn.com/w40/ru.png" alt="" aria-hidden="true"> RU</button>
+        <button class="language-option" type="button" data-language="en" aria-pressed="false"><img src="https://flagcdn.com/w40/gb.png" alt="" aria-hidden="true"> ENG</button>
+      </div>
+    </div>
+    <div class="setting-row">
+      <label for="set-invert"><i class="fa-solid fa-arrows-up-down label-icon" aria-hidden="true"></i><span data-i18n="invertY">Инверсия оси Y</span></label>
+      <input id="set-invert" type="checkbox">
+    </div>
+    <div class="modal-actions">
+      <button id="btn-settings-back" class="menu-btn secondary" style="padding:10px 22px;font-size:13px;"><i class="fa-solid fa-arrow-left" aria-hidden="true"></i><span data-i18n="back">Назад</span></button>
+    </div>
+  </div>
+
+  <!-- INVENTORY MODAL -->
+  <div id="panel-inventory" class="modal-panel">
+    <h2><i class="fa-solid fa-box-open heading-icon" aria-hidden="true"></i><span data-i18n="inventoryTitle">ИНВЕНТАРЬ И СНАРЯЖЕНИЕ</span></h2>
+    <div class="inv-grid" id="inv-list"></div>
+    <div class="modal-actions">
+      <button id="btn-inv-back" class="menu-btn secondary" style="padding:10px 22px;font-size:13px;"><i class="fa-solid fa-arrow-left" aria-hidden="true"></i><span data-i18n="back">Назад</span></button>
+    </div>
+  </div>
+
+  <div id="panel-profile" class="modal-panel">
+    <h2><i class="fa-solid fa-user heading-icon" aria-hidden="true"></i><span data-i18n="profileTitle">ПРОФИЛЬ</span></h2>
+    <section class="profile-account">
+      <i class="fa-solid fa-shield-halved" aria-hidden="true"></i>
+      <div>
+        <small data-i18n="authAccountLabel">АККАУНТ</small>
+        <b id="profile-account-name"></b>
+        <span id="profile-account-email"></span>
+      </div>
+    </section>
+    <label class="profile-name-field">
+      <span data-i18n="profileDisplayName">Имя в игре</span>
+      <input id="profile-name" type="text" autocomplete="nickname" maxlength="32">
+    </label>
+    <p id="profile-account-feedback" class="profile-account-feedback" role="status" hidden></p>
+    <div class="profile-stats">
+      <div><span><i class="fa-solid fa-crosshairs label-icon" aria-hidden="true"></i><span data-i18n="profileKills">Сбито целей</span></span><b id="profile-kills">0</b></div>
+      <div><span><i class="fa-solid fa-coins label-icon" aria-hidden="true"></i><span data-i18n="profileBalance">Баланс</span></span><b id="profile-money">$0</b></div>
+      <div><span><i class="fa-solid fa-wrench label-icon" aria-hidden="true"></i><span data-i18n="profileUpgrades">Улучшения</span></span><b id="profile-upgrades">0</b></div>
+    </div>
+    <div class="modal-actions profile-actions">
+      <button id="profile-save-name" class="menu-btn primary"><i class="fa-solid fa-floppy-disk" aria-hidden="true"></i><span data-i18n="profileSaveName">Сохранить имя</span></button>
+      <button id="profile-sign-out" class="menu-btn danger"><i class="fa-solid fa-arrow-right-from-bracket" aria-hidden="true"></i><span data-i18n="authSignOut">Выйти из аккаунта</span></button>
+      <button id="btn-profile-back" class="menu-btn secondary" style="padding:10px 22px;font-size:13px;"><i class="fa-solid fa-arrow-left" aria-hidden="true"></i><span data-i18n="back">Назад</span></button>
+    </div>
+  </div>
+
+  <div id="panel-support" class="modal-panel support-panel">
+    <h2><i class="fa-solid fa-heart heading-icon" aria-hidden="true"></i><span data-i18n="supportTitle">Поддержка проекта ↓</span></h2>
+    <p class="support-copy" data-i18n="supportDescription">Проект полностью разрабатывается в одиночку. Чтобы помочь его развитию — улучшать игровые системы, добавлять воздушные цели и системы ПВО, повышать реалистичность и выпускать плановые обновления почти каждый день — вы можете пожертвовать любую комфортную сумму в банку:</p>
+    <section class="donor-section" aria-labelledby="donor-list-heading">
+      <p id="donor-list-heading" class="donor-list-heading" data-i18n="donorListEmpty">Тут будут отображаться люди, которые сделали свой вклад</p>
+      <div class="donor-podium" aria-labelledby="donor-list-heading">
+        <div class="donor-place second">
+          <i class="fa-solid fa-medal donor-medal silver" aria-hidden="true"></i>
+          <b data-i18n="placeSecond">2 место</b>
+          <span id="donor-name-2" class="donor-name">—</span>
+        </div>
+        <div class="donor-place first">
+          <i class="fa-solid fa-medal donor-medal gold" aria-hidden="true"></i>
+          <b data-i18n="placeFirst">1 место</b>
+          <span id="donor-name-1" class="donor-name">—</span>
+        </div>
+        <div class="donor-place third">
+          <i class="fa-solid fa-medal donor-medal bronze" aria-hidden="true"></i>
+          <b data-i18n="placeThird">3 место</b>
+          <span id="donor-name-3" class="donor-name">—</span>
+        </div>
+      </div>
+    </section>
+    <aside class="donor-note" role="note">
+      <i class="fa-solid fa-circle-info donor-note-icon" aria-hidden="true"></i>
+      <p data-i18n="donorNote">Если вы хотите попасть в этот список, пожалуйста, указывайте свое имя или псевдоним в комментарии, когда отправляете донат в банку.</p>
+    </aside>
+    <div class="modal-actions support-actions">
+      <a class="menu-btn donate-btn" href="yonodev" target="_blank" rel="noopener noreferrer"><i class="fa-solid fa-heart" aria-hidden="true"></i><span data-i18n="donate">Пожертвовать</span></a>
+      <button id="btn-support-back" class="menu-btn secondary"><i class="fa-solid fa-arrow-left" aria-hidden="true"></i><span data-i18n="back">Назад</span></button>
+    </div>
+  </div>
+</div>
+
+<div id="death-screen" role="dialog" aria-modal="true">
+  <div class="death-content">
+    <div class="blood-mark" aria-hidden="true">✦</div>
+    <h1 data-i18n="deathMessage">Вы погибли, защищая мирное небо.</h1>
+    <div class="blood-drips" aria-hidden="true"><i></i><i></i><i></i></div>
+    <button id="btn-death-menu" class="menu-btn secondary"><i class="fa-solid fa-house" aria-hidden="true"></i><span data-i18n="deathMenu">В меню</span></button>
+  </div>
+</div>
+
+<!-- Three.js + GLTFLoader + модули игры -->
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
+<script src="js/firebase-config.js"></script>
+<script src="js/config.js"></script>
+<script src="js/textures.js"></script>
+<script src="js/audio.js"></script>
+<script src="js/world.js"></script>
+<script src="js/entities.js"></script>
+<script src="js/hud.js"></script>
+<script src="js/main.js"></script>
+<script src="js/auth.js"></script>
+</body>
+</html>
