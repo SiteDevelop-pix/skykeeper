@@ -407,6 +407,7 @@ window.PVO = window.PVO || {};
     const terrain = new THREE.Mesh(terrainGeo, terrainMat);
     terrain.receiveShadow = true;
     scene.add(terrain);
+    PVO.terrainMesh = terrain;
 
     PVO.windUniform = { value: 0 };
 
