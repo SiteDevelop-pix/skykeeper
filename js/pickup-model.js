@@ -1753,7 +1753,7 @@ window.PVO = window.PVO || {};
       caliperMat,
       false
     );
-    spareWheel.position.set(0.68, 1.14, 0.34);
+    spareWheel.position.set(0.44, 1.14, 0.34);
     spareWheel.rotation.set(0.0, Math.PI / 2, 0.20);
     pickupGroup.add(spareWheel);
 
