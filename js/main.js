@@ -109,19 +109,29 @@
     state.onTurret = true;
   }
 
-  function detachCameraToWalk() {
+  function detachCameraToWalk(spawnNearPickup = false) {
     const worldPos = new THREE.Vector3();
-    camera.getWorldPosition(worldPos);
+    if (spawnNearPickup) {
+      worldPos.copy(PVO.pickupGroup.position);
+      worldPos.z += 3.4;
+      worldPos.y = PVO.getTerrainSurfaceHeight(worldPos.x, worldPos.z) + 1.75;
+    } else {
+      camera.getWorldPosition(worldPos);
+      const groundY = PVO.getTerrainSurfaceHeight(worldPos.x, worldPos.z);
+      worldPos.y = Math.max(groundY + 1.75, worldPos.y);
+    }
     if (camera.parent) camera.parent.remove(camera);
     scene.add(camera);
 
-    const groundY = PVO.getTerrainHeight(worldPos.x, worldPos.z);
-    state.walkPos.set(worldPos.x, Math.max(groundY + 1.75, worldPos.y), worldPos.z);
+    state.walkPos.copy(worldPos);
     state.walkVelY = 0;
+    state.grounded = true;
     state.onTurret = false;
     state.firing = false;
     state.zoomed = false;
     camera.position.copy(state.walkPos);
+    camera.rotation.order = 'YXZ';
+    camera.rotation.set(state.pitch, state.yaw, 0);
   }
   attachCameraToTurret();
 
@@ -148,7 +158,7 @@
     side: THREE.DoubleSide
   });
 
-  function spawnParticle(pos, vel, color, size, life, gravity = -3.5, isSmoke = false) {
+  function spawnParticle(pos, vel, color, size, life, gravity = -3.5, isSmoke = false, opacity) {
     if (particles.length >= particleLimit) return;
     let particle = particlePool.pop();
     if (!particle) {
@@ -163,7 +173,8 @@
     }
     particle.mesh.geometry = isSmoke ? particleGeo : sparkGeo;
     particle.mesh.material.color.setHex(color);
-    particle.mesh.material.opacity = isSmoke ? 0.68 : 0.95;
+    particle.opacity = opacity === undefined ? (isSmoke ? 0.68 : 0.95) : opacity;
+    particle.mesh.material.opacity = particle.opacity;
     particle.mesh.position.copy(pos);
     particle.mesh.scale.setScalar(size);
     particle.mesh.rotation.set(Math.random() * 6, Math.random() * 6, Math.random() * 6);
@@ -250,14 +261,14 @@
     const positions = [0, 0.04, 0];
     const colors = [];
     const indices = [];
-    const centerColor = new THREE.Color(0x24160e);
+    const centerColor = new THREE.Color(0x24150c);
     colors.push(centerColor.r, centerColor.g, centerColor.b);
 
     const rings = [
-      { radius: 0.85, height: 0.035, color: 0x302015 },
-      { radius: 1.7, height: 0.055, color: 0x3b2517 },
-      { radius: 2.6, height: 0.32, color: 0x4b2f1e },
-      { radius: 3.4, height: 0.045, color: 0x342014 }
+      { radius: 1.3, height: 0.035, color: 0x302015 },
+      { radius: 2.6, height: 0.055, color: 0x3b2517 },
+      { radius: 4.0, height: 0.38, color: 0x4b2f1e },
+      { radius: 5.2, height: 0.045, color: 0x342014 }
     ];
     const ringStarts = [];
 
@@ -310,7 +321,7 @@
 
     impactSites.push({
       mesh: crater,
-      position: new THREE.Vector3(x, groundY + 2.4, z),
+      position: new THREE.Vector3(x, groundY + 3.5, z),
       smokeRemaining: 20,
       smokeTimer: 0
     });
@@ -491,6 +502,7 @@
     const savedSalvos = Number(PVO.profile.settings.salvos);
     const selectedSalvos = [3, 5, 10, 15].includes(savedSalvos) ? savedSalvos : 10;
     clearMissionEntities();
+    detachCameraToWalk(true);
     state.difficulty = selectedDifficulty;
     state.missionStarted = true;
     state.dead = false;
@@ -733,7 +745,6 @@
 
     const mx = e.movementX || 0;
     const my = e.movementY || 0;
-    if (Math.abs(mx) > 95 || Math.abs(my) > 95) return;
 
     const baseSens = state.onTurret ? (state.zoomed ? 0.0008 : 0.0017) : 0.0019;
     const sens = baseSens * PVO.profile.settings.sensitivity;
@@ -1034,23 +1045,24 @@
         site.smokeTimer -= dt;
         if (site.smokeRemaining > 0 && site.smokeTimer <= 0) {
           const smokePos = site.position.clone();
-          smokePos.x += (Math.random() - 0.5) * 1.2;
-          smokePos.z += (Math.random() - 0.5) * 1.2;
+          smokePos.x += (Math.random() - 0.5) * 2.5;
+          smokePos.z += (Math.random() - 0.5) * 2.5;
           const smokeVelocity = new THREE.Vector3(
-            (Math.random() - 0.5) * 1.8,
-            2.2 + Math.random() * 1.3,
-            (Math.random() - 0.5) * 1.8
+            (Math.random() - 0.5) * 3.5,
+            1.8 + Math.random() * 1.2,
+            (Math.random() - 0.5) * 3.5
           );
           spawnParticle(
             smokePos,
             smokeVelocity,
             0x777777,
-            3.8 + Math.random() * 2.0,
-            4.5 + Math.random() * 1.0,
+            6.2 + Math.random() * 3.0,
+            4.5 + Math.random() * 1.3,
             0.08,
-            true
+            true,
+            0.32
           );
-          site.smokeTimer = 0.2;
+          site.smokeTimer = 0.42;
         }
       }
 
@@ -1153,7 +1165,7 @@
         p.vel.y += p.gravity * dt;
         p.mesh.position.addScaledVector(p.vel, dt);
         const frac = p.life / p.maxLife;
-        p.mesh.material.opacity = frac * (p.isSmoke ? 0.68 : 0.95);
+        p.mesh.material.opacity = frac * p.opacity;
         if (p.isSmoke) p.mesh.scale.setScalar(p.size * (1 + (1 - frac) * 1.8));
       }
 

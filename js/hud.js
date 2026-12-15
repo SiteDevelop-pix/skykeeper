@@ -542,5 +542,50 @@ window.PVO = window.PVO || {};
       rctx.fillStyle = dr.dying ? '#ff9f1c' : (dr.mode === 'attack' ? '#ff3b30' : '#ffd166');
       rctx.beginPath(); rctx.arc(px, py, 3.2, 0, Math.PI * 2); rctx.fill();
     }
+
+    if (!state.onTurret && PVO.pickupGroup) {
+      const pickup = PVO.pickupGroup.position;
+      const dx = pickup.x - originX;
+      const dz = pickup.z - originZ;
+      const rx = dx * cosY - dz * sinY;
+      const rz = dx * sinY + dz * cosY;
+      const scale = rad / 620;
+      let px = cx + rx * scale;
+      let py = cy + rz * scale;
+      const dLen = Math.hypot(px - cx, py - cy);
+      if (dLen > rad - 7) {
+        px = cx + ((px - cx) / dLen) * (rad - 7);
+        py = cy + ((py - cy) / dLen) * (rad - 7);
+      }
+
+      const pickupYaw = PVO.pickupGroup.rotation.y;
+      const forwardX = -Math.sin(pickupYaw);
+      const forwardZ = -Math.cos(pickupYaw);
+      const iconForwardX = forwardX * cosY - forwardZ * sinY;
+      const iconForwardZ = forwardX * sinY + forwardZ * cosY;
+      const iconAngle = Math.atan2(iconForwardX, -iconForwardZ);
+
+      rctx.save();
+      rctx.translate(px, py);
+      rctx.rotate(iconAngle);
+      rctx.fillStyle = '#39d6c6';
+      rctx.strokeStyle = '#eafff8';
+      rctx.lineWidth = 1.4;
+      rctx.beginPath();
+      rctx.moveTo(-3.5, -7);
+      rctx.lineTo(3.5, -7);
+      rctx.lineTo(5, -3);
+      rctx.lineTo(5, 7);
+      rctx.lineTo(-5, 7);
+      rctx.lineTo(-5, -3);
+      rctx.closePath();
+      rctx.fill();
+      rctx.stroke();
+      rctx.fillStyle = '#16443d';
+      rctx.fillRect(-3, -5, 6, 2.5);
+      rctx.fillStyle = '#d7fff1';
+      rctx.fillRect(-3.5, 1, 7, 3.5);
+      rctx.restore();
+    }
   }
 })(window.PVO);
