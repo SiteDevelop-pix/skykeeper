@@ -408,6 +408,43 @@ window.PVO = window.PVO || {};
     terrain.receiveShadow = true;
     scene.add(terrain);
     PVO.terrainMesh = terrain;
+    const terrainGridStride = grid + 1;
+    PVO.getTerrainSurfaceHeight = function (x, z) {
+      function getInterval(value, count, coordinateAt) {
+        let low = 0;
+        let high = count;
+        while (high - low > 1) {
+          const middle = Math.floor((low + high) * 0.5);
+          if (coordinateAt(middle) <= value) low = middle;
+          else high = middle;
+        }
+
+        const min = coordinateAt(low);
+        const max = coordinateAt(high);
+        return {
+          index: low,
+          fraction: THREE.MathUtils.clamp((value - min) / (max - min), 0, 1)
+        };
+      }
+
+      const position = terrainGeo.attributes.position;
+      const xCell = getInterval(x, grid, ix => position.getX(ix));
+      const zCell = getInterval(z, grid, iz => position.getZ(iz * terrainGridStride));
+      const ix = xCell.index;
+      const iz = zCell.index;
+      const u = xCell.fraction;
+      const v = zCell.fraction;
+      const a = iz * terrainGridStride + ix;
+      const b = (iz + 1) * terrainGridStride + ix;
+      const c = (iz + 1) * terrainGridStride + ix + 1;
+      const d = iz * terrainGridStride + ix + 1;
+      const heightAt = index => position.getY(index);
+
+      if (u + v <= 1) {
+        return heightAt(a) * (1 - u - v) + heightAt(b) * v + heightAt(d) * u;
+      }
+      return heightAt(b) * (1 - u) + heightAt(c) * (u + v - 1) + heightAt(d) * (1 - v);
+    };
 
     PVO.windUniform = { value: 0 };
 

@@ -147,9 +147,6 @@
     metalness: 0,
     side: THREE.DoubleSide
   });
-  const impactRaycaster = new THREE.Raycaster();
-  const impactRayOrigin = new THREE.Vector3();
-  const impactRayDirection = new THREE.Vector3(0, -1, 0);
 
   function spawnParticle(pos, vel, color, size, life, gravity = -3.5, isSmoke = false) {
     if (particles.length >= particleLimit) return;
@@ -247,41 +244,20 @@
     }
   }
 
-  function getTerrainSurface(x, z) {
-    const terrain = PVO.terrainMesh;
-    if (!terrain) {
-      return { height: PVO.getTerrainHeight(x, z), normal: new THREE.Vector3(0, 1, 0) };
-    }
-
-    terrain.updateMatrixWorld(true);
-    impactRayOrigin.set(x, 5000, z);
-    impactRaycaster.set(impactRayOrigin, impactRayDirection);
-    const hit = impactRaycaster.intersectObject(terrain, false)[0];
-    if (!hit || !hit.face) {
-      return { height: PVO.getTerrainHeight(x, z), normal: new THREE.Vector3(0, 1, 0) };
-    }
-
-    const normal = hit.face.normal.clone().transformDirection(terrain.matrixWorld);
-    if (normal.y < 0) normal.negate();
-    return { height: hit.point.y, normal };
-  }
-
-  function createDroneImpactSite(x, z) {
-    const ground = getTerrainSurface(x, z);
-    const groundY = ground.height;
+  function createDroneImpactSite(x, z, groundY) {
     const segments = 32;
     const phase = Math.random() * Math.PI * 2;
-    const positions = [0, 0.155, 0];
+    const positions = [0, 0.04, 0];
     const colors = [];
     const indices = [];
-    const centerColor = new THREE.Color(0x302116);
+    const centerColor = new THREE.Color(0x24160e);
     colors.push(centerColor.r, centerColor.g, centerColor.b);
 
     const rings = [
-      { radius: 0.28, height: 0.035, color: 0x3a291b },
-      { radius: 0.58, height: 0.045, color: 0x4b3521 },
-      { radius: 0.86, height: 0.22, color: 0x705033 },
-      { radius: 1.08, height: 0.045, color: 0x503820 }
+      { radius: 0.85, height: 0.035, color: 0x302015 },
+      { radius: 1.7, height: 0.055, color: 0x3b2517 },
+      { radius: 2.6, height: 0.32, color: 0x4b2f1e },
+      { radius: 3.4, height: 0.045, color: 0x342014 }
     ];
     const ringStarts = [];
 
@@ -294,11 +270,9 @@
         const radius = ring.radius * irregularity;
         const dx = Math.cos(angle) * radius;
         const dz = Math.sin(angle) * radius;
-        const slopeOffset = Math.abs(ground.normal.y) > 0.001
-          ? -(ground.normal.x * dx + ground.normal.z * dz) / ground.normal.y
-          : 0;
-        const rimVariation = ringIndex === 2 ? Math.sin(angle * 4 + phase) * 0.008 : 0;
-        positions.push(dx, slopeOffset + 0.12 + ring.height + rimVariation, dz);
+        const terrainOffset = PVO.getTerrainSurfaceHeight(x + dx, z + dz) - groundY;
+        const rimVariation = ringIndex === 2 ? Math.sin(angle * 4 + phase) * 0.025 : 0;
+        positions.push(dx, terrainOffset + ring.height + rimVariation, dz);
         colors.push(color.r, color.g, color.b);
       }
     });
@@ -336,7 +310,7 @@
 
     impactSites.push({
       mesh: crater,
-      position: new THREE.Vector3(x, groundY + 0.9, z),
+      position: new THREE.Vector3(x, groundY + 2.4, z),
       smokeRemaining: 20,
       smokeTimer: 0
     });
@@ -1014,11 +988,11 @@
             spawnParticle(d.pos, new THREE.Vector3((Math.random() - 0.5) * 3, 1, (Math.random() - 0.5) * 3), 0xff6b1a, 0.9, 0.35, 1.0, true);
           }
 
-          const groundY = PVO.getTerrainHeight(d.pos.x, d.pos.z);
+          const groundY = PVO.getTerrainSurfaceHeight(d.pos.x, d.pos.z);
           const hitGround = d.pos.y <= groundY + 1.5;
           if (hitGround || d.age > 99) {
             spawnExplosion(d.pos, false);
-            if (hitGround) createDroneImpactSite(d.pos.x, d.pos.z);
+            if (hitGround) createDroneImpactSite(d.pos.x, d.pos.z, groundY);
             d.alive = false;
           }
         } else {
@@ -1060,23 +1034,23 @@
         site.smokeTimer -= dt;
         if (site.smokeRemaining > 0 && site.smokeTimer <= 0) {
           const smokePos = site.position.clone();
-          smokePos.x += (Math.random() - 0.5) * 0.5;
-          smokePos.z += (Math.random() - 0.5) * 0.5;
+          smokePos.x += (Math.random() - 0.5) * 1.2;
+          smokePos.z += (Math.random() - 0.5) * 1.2;
           const smokeVelocity = new THREE.Vector3(
-            (Math.random() - 0.5) * 1.2,
-            1.8 + Math.random() * 0.8,
-            (Math.random() - 0.5) * 1.2
+            (Math.random() - 0.5) * 1.8,
+            2.2 + Math.random() * 1.3,
+            (Math.random() - 0.5) * 1.8
           );
           spawnParticle(
             smokePos,
             smokeVelocity,
             0x777777,
-            1.8 + Math.random() * 0.7,
-            3.2 + Math.random() * 0.8,
+            3.8 + Math.random() * 2.0,
+            4.5 + Math.random() * 1.0,
             0.08,
             true
           );
-          site.smokeTimer = 0.22;
+          site.smokeTimer = 0.2;
         }
       }
 
