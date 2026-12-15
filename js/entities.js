@@ -418,6 +418,7 @@ window.PVO = window.PVO || {};
       textures,
       addBox
     });
+    pickupModel.attachMachineGun(machineGun);
 
     PVO.pickupGroup = pickupGroup;
     PVO.turretBase = machineGun.turretBase;

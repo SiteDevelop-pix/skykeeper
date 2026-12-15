@@ -888,197 +888,6 @@ window.PVO = window.PVO || {};
       return grille;
     }
 
-    // Одиночный крупнокалиберный пулемёт 12.7 мм (типа ДШКМ / НСВ «Утёс» / M2HB) на тумбовой турели
-    function createSingleHMG127Turret(gunMetalMat, darkArmorMat, brassMat, ammoBoxMat, rubberMat, sightMat) {
-      const turretBaseGroup = new THREE.Group();
-      turretBaseGroup.name = 'pickup_turret_base';
-
-      // 1. Опорная плита и тумба в центре кузова
-      addCyl(turretBaseGroup, 0.25, 0.27, 0.032, 28, darkArmorMat, 0, 0.016, 0);
-      for (let b = 0; b < 8; b++) {
-        const ang = (b / 8) * Math.PI * 2;
-        addCyl(turretBaseGroup, 0.011, 0.011, 0.024, 6, gunMetalMat, Math.cos(ang) * 0.21, 0.036, Math.sin(ang) * 0.21);
-      }
-
-      // Центральная стойка с 4 косынками жёсткости
-      addCyl(turretBaseGroup, 0.075, 0.092, 0.78, 24, darkArmorMat, 0, 0.41, 0);
-      for (let g = 0; g < 4; g++) {
-        const ang = (g / 4) * Math.PI * 2 + Math.PI / 4;
-        const gusset = addRoundedBox(turretBaseGroup, 0.018, 0.24, 0.14, 0.004, darkArmorMat, 0, 0.14, 0, 0, 0, 0, 2);
-        gusset.position.set(Math.cos(ang) * 0.11, 0.14, Math.sin(ang) * 0.11);
-        gusset.rotation.y = -ang + Math.PI / 2;
-      }
-
-      // Поворотный погон турели
-      addCyl(turretBaseGroup, 0.135, 0.135, 0.045, 28, gunMetalMat, 0, 0.81, 0);
-      addCyl(turretBaseGroup, 0.115, 0.115, 0.028, 28, darkArmorMat, 0, 0.845, 0);
-
-      // 2. Поворотная люлька (азимут Y)
-      const turretYawGroup = new THREE.Group();
-      turretYawGroup.name = 'pickup_turret_yaw';
-      turretYawGroup.position.set(0, 0.86, 0);
-      turretBaseGroup.add(turretYawGroup);
-
-      // U-образный вертлюг (вилка люльки)
-      addRoundedBox(turretYawGroup, 0.24, 0.036, 0.16, 0.012, darkArmorMat, 0, 0.02, 0, 0, 0, 0, 3);
-      addRoundedBox(turretYawGroup, 0.032, 0.24, 0.12, 0.012, darkArmorMat, -0.105, 0.14, 0, 0, 0, 0, 3);
-      addRoundedBox(turretYawGroup, 0.032, 0.24, 0.12, 0.012, darkArmorMat, 0.105, 0.14, 0, 0, 0, 0, 3);
-      // Цапфы оси возвышения
-      addCyl(turretYawGroup, 0.024, 0.024, 0.26, 16, gunMetalMat, 0, 0.23, 0, 0, 0, Math.PI / 2);
-
-      // Закруглённый бронещиток (ExtrudeGeometry с вырезом под пулемёт и прицел)
-      const shieldShape = new THREE.Shape();
-      shieldShape.moveTo(-0.32, -0.12);
-      shieldShape.lineTo(-0.08, -0.12);
-      shieldShape.lineTo(-0.08, 0.08);
-      shieldShape.lineTo(0.08, 0.08);
-      shieldShape.lineTo(0.08, -0.12);
-      shieldShape.lineTo(0.32, -0.12);
-      shieldShape.lineTo(0.36, 0.22);
-      shieldShape.quadraticCurveTo(0.36, 0.36, 0.20, 0.38);
-      shieldShape.lineTo(0.09, 0.38);
-      shieldShape.lineTo(0.09, 0.25);
-      shieldShape.lineTo(-0.09, 0.25);
-      shieldShape.lineTo(-0.09, 0.38);
-      shieldShape.lineTo(-0.20, 0.38);
-      shieldShape.quadraticCurveTo(-0.36, 0.36, -0.36, 0.22);
-      shieldShape.closePath();
-
-      const shieldGeo = new THREE.ExtrudeGeometry(shieldShape, {
-        depth: 0.016,
-        bevelEnabled: true,
-        bevelThickness: 0.008,
-        bevelSize: 0.008,
-        bevelSegments: 3
-      });
-      shieldGeo.center();
-      const shieldMesh = new THREE.Mesh(shieldGeo, darkArmorMat);
-      shieldMesh.position.set(0, 0.26, -0.22);
-      shieldMesh.rotation.x = -0.14;
-      shieldMesh.castShadow = true;
-      shieldMesh.receiveShadow = true;
-      turretYawGroup.add(shieldMesh);
-
-      // Кронштейн и короб с патронами 12.7 мм справа от люльки
-      addRoundedBox(turretYawGroup, 0.16, 0.024, 0.24, 0.006, darkArmorMat, 0.21, 0.11, -0.02, 0, 0, 0, 2);
-      addRoundedBox(turretYawGroup, 0.14, 0.22, 0.26, 0.014, ammoBoxMat, 0.22, 0.23, -0.02, 0, 0, 0, 3);
-      addRoundedBox(turretYawGroup, 0.15, 0.026, 0.27, 0.008, darkArmorMat, 0.22, 0.345, -0.02, 0, 0, 0, 2);
-
-      // 3. Качающаяся часть: ОДИНОЧНЫЙ пулемёт 12.7 мм (угол возвышения X)
-      const turretPitchGroup = new THREE.Group();
-      turretPitchGroup.name = 'pickup_turret_pitch';
-      turretPitchGroup.position.set(0, 0.23, 0);
-      turretYawGroup.add(turretPitchGroup);
-
-      // Массивная ствольная коробка
-      addRoundedBox(turretPitchGroup, 0.118, 0.145, 0.64, 0.018, gunMetalMat, 0, 0.02, 0.04, 0, 0, 0, 3);
-      // Крышка ствольной коробки с рёбрами жёсткости
-      addRoundedBox(turretPitchGroup, 0.106, 0.032, 0.56, 0.012, darkArmorMat, 0, 0.10, 0.03, 0, 0, 0, 3);
-      for (let rib = -0.18; rib <= 0.22; rib += 0.08) {
-        addRoundedBox(turretPitchGroup, 0.112, 0.012, 0.024, 0.004, gunMetalMat, 0, 0.116, rib, 0, 0, 0, 2);
-      }
-
-      // Рукоятка взведения затвора справа
-      addCyl(turretPitchGroup, 0.010, 0.010, 0.09, 10, gunMetalMat, 0.09, 0.03, 0.12, 0, 0, Math.PI / 2);
-      addCyl(turretPitchGroup, 0.020, 0.016, 0.042, 14, rubberMat, 0.135, 0.03, 0.12, 0, 0, Math.PI / 2);
-
-      // ОДИНОЧНЫЙ тяжёлый ствол 12.7 мм (направлен строго вперёд по -Z)
-      // Казённая муфта и перфорированный кожух охлаждения
-      addCyl(turretPitchGroup, 0.038, 0.044, 0.28, 20, darkArmorMat, 0, 0.032, -0.40, Math.PI / 2, 0, 0);
-      for (let ringZ = -0.30; ringZ >= -0.50; ringZ -= 0.04) {
-        const fin = new THREE.Mesh(new THREE.TorusGeometry(0.042, 0.006, 8, 20), gunMetalMat);
-        fin.position.set(0, 0.032, ringZ);
-        turretPitchGroup.add(fin);
-      }
-
-      // Основной длинный ствол 12.7 мм
-      addCyl(turretPitchGroup, 0.022, 0.030, 0.86, 20, gunMetalMat, 0, 0.032, -0.94, Math.PI / 2, 0, 0);
-
-      // Подствольная газоотводная трубка и газовая камора
-      addCyl(turretPitchGroup, 0.015, 0.015, 0.56, 14, darkArmorMat, 0, -0.018, -0.66, Math.PI / 2, 0, 0);
-      addRoundedBox(turretPitchGroup, 0.036, 0.056, 0.052, 0.008, gunMetalMat, 0, 0.005, -0.92, 0, 0, 0, 2);
-
-      // Рукоятка быстрой смены ствола (сверху-справа под углом)
-      addBentTube(
-        turretPitchGroup,
-        [
-          new THREE.Vector3(0.02, 0.055, -0.44),
-          new THREE.Vector3(0.085, 0.13, -0.44),
-          new THREE.Vector3(0.085, 0.13, -0.58),
-          new THREE.Vector3(0.02, 0.055, -0.58)
-        ],
-        0.010,
-        rubberMat,
-        16,
-        false
-      );
-
-      // Массивный щелевой дульный тормоз-компенсатор (ДТК) на конце ствола
-      addRoundedBox(turretPitchGroup, 0.058, 0.048, 0.14, 0.010, darkArmorMat, 0, 0.032, -1.42, 0, 0, 0, 3);
-      addCyl(turretPitchGroup, 0.025, 0.025, 0.03, 16, gunMetalMat, 0, 0.032, -1.50, Math.PI / 2, 0, 0);
-
-      // Точка дульного среза (для спавна трассеров и дульной вспышки в движке)
-      const muzzlePoint = new THREE.Object3D();
-      muzzlePoint.name = 'pickup_turret_muzzle';
-      muzzlePoint.position.set(0, 0.032, -1.52);
-      turretPitchGroup.add(muzzlePoint);
-
-      // Изогнутая пулемётная лента с латунными патронами 12.7x108 мм от короба в приёмник
-      const beltCurve = new THREE.CatmullRomCurve3([
-        new THREE.Vector3(0.20, 0.08, -0.02),
-        new THREE.Vector3(0.16, 0.12, -0.02),
-        new THREE.Vector3(0.11, 0.08, -0.02),
-        new THREE.Vector3(0.06, 0.045, -0.02)
-      ]);
-      const cartridgeCount = 11;
-      for (let c = 0; c < cartridgeCount; c++) {
-        const t = c / (cartridgeCount - 1);
-        const pt = beltCurve.getPoint(t);
-        addCyl(turretPitchGroup, 0.0085, 0.0095, 0.105, 10, brassMat, pt.x, pt.y, pt.z, Math.PI / 2, 0, 0);
-      }
-
-      // Затыльник, двойные вертикальные рукоятки управления огнём и плечевой упор
-      addRoundedBox(turretPitchGroup, 0.11, 0.13, 0.045, 0.012, darkArmorMat, 0, 0.02, 0.37, 0, 0, 0, 2);
-      [-0.068, 0.068].forEach((gx) => {
-        addCyl(turretPitchGroup, 0.015, 0.017, 0.15, 12, rubberMat, gx, -0.01, 0.42, 0.18, 0, 0);
-      });
-      // Гашетка между рукоятками
-      addRoundedBox(turretPitchGroup, 0.068, 0.028, 0.016, 0.004, gunMetalMat, 0, 0.01, 0.41, 0, 0, 0, 2);
-      // Плечевой упор
-      addBentTube(
-        turretPitchGroup,
-        [
-          new THREE.Vector3(0, 0.01, 0.39),
-          new THREE.Vector3(0, -0.01, 0.54),
-          new THREE.Vector3(0, -0.09, 0.56)
-        ],
-        0.013,
-        darkArmorMat,
-        14,
-        true
-      );
-      addRoundedBox(turretPitchGroup, 0.048, 0.13, 0.032, 0.012, rubberMat, 0, -0.06, 0.57, 0, 0, 0, 3);
-
-      // Зенитный кольцевой прицел (Spider Sight) для работы по БПЛА и воздушным целям
-      addRoundedBox(turretPitchGroup, 0.024, 0.065, 0.032, 0.005, darkArmorMat, -0.045, 0.14, 0.12, 0, 0, 0, 2);
-      const outerSightRing = new THREE.Mesh(new THREE.TorusGeometry(0.058, 0.0035, 8, 28), sightMat);
-      outerSightRing.position.set(-0.045, 0.21, 0.12);
-      turretPitchGroup.add(outerSightRing);
-      const innerSightRing = new THREE.Mesh(new THREE.TorusGeometry(0.026, 0.0025, 8, 24), sightMat);
-      innerSightRing.position.set(-0.045, 0.21, 0.12);
-      turretPitchGroup.add(innerSightRing);
-      addBox(turretPitchGroup, 0.112, 0.003, 0.003, sightMat, -0.045, 0.21, 0.12);
-      addBox(turretPitchGroup, 0.003, 0.112, 0.003, sightMat, -0.045, 0.21, 0.12);
-
-      return {
-        base: turretBaseGroup,
-        yaw: turretYawGroup,
-        pitch: turretPitchGroup,
-        muzzle: muzzlePoint
-      };
-    }
-
-    // Система коллизий пикапа: невидимые Raycast-меши + точный OBB-решатель в локальном пространстве
     function createPickupCollisionSystem(pickupGrp, turretYawGrp) {
       const raycastMat = new THREE.MeshBasicMaterial({
         visible: false // Не отрисовывается WebGLRenderer, но корректно перехватывается THREE.Raycaster
@@ -1326,11 +1135,6 @@ window.PVO = window.PVO || {};
       roughness: 0.16,
       metalness: 0.94
     });
-    const brassMat = new THREE.MeshStandardMaterial({
-      color: 0xc99c3c,
-      roughness: 0.26,
-      metalness: 0.88
-    });
     const brakeDiscMat = new THREE.MeshStandardMaterial({
       color: 0x767c80,
       roughness: 0.40,
@@ -1448,13 +1252,6 @@ window.PVO = window.PVO || {};
       bumpScale: 0.008,
       roughness: 0.78,
       metalness: 0.15
-    });
-    const sightOpticMat = new THREE.MeshStandardMaterial({
-      color: 0x202624,
-      emissive: 0x35ff9a,
-      emissiveIntensity: 0.45,
-      roughness: 0.3,
-      metalness: 0.8
     });
 
     // ==================== 1. РАМА, МОСТЫ, ПОДВЕСКА И ВЫХЛОП ====================
@@ -2028,46 +1825,8 @@ window.PVO = window.PVO || {};
       pickupGroup.add(pod);
     });
 
-    // ==================== 9. ОДИНОЧНЫЙ ПУЛЕМЁТ 12.7 ММ НА ТУРЕЛИ В КУЗОВЕ ====================
-    const turret = createSingleHMG127Turret(
-      darkMetalMat,
-      chassisSteelMat,
-      brassMat,
-      crateMat,
-      rubberMat,
-      sightOpticMat
-    );
-    turret.base.position.set(0, 0.86, 0.72);
-    pickupGroup.add(turret.base);
-
-    function setTurretAim(yawRad, pitchRad) {
-      if (typeof yawRad === 'number') {
-        turret.yaw.rotation.y = yawRad;
-      }
-      if (typeof pitchRad === 'number') {
-        // Ограничение углов возвышения от -15° до +65°
-        turret.pitch.rotation.x = Math.max(-0.26, Math.min(1.14, pitchRad));
-      }
-    }
-
-    // ==================== 10. ИНИЦИАЛИЗАЦИЯ СИСТЕМЫ КОЛЛИЗИЙ ====================
-    const collisionSystem = createPickupCollisionSystem(pickupGroup, turret.yaw);
-
-    pickupGroup.userData.turret = {
-      base: turret.base,
-      yaw: turret.yaw,
-      pitch: turret.pitch,
-      muzzle: turret.muzzle,
-      setAim: setTurretAim
-    };
-    pickupGroup.userData.colliders = collisionSystem.colliders;
-    pickupGroup.userData.colliderMeshes = collisionSystem.meshes;
-    pickupGroup.userData.updateColliders = collisionSystem.update;
-    pickupGroup.userData.checkSphereCollision = collisionSystem.checkSphere;
-    pickupGroup.userData.checkBoxCollision = collisionSystem.checkBox;
-    pickupGroup.userData.resolveCollision = collisionSystem.resolveSphere;
-
-    return {
+    // ==================== 9. ПОДКЛЮЧЕНИЕ ОТДЕЛЬНОЙ МОДЕЛИ ПУЛЕМЁТА ====================
+    const model = {
       group: pickupGroup,
       materials: {
         camoMat,
@@ -2075,15 +1834,47 @@ window.PVO = window.PVO || {};
         rubberMat,
         alloyRimMat,
         glassMat
-      },
-      turret: pickupGroup.userData.turret,
-      colliders: collisionSystem.colliders,
-      colliderMeshes: collisionSystem.meshes,
-      updateColliders: collisionSystem.update,
-      checkSphereCollision: collisionSystem.checkSphere,
-      checkBoxCollision: collisionSystem.checkBox,
-      resolveCollision: collisionSystem.resolveSphere,
-      getWorldBoundingBox: collisionSystem.getWorldBoundingBox
+      }
     };
+
+    model.attachMachineGun = function (machineGun) {
+      if (model.turret) return model;
+
+      const turret = {
+        base: machineGun.turretBase,
+        yaw: machineGun.turretYaw,
+        pitch: machineGun.turretPitch,
+        muzzle: machineGun.muzzleFlashMeshes[0],
+        setAim(yawRad, pitchRad) {
+          if (typeof yawRad === 'number') {
+            turret.yaw.rotation.y = yawRad;
+          }
+          if (typeof pitchRad === 'number') {
+            turret.pitch.rotation.x = Math.max(-0.26, Math.min(1.14, pitchRad));
+          }
+        }
+      };
+      const collisionSystem = createPickupCollisionSystem(pickupGroup, turret.yaw);
+
+      pickupGroup.userData.turret = turret;
+      pickupGroup.userData.colliders = collisionSystem.colliders;
+      pickupGroup.userData.colliderMeshes = collisionSystem.meshes;
+      pickupGroup.userData.updateColliders = collisionSystem.update;
+      pickupGroup.userData.checkSphereCollision = collisionSystem.checkSphere;
+      pickupGroup.userData.checkBoxCollision = collisionSystem.checkBox;
+      pickupGroup.userData.resolveCollision = collisionSystem.resolveSphere;
+
+      model.turret = turret;
+      model.colliders = collisionSystem.colliders;
+      model.colliderMeshes = collisionSystem.meshes;
+      model.updateColliders = collisionSystem.update;
+      model.checkSphereCollision = collisionSystem.checkSphere;
+      model.checkBoxCollision = collisionSystem.checkBox;
+      model.resolveCollision = collisionSystem.resolveSphere;
+      model.getWorldBoundingBox = collisionSystem.getWorldBoundingBox;
+      return model;
+    };
+
+    return model;
   };
 })(window.PVO);
