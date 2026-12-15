@@ -97,6 +97,7 @@
   const particlePool = [];
   const particleLimit = PVO.isTouchDevice ? 120 : 260;
   const shockwaves = [];
+  const impactSites = [];
 
   function attachCameraToTurret() {
     if (camera.parent !== PVO.turretPitch) {
@@ -139,6 +140,13 @@
   const particleGeo = new THREE.DodecahedronGeometry(0.5, 0);
   const sparkGeo = new THREE.BoxGeometry(0.12, 0.12, 0.45);
   const ringGeo = new THREE.RingGeometry(0.8, 1.15, 24);
+  const impactCraterMaterial = new THREE.MeshStandardMaterial({
+    color: 0xffffff,
+    vertexColors: true,
+    roughness: 0.98,
+    metalness: 0,
+    side: THREE.DoubleSide
+  });
 
   function spawnParticle(pos, vel, color, size, life, gravity = -3.5, isSmoke = false) {
     if (particles.length >= particleLimit) return;
@@ -234,6 +242,79 @@
         life: 2.2 + Math.random() * 1.3
       });
     }
+  }
+
+  function createDroneImpactSite(x, z) {
+    const groundY = PVO.getTerrainHeight(x, z);
+    const segments = 32;
+    const phase = Math.random() * Math.PI * 2;
+    const positions = [0, 0.024, 0];
+    const colors = [];
+    const indices = [];
+    const centerColor = new THREE.Color(0x302116);
+    colors.push(centerColor.r, centerColor.g, centerColor.b);
+
+    const rings = [
+      { radius: 0.28, height: 0.018, color: 0x3a291b },
+      { radius: 0.58, height: 0.026, color: 0x4b3521 },
+      { radius: 0.86, height: 0.075, color: 0x705033 },
+      { radius: 1.08, height: 0.028, color: 0x503820 }
+    ];
+    const ringStarts = [];
+
+    rings.forEach((ring, ringIndex) => {
+      ringStarts.push(positions.length / 3);
+      const color = new THREE.Color(ring.color);
+      for (let i = 0; i < segments; i++) {
+        const angle = (i / segments) * Math.PI * 2;
+        const irregularity = 1 + Math.sin(angle * 3 + phase) * 0.045 + Math.sin(angle * 7 - phase) * 0.022;
+        const radius = ring.radius * irregularity;
+        const dx = Math.cos(angle) * radius;
+        const dz = Math.sin(angle) * radius;
+        const terrainOffset = PVO.getTerrainHeight(x + dx, z + dz) - groundY;
+        const rimVariation = ringIndex === 2 ? Math.sin(angle * 4 + phase) * 0.008 : 0;
+        positions.push(dx, terrainOffset + ring.height + rimVariation, dz);
+        colors.push(color.r, color.g, color.b);
+      }
+    });
+
+    for (let i = 0; i < segments; i++) {
+      const current = ringStarts[0] + i;
+      const next = ringStarts[0] + (i + 1) % segments;
+      indices.push(0, next, current);
+    }
+
+    for (let ringIndex = 0; ringIndex < ringStarts.length - 1; ringIndex++) {
+      const innerStart = ringStarts[ringIndex];
+      const outerStart = ringStarts[ringIndex + 1];
+      for (let i = 0; i < segments; i++) {
+        const next = (i + 1) % segments;
+        const inner = innerStart + i;
+        const innerNext = innerStart + next;
+        const outer = outerStart + i;
+        const outerNext = outerStart + next;
+        indices.push(inner, outerNext, outer, inner, innerNext, outerNext);
+      }
+    }
+
+    const geometry = new THREE.BufferGeometry();
+    geometry.setIndex(indices);
+    geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+    geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+    geometry.computeVertexNormals();
+
+    const crater = new THREE.Mesh(geometry, impactCraterMaterial);
+    crater.position.set(x, groundY, z);
+    crater.receiveShadow = true;
+    crater.renderOrder = 1;
+    scene.add(crater);
+
+    impactSites.push({
+      mesh: crater,
+      position: new THREE.Vector3(x, groundY + 0.1, z),
+      smokeRemaining: 20,
+      smokeTimer: 0
+    });
   }
 
   function spawnCasing(barrelIdx) {
@@ -399,6 +480,11 @@
       wave.mesh.material.dispose();
     });
     shockwaves.length = 0;
+    impactSites.forEach(site => {
+      scene.remove(site.mesh);
+      site.mesh.geometry.dispose();
+    });
+    impactSites.length = 0;
   }
 
   PVO.startMission = function (difficulty) {
@@ -904,8 +990,10 @@
           }
 
           const groundY = PVO.getTerrainHeight(d.pos.x, d.pos.z);
-          if (d.pos.y <= groundY + 1.5 || d.age > 99) {
+          const hitGround = d.pos.y <= groundY + 1.5;
+          if (hitGround || d.age > 99) {
             spawnExplosion(d.pos, false);
+            if (hitGround) createDroneImpactSite(d.pos.x, d.pos.z);
             d.alive = false;
           }
         } else {
@@ -939,6 +1027,31 @@
             state.missed++;
             d.alive = false;
           }
+        }
+      }
+
+      for (const site of impactSites) {
+        site.smokeRemaining = Math.max(0, site.smokeRemaining - dt);
+        site.smokeTimer -= dt;
+        if (site.smokeRemaining > 0 && site.smokeTimer <= 0) {
+          const smokePos = site.position.clone();
+          smokePos.x += (Math.random() - 0.5) * 0.5;
+          smokePos.z += (Math.random() - 0.5) * 0.5;
+          const smokeVelocity = new THREE.Vector3(
+            (Math.random() - 0.5) * 0.7,
+            1.1 + Math.random() * 0.7,
+            (Math.random() - 0.5) * 0.7
+          );
+          spawnParticle(
+            smokePos,
+            smokeVelocity,
+            0x777777,
+            0.85 + Math.random() * 0.45,
+            2.5 + Math.random() * 0.7,
+            0.12,
+            true
+          );
+          site.smokeTimer = 0.28;
         }
       }
 
