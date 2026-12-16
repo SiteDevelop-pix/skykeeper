@@ -140,8 +140,10 @@ window.PVO = window.PVO || {};
         btnPlay.querySelector('[data-i18n]').textContent = PVO.t(key);
         btnEndShift.hidden = !PVO.state.missionStarted || PVO.state.dead;
       }
-      if (panelInventory.style.display === 'block') PVO.ui.renderInventory();
-      if (panelInventory.style.display === 'block' && PVO.shop) PVO.shop.renderVehicles();
+      if (panelInventory.style.display === 'block' &&
+          !document.getElementById('shop-upgrades').hidden) PVO.ui.renderInventory();
+      if (panelInventory.style.display === 'block' && PVO.shop &&
+          !document.getElementById('shop-vehicles').hidden) PVO.shop.renderVehicles();
       if (panelQuests.style.display === 'block') PVO.quests.render();
       if (panelProfile.style.display === 'block') PVO.ui.renderProfile();
     },

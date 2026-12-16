@@ -402,31 +402,40 @@ window.PVO = window.PVO || {};
     PVO.baseHeight = baseHeight;
 
     const pTex = createPickupTextures(textures);
+    const vehicleModels = new Map();
 
     PVO.applySelectedVehicle = function () {
       if (PVO.camera) PVO.scene.remove(PVO.camera);
       if (PVO.pickupGroup) scene.remove(PVO.pickupGroup);
       const vehicleId = PVO.profile.selectedVehicle || 'standard';
-      const factory = vehicleId === 'armored' && PVO.createPickupModel2
-        ? PVO.createPickupModel2
-        : PVO.createPickupModel1;
-      const pickupModel = factory({
-        scene,
-        baseHeight,
-        textures,
-        pickupTextures: pTex,
-        addBox,
-        addCyl
-      });
-      const pickupGroup = pickupModel.group;
-      const machineGun = PVO.createMachineGunModel({
-        pickupGroup,
-        materials: pickupModel.materials,
-        textures,
-        addBox
-      });
-      pickupModel.attachMachineGun(machineGun);
+      let vehicle = vehicleModels.get(vehicleId);
+      if (!vehicle) {
+        const factory = vehicleId === 'armored' && PVO.createPickupModel2
+          ? PVO.createPickupModel2
+          : PVO.createPickupModel1;
+        const pickupModel = factory({
+          scene,
+          baseHeight,
+          textures,
+          pickupTextures: pTex,
+          addBox,
+          addCyl
+        });
+        const machineGun = PVO.createMachineGunModel({
+          pickupGroup: pickupModel.group,
+          materials: pickupModel.materials,
+          textures,
+          addBox
+        });
+        pickupModel.attachMachineGun(machineGun);
+        vehicle = { pickupModel, machineGun };
+        vehicleModels.set(vehicleId, vehicle);
+      } else {
+        scene.add(vehicle.pickupModel.group);
+      }
 
+      const pickupGroup = vehicle.pickupModel.group;
+      const machineGun = vehicle.machineGun;
       PVO.pickupGroup = pickupGroup;
       PVO.turretBase = machineGun.turretBase;
       PVO.turretYaw = machineGun.turretYaw;

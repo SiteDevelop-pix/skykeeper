@@ -585,7 +585,7 @@ body.auth-pending #loading-screen.is-hidden { opacity: 1; visibility: visible; }
   max-height: 420px; overflow-y: auto;
 }
 .vehicle-card {
-  min-width: 0; display: grid; grid-template-rows: 170px auto auto auto;
+  min-width: 0; display: grid; grid-template-rows: 170px auto auto auto auto;
   gap: 8px; padding: 10px;
   border: 1px solid rgba(116, 198, 157, .28); border-radius: 4px;
   background: rgba(20, 35, 24, .78); text-align: center;
@@ -606,6 +606,7 @@ body.auth-pending #loading-screen.is-hidden { opacity: 1; visibility: visible; }
 .vehicle-canvas:active { cursor: grabbing; }
 .vehicle-preview > i { color: #607365; font-size: 58px; }
 .vehicle-card h3 { min-height: 34px; display: grid; align-items: center; color: #effff3; font-size: 13px; }
+.vehicle-price { color: #ffd166; font-size: 11px; font-weight: 700; }
 .vehicle-status { min-height: 16px; color: #91a99a; font-size: 10px; }
 .vehicle-card.active .vehicle-status { color: #ffd166; }
 .vehicle-action {
@@ -694,7 +695,7 @@ body.auth-pending #loading-screen.is-hidden { opacity: 1; visibility: visible; }
   .quest-icon { width: 28px; height: 28px; font-size: 13px; }
   .quest-actions { grid-column: 2; display: flex; align-items: center; justify-content: space-between; }
   .vehicle-grid { grid-template-columns: 1fr; max-height: 58vh; }
-  .vehicle-card { grid-template-rows: 150px auto auto auto; }
+  .vehicle-card { grid-template-rows: 150px auto auto auto auto; }
   .vehicle-preview { height: 150px; }
 }
 
