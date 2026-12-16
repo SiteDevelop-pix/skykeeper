@@ -3,7 +3,7 @@ window.PVO = window.PVO || {};
 (function (PVO) {
   'use strict';
 
-  // Генератор и кэш 4K (4096x4096) PBR-текстур для модели KGM / SsangYong Musso Grand
+  // Генератор и кэш 4K (4096x4096) PBR-текстур для модели пикапа
   function getOrCreate4KPickupTextures() {
     if (PVO._pickup4kTextures) {
       return PVO._pickup4kTextures;
@@ -97,7 +97,7 @@ window.PVO = window.PVO || {};
     pbCtx.fillStyle = grainPattern;
     pbCtx.fillRect(0, 0, SIZE_4K, SIZE_4K);
 
-    // 2. 4K Дорожный всесезонный протектор + боковина с маркировкой и фактурой резины
+    // 2. 4K Дорожный всесезонный протектор + боковина с фактурой резины
     const tireDiffCanvas = document.createElement('canvas');
     tireDiffCanvas.width = SIZE_4K;
     tireDiffCanvas.height = SIZE_4K;
@@ -161,7 +161,7 @@ window.PVO = window.PVO || {};
       tbCtx.fillRect(rx, ry, rw, rh);
     }
 
-    // 3. 4K Серебристо-серый штампованный металл для стальных дисков с радиальными/круговыми рисками
+    // 3. 4K Серебристо-серый штампованный металл для стальных дисков с круговыми рисками
     const steelWheelDiffCanvas = document.createElement('canvas');
     steelWheelDiffCanvas.width = SIZE_4K;
     steelWheelDiffCanvas.height = SIZE_4K;
@@ -188,7 +188,7 @@ window.PVO = window.PVO || {};
       swbCtx.fillRect(x, y, w, 2);
     }
 
-    // 4. 4K Защитное покрытие кузова (Raptor Liner / рельефный кузов с продольными рёбрами и гранулами)
+    // 4. 4K Защитное покрытие кузова с продольными рёбрами и гранулами
     const bedDiffCanvas = document.createElement('canvas');
     bedDiffCanvas.width = SIZE_4K;
     bedDiffCanvas.height = SIZE_4K;
@@ -249,69 +249,27 @@ window.PVO = window.PVO || {};
       }
     }
 
-    // 6. 4K Декаль борта «MUSSO GRAND» + «ВИПРОБУВАННЯ» + «KGM»
+    // Прозрачная буферная декаль (без надписей и рекламы)
     const decalCanvas = document.createElement('canvas');
-    decalCanvas.width = SIZE_4K;
-    decalCanvas.height = 1024;
+    decalCanvas.width = 64;
+    decalCanvas.height = 64;
     const dcCtx = decalCanvas.getContext('2d');
     dcCtx.clearRect(0, 0, decalCanvas.width, decalCanvas.height);
 
-    // «ВИПРОБУВАННЯ» на переднем крыле
-    dcCtx.fillStyle = '#edf1f5';
-    dcCtx.font = 'bold 76px sans-serif';
-    dcCtx.fillText('ВИПРОБУВАННЯ', 260, 560);
-
-    // «MUSSO GRAND» на дверях
-    dcCtx.font = '900 130px sans-serif';
-    dcCtx.fillText('MUSSO', 1110, 575);
-    dcCtx.strokeStyle = '#edf1f5';
-    dcCtx.lineWidth = 8;
-    dcCtx.strokeRect(1845, 478, 346, 114);
-    dcCtx.font = 'bold 76px sans-serif';
-    dcCtx.fillText('GRAND', 1868, 563);
-
-    dcCtx.font = '600 42px sans-serif';
-    dcCtx.fillText('УКРАВТО НА СТОЛИЧНОМУ', 1115, 652);
-    dcCtx.fillText('(044) 206 80 00', 1115, 705);
-
-    // «KGM» + «kgmobility.com.ua» на заднем крыле
-    dcCtx.strokeStyle = '#edf1f5';
-    dcCtx.lineWidth = 10;
-    dcCtx.beginPath();
-    dcCtx.ellipse(2760, 350, 52, 74, -0.22, 0, Math.PI * 2);
-    dcCtx.stroke();
-    dcCtx.font = '900 74px sans-serif';
-    dcCtx.fillText('KGM', 2840, 376);
-    dcCtx.font = '600 48px sans-serif';
-    dcCtx.fillText('kgmobility.com.ua', 2705, 454);
-
-    // 7. 4K Номерной знак «AI 3692 TA»
+    // 7. 4K Номерной знак (чистая нейтральная табличка без чужих надписей)
     const plateCanvas = document.createElement('canvas');
     plateCanvas.width = 2048;
     plateCanvas.height = 512;
     const plCtx = plateCanvas.getContext('2d');
-    plCtx.fillStyle = '#f3f5f7';
+    plCtx.fillStyle = '#e7ebef';
     plCtx.fillRect(0, 0, plateCanvas.width, plateCanvas.height);
-    plCtx.strokeStyle = '#181c20';
-    plCtx.lineWidth = 12;
-    plCtx.strokeRect(18, 18, plateCanvas.width - 36, plateCanvas.height - 36);
+    plCtx.strokeStyle = '#1c2126';
+    plCtx.lineWidth = 14;
+    plCtx.strokeRect(20, 20, plateCanvas.width - 40, plateCanvas.height - 40);
+    plCtx.fillStyle = '#cfd6de';
+    plCtx.fillRect(46, 46, plateCanvas.width - 92, plateCanvas.height - 92);
 
-    // Синяя полоса UA слева
-    plCtx.fillStyle = '#0f47af';
-    plCtx.fillRect(24, 24, 176, plateCanvas.height - 48);
-    plCtx.fillStyle = '#ffd500';
-    plCtx.fillRect(24, plateCanvas.height * 0.56, 176, plateCanvas.height * 0.22);
-    plCtx.fillStyle = '#ffffff';
-    plCtx.font = 'bold 72px sans-serif';
-    plCtx.textAlign = 'center';
-    plCtx.fillText('UA', 112, 165);
-
-    plCtx.fillStyle = '#15181c';
-    plCtx.font = 'bold 250px sans-serif';
-    plCtx.textAlign = 'left';
-    plCtx.fillText('AI 3692 TA', 250, 342);
-
-    // 8. 4K Брусчатка / асфальт для опционального подиума или сцены
+    // 8. 4K Брусчатка / асфальт для сцены
     const groundDiffCanvas = document.createElement('canvas');
     groundDiffCanvas.width = SIZE_4K;
     groundDiffCanvas.height = SIZE_4K;
@@ -365,8 +323,7 @@ window.PVO = window.PVO || {};
     return PVO._pickup4kTextures;
   }
 
-  // Назначает корректные планарные/цилиндрические UV-координаты для произвольных геометрий (включая ExtrudeGeometry),
-  // чтобы текстуры краски, протектора и металла ложились ровно без растяжения в полосы.
+  // Назначает корректные планарные/цилиндрические UV-координаты для произвольных геометрий (включая ExtrudeGeometry)
   function applyBoxProjectedUVs(geometry, scale) {
     if (!geometry || !geometry.attributes || !geometry.attributes.position) return geometry;
     const s = scale || 1.0;
@@ -582,7 +539,7 @@ window.PVO = window.PVO || {};
       return mesh;
     }
 
-    // Колесо как на фото: чёрная шина с округлыми боковинами + серебристый штампованный диск с выштамповкой и центральным колпаком
+    // Колесо: чёрная шина с округлыми боковинами + серебристый штампованный диск с выштамповкой и центральным колпаком
     function createMussoSteelWheel(
       tireMat,
       sidewallMat,
@@ -613,7 +570,7 @@ window.PVO = window.PVO || {};
         g.add(sw);
       });
 
-      // 3. Серебристый стальной обод и штампованный центр как на фото
+      // 3. Серебристый стальной обод и штампованный центр
       const rimRadius = R * 0.55;
       const barrelGeo = new THREE.CylinderGeometry(rimRadius, rimRadius, W * 0.84, 36, 1, true);
       barrelGeo.rotateZ(Math.PI / 2);
@@ -621,7 +578,6 @@ window.PVO = window.PVO || {};
       finalizeMesh(barrel, 1.6);
       g.add(barrel);
 
-      // Закруглённый край стального обода
       const lipGeo = new THREE.TorusGeometry(rimRadius, 0.016, 14, 40);
       lipGeo.rotateY(Math.PI / 2);
       const outerLip = new THREE.Mesh(lipGeo, steelRimMat);
@@ -629,7 +585,6 @@ window.PVO = window.PVO || {};
       finalizeMesh(outerLip, 1.8);
       g.add(outerLip);
 
-      // Штампованный диск с плавным углублением
       const faceDiscGeo = new THREE.CylinderGeometry(rimRadius * 0.96, rimRadius * 0.84, 0.032, 36);
       faceDiscGeo.rotateZ(Math.PI / 2);
       const faceDisc = new THREE.Mesh(faceDiscGeo, steelRimMat);
@@ -637,14 +592,12 @@ window.PVO = window.PVO || {};
       finalizeMesh(faceDisc, 1.8);
       g.add(faceDisc);
 
-      // Тёмное кольцо углубления вокруг ступицы
       const recessTor = new THREE.TorusGeometry(rimRadius * 0.54, 0.014, 12, 32);
       recessTor.rotateY(Math.PI / 2);
       const recess = new THREE.Mesh(recessTor, darkMetalMat);
       recess.position.x = W * 0.365;
       g.add(recess);
 
-      // Вентиляционные прорези по кругу стального диска
       const ventCount = 12;
       for (let i = 0; i < ventCount; i++) {
         const ang = (i / ventCount) * Math.PI * 2;
@@ -665,7 +618,6 @@ window.PVO = window.PVO || {};
         );
       }
 
-      // Центральный колпак ступицы и 6 гаек
       const capGeo = new THREE.CylinderGeometry(0.056, 0.068, 0.048, 24);
       capGeo.rotateZ(Math.PI / 2);
       const cap = new THREE.Mesh(capGeo, steelRimMat);
@@ -695,36 +647,93 @@ window.PVO = window.PVO || {};
       return g;
     }
 
+    // Детализированный руль с рулевой колонкой, подрулевыми переключателями и замком зажигания
     function createSteeringWheel(rimMat, spokeMat, hubMat, chromeMat) {
       const swGroup = new THREE.Group();
-      const ring = new THREE.Mesh(new THREE.TorusGeometry(0.17, 0.019, 16, 36), rimMat);
+
+      // Обод руля с небольшими утолщениями под хват (3 и 9 часов)
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(0.17, 0.019, 18, 40), rimMat);
       finalizeMesh(ring, 1.5);
       swGroup.add(ring);
 
-      const pad = new THREE.Mesh(new THREE.CylinderGeometry(0.050, 0.056, 0.030, 20), hubMat);
+      [-0.17, 0.17].forEach((gx) => {
+        addRoundedBox(swGroup, 0.026, 0.072, 0.026, 0.008, rimMat, gx, 0.01, 0, 0, 0, 0, 3);
+      });
+
+      // Центральная подушка безопасности и кнопки на спицах
+      const pad = new THREE.Mesh(new THREE.CylinderGeometry(0.052, 0.058, 0.032, 24), hubMat);
       pad.rotation.x = Math.PI / 2;
       swGroup.add(pad);
 
-      const logo = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.034, 16), chromeMat);
-      logo.rotation.x = Math.PI / 2;
-      swGroup.add(logo);
+      const bezel = new THREE.Mesh(new THREE.TorusGeometry(0.054, 0.005, 10, 28), chromeMat);
+      bezel.position.z = 0.014;
+      swGroup.add(bezel);
 
+      // Кнопки управления на левой и правой спицах
+      [-0.095, 0.095].forEach((bx) => {
+        addRoundedBox(swGroup, 0.034, 0.018, 0.014, 0.004, chromeMat, bx, -0.005, 0.009, 0, 0, 0, 2);
+        addRoundedBox(swGroup, 0.024, 0.014, 0.014, 0.004, hubMat, bx * 0.85, -0.025, 0.009, 0, 0, 0, 2);
+      });
+
+      // Три спицы руля
       addRoundedBox(swGroup, 0.135, 0.024, 0.015, 0.005, spokeMat, -0.09, -0.015, 0, 0, 0, 0.14, 2);
       addRoundedBox(swGroup, 0.135, 0.024, 0.015, 0.005, spokeMat, 0.09, -0.015, 0, 0, 0, -0.14, 2);
       addRoundedBox(swGroup, 0.032, 0.13, 0.015, 0.005, spokeMat, 0, -0.09, 0, 0, 0, 0, 2);
 
+      // Кожух рулевой колонки, уходящий в приборную панель (чтобы руль не висел в воздухе)
+      addRoundedBox(swGroup, 0.096, 0.086, 0.24, 0.022, hubMat, 0, -0.028, -0.12, 0, 0, 0, 3);
+      addRoundedBox(swGroup, 0.084, 0.024, 0.22, 0.008, spokeMat, 0, -0.068, -0.12, 0, 0, 0, 2);
+
+      // Подрулевые лепестки / рычаги поворотников и стеклоочистителей
+      addBentTube(
+        swGroup,
+        [
+          new THREE.Vector3(-0.042, -0.012, -0.055),
+          new THREE.Vector3(-0.115, -0.018, -0.045),
+          new THREE.Vector3(-0.155, -0.024, -0.012)
+        ],
+        0.006,
+        hubMat,
+        12,
+        true
+      );
+      addBentTube(
+        swGroup,
+        [
+          new THREE.Vector3(0.042, -0.012, -0.055),
+          new THREE.Vector3(0.115, -0.018, -0.045),
+          new THREE.Vector3(0.155, -0.024, -0.012)
+        ],
+        0.006,
+        hubMat,
+        12,
+        true
+      );
+
+      // Замок зажигания / кнопка Start справа от рулевой колонки
+      addCyl(swGroup, 0.014, 0.014, 0.026, 16, chromeMat, 0.062, -0.016, -0.055, Math.PI / 2, 0, 0);
+
       return swGroup;
     }
 
-    function createDetailedSeat(fabricMat, bolsterMat, frameMat) {
+    function createDetailedSeat(fabricMat, bolsterMat, frameMat, chromeMat) {
       const seatGroup = new THREE.Group();
       addBox(seatGroup, 0.035, 0.04, 0.42, frameMat, -0.16, 0.02, 0);
       addBox(seatGroup, 0.035, 0.04, 0.42, frameMat, 0.16, 0.02, 0);
 
+      // Подушка сиденья, боковая поддержка и продольные валики
       addRoundedBox(seatGroup, 0.43, 0.084, 0.43, 0.024, bolsterMat, 0, 0.082, 0.01, 0, 0, 0, 3);
       addRoundedBox(seatGroup, 0.30, 0.044, 0.39, 0.016, fabricMat, 0, 0.11, 0.01, 0, 0, 0, 3);
+      [-0.075, 0.075].forEach((vx) => {
+        addRoundedBox(seatGroup, 0.064, 0.016, 0.36, 0.007, fabricMat, vx, 0.134, 0.01, 0, 0, 0, 2);
+      });
       addRoundedBox(seatGroup, 0.068, 0.105, 0.42, 0.022, bolsterMat, -0.195, 0.11, 0.01, 0, 0, 0, 3);
       addRoundedBox(seatGroup, 0.068, 0.105, 0.42, 0.022, bolsterMat, 0.195, 0.11, 0.01, 0, 0, 0, 3);
+
+      // Регулятор наклона спинки сбоку
+      if (chromeMat) {
+        addCyl(seatGroup, 0.022, 0.022, 0.018, 16, chromeMat, -0.235, 0.095, 0.16, 0, 0, Math.PI / 2);
+      }
 
       const backGroup = new THREE.Group();
       backGroup.position.set(0, 0.12, 0.20);
@@ -733,6 +742,9 @@ window.PVO = window.PVO || {};
 
       addRoundedBox(backGroup, 0.42, 0.48, 0.076, 0.024, bolsterMat, 0, 0.24, 0, 0, 0, 0, 3);
       addRoundedBox(backGroup, 0.28, 0.42, 0.042, 0.014, fabricMat, 0, 0.24, -0.024, 0, 0, 0, 3);
+      [-0.07, 0.07].forEach((vx) => {
+        addRoundedBox(backGroup, 0.062, 0.39, 0.016, 0.007, fabricMat, vx, 0.24, -0.044, 0, 0, 0, 2);
+      });
       addRoundedBox(backGroup, 0.068, 0.46, 0.095, 0.022, bolsterMat, -0.19, 0.24, -0.014, 0, 0, 0, 3);
       addRoundedBox(backGroup, 0.068, 0.46, 0.095, 0.022, bolsterMat, 0.19, 0.24, -0.014, 0, 0, 0, 3);
 
@@ -743,8 +755,8 @@ window.PVO = window.PVO || {};
       return seatGroup;
     }
 
-    // Дверь со скруглённой штампованной панелью, зеркалом с LED-поворотником и стеклом с нисходящим изгибом у переднего края
-    function createMussoDoor(outerMat, innerMat, trimMat, glassMat, handleMat, mirrorGlassMat, turnSignalMat, sideSign) {
+    // Дверь со скруглённой штампованной панелью, проработанной картой двери, динамиком, зеркалом и стеклом
+    function createMussoDoor(outerMat, innerMat, trimMat, glassMat, handleMat, mirrorGlassMat, turnSignalMat, chromeMat, sideSign) {
       const door = new THREE.Group();
       const w = 0.072;
       const hLower = 0.69;
@@ -758,15 +770,21 @@ window.PVO = window.PVO || {};
       // Скульптурная выштамповка по центру двери
       addRoundedBox(door, 0.016, 0.044, d * 0.88, 0.008, outerMat, sideSign * (w * 0.52), 0.36, 0, 0, 0, 0, 3);
 
-      // Внутренняя карта двери и подлокотник
-      addRoundedBox(door, 0.022, hLower * 0.88, d * 0.90, 0.008, innerMat, -sideSign * (w * 0.48), hLower * 0.5, 0, 0, 0, 0, 2);
-      addRoundedBox(door, 0.054, 0.054, d * 0.52, 0.018, innerMat, -sideSign * (w * 0.66), 0.44, 0.04, 0, 0, 0, 3);
+      // Внутренняя карта двери, подлокотник, блок кнопок стеклоподъёмников, динамик и ручка открывания
+      addRoundedBox(door, 0.024, hLower * 0.90, d * 0.92, 0.008, innerMat, -sideSign * (w * 0.48), hLower * 0.5, 0, 0, 0, 0, 2);
+      addRoundedBox(door, 0.062, 0.058, d * 0.54, 0.018, trimMat, -sideSign * (w * 0.68), 0.44, 0.04, 0, 0, 0, 3);
+      addRoundedBox(door, 0.024, 0.016, 0.12, 0.004, chromeMat, -sideSign * (w * 0.72), 0.472, 0.06, 0, 0, 0, 2);
+      addRoundedBox(door, 0.018, 0.036, 0.11, 0.006, chromeMat, -sideSign * (w * 0.62), 0.55, 0.30, 0, 0, 0, 2);
+      addCyl(door, 0.065, 0.065, 0.014, 20, trimMat, -sideSign * (w * 0.60), 0.20, 0.24, 0, 0, Math.PI / 2);
+      addRoundedBox(door, 0.024, 0.14, 0.34, 0.008, trimMat, -sideSign * (w * 0.60), 0.17, -0.18, 0, 0, 0, 2);
+
+      // Наружная ручка двери
       addRoundedBox(door, 0.028, 0.028, 0.14, 0.009, handleMat, sideSign * (w * 0.62), 0.56, 0.34, 0, 0, 0, 3);
 
       // Подоконный молдинг
       addRoundedBox(door, w * 1.03, 0.022, d * 0.96, 0.008, trimMat, 0, hLower, 0, 0, 0, 0, 2);
 
-      // Оконная рамка с плавным передним наклоном как на фото
+      // Оконная рамка с плавным передним наклоном
       const yTop = 1.30;
       const zFrontTop = -0.22;
       const dz = zFrontTop - zFront;
@@ -828,7 +846,7 @@ window.PVO = window.PVO || {};
       return door;
     }
 
-    // Характерная решётка радиатора Musso Grand: трапециевидная форма, горизонтальные ламели, центр с эмблемой и нижний чёрный спойлер
+    // Решётка радиатора: трапециевидная форма, горизонтальные ламели и центральный значок
     function createMussoGrille(outerFrameMat, slatMat, darkMeshMat, emblemMat) {
       const grille = new THREE.Group();
       const wTop = 1.06;
@@ -854,7 +872,6 @@ window.PVO = window.PVO || {};
       finalizeMesh(bgMesh, 1.2);
       grille.add(bgMesh);
 
-      // 4 горизонтальные планки в цвет кузова/графит
       for (let i = 0; i < 4; i++) {
         const t = i / 3;
         const y = h * 0.34 - t * (h * 0.68);
@@ -862,7 +879,6 @@ window.PVO = window.PVO || {};
         addRoundedBox(grille, wRow, 0.036, 0.032, 0.010, slatMat, 0, y, -0.028, 0, 0, 0, 3);
       }
 
-      // Вертикальная центральная стойка и круглый значок KGM / SsangYong
       addRoundedBox(grille, 0.16, h * 0.96, 0.046, 0.014, outerFrameMat, 0, 0, -0.026, 0, 0, 0, 3);
       const badgeRing = new THREE.Mesh(new THREE.TorusGeometry(0.056, 0.011, 14, 28), emblemMat);
       badgeRing.position.set(0, 0.02, -0.052);
@@ -1103,7 +1119,6 @@ window.PVO = window.PVO || {};
       metalness: 0.74
     });
 
-    // Серебристый штампованный стальной диск как на фото
     const alloyRimMat = new THREE.MeshStandardMaterial({
       map: pTex.rimMap || tex4k.steelWheelDiff,
       bumpMap: pTex.rimBump || tex4k.steelWheelBump,
@@ -1242,7 +1257,6 @@ window.PVO = window.PVO || {};
     addCyl(pickupGroup, 0.050, 0.050, 1.62, 16, chassisSteelMat, 0, 0.41, 1.42, 0, 0, Math.PI / 2);
     addCyl(pickupGroup, 0.034, 0.034, 3.10, 14, chassisSteelMat, 0, 0.45, -0.15, Math.PI / 2, 0, 0);
 
-    // Нижняя чёрная юбка под передним бампером и порогами
     addRoundedBox(pickupGroup, 1.82, 0.11, 0.24, 0.024, rubberMat, 0, 0.54, -2.56, 0.15, 0, 0, 3);
     [-0.90, 0.90].forEach((rx) => {
       addRoundedBox(pickupGroup, 0.06, 0.07, 1.28, 0.016, rubberMat, rx, 0.62, -0.82, 0, 0, 0, 3);
@@ -1270,7 +1284,6 @@ window.PVO = window.PVO || {};
 
       const sideSign = left ? -1 : 1;
 
-      // Плавная скруглённая арка в цвет кузова с узким чёрным кантом
       const archBody = new THREE.Mesh(new THREE.TorusGeometry(0.495, 0.032, 14, 36, Math.PI), camoMat);
       archBody.rotation.y = Math.PI / 2;
       archBody.scale.set(1.0, 1.0, 1.14);
@@ -1285,7 +1298,6 @@ window.PVO = window.PVO || {};
       finalizeMesh(archLip, 1.0);
       pickupGroup.add(archLip);
 
-      // Внутренний подкрылок
       const linerGeo = new THREE.CylinderGeometry(0.48, 0.48, 0.32, 24, 1, true, 0, Math.PI);
       linerGeo.rotateZ(Math.PI / 2);
       const liner = new THREE.Mesh(linerGeo, rubberMat);
@@ -1293,13 +1305,12 @@ window.PVO = window.PVO || {};
       finalizeMesh(liner, 1.0);
       pickupGroup.add(liner);
 
-      // Брызговик за задними колёсами
       if (z > 0) {
         addRoundedBox(pickupGroup, 0.24, 0.22, 0.018, 0.008, rubberMat, sideSign * 0.84, 0.34, z + 0.48, 0, 0, 0, 2);
       }
     });
 
-    // ==================== 3. КУЗОВ ПИКАПА СО СКРУГЛЁННЫМИ БОРТАМИ И ДЕКАЛЯМИ ====================
+    // ==================== 3. КУЗОВ ПИКАПА СО СКРУГЛЁННЫМИ БОРТАМИ ====================
     addRoundedBox(pickupGroup, 1.70, 0.06, 2.44, 0.014, bedLinerMat, 0, 0.80, 1.12, 0, 0, 0, 2);
 
     const leftBedSide = createSculptedSidePanel({
@@ -1338,12 +1349,10 @@ window.PVO = window.PVO || {};
     rightBedSide.position.x = 0.885;
     pickupGroup.add(rightBedSide);
 
-    // Внутренние стенки кузова с продольными рёбрами жёсткости
     addRoundedBox(pickupGroup, 0.026, 0.56, 2.38, 0.008, bedLinerMat, -0.842, 1.12, 1.12, 0, 0, 0, 2);
     addRoundedBox(pickupGroup, 0.026, 0.56, 2.38, 0.008, bedLinerMat, 0.842, 1.12, 1.12, 0, 0, 0, 2);
     addRoundedBox(pickupGroup, 1.72, 0.60, 0.055, 0.015, camoMat, 0, 1.10, -0.09, 0, 0, 0, 2);
 
-    // Задний борт и вертикальные фонари как на фото
     addRoundedBox(pickupGroup, 1.74, 0.64, 0.072, 0.024, camoMat, 0, 1.08, 2.35, 0, 0, 0, 4);
     const rearPlate = new THREE.Mesh(new THREE.PlaneGeometry(0.42, 0.105), plateMat);
     rearPlate.position.set(0, 0.94, 2.39);
@@ -1356,37 +1365,92 @@ window.PVO = window.PVO || {};
       pickupGroup.add(tl);
     });
 
-    // Задний бампер
     addRoundedBox(pickupGroup, 1.88, 0.14, 0.16, 0.032, rubberMat, 0, 0.64, 2.43, 0, 0, 0, 4);
 
-    // ==================== 4. ИНТЕРЬЕР КАБИНЫ ====================
+    // ==================== 4. ДЕТАЛИЗИРОВАННЫЙ ИНТЕРЬЕР КАБИНЫ ====================
+    // Пол, коврики, педали и моторный щит
     addBox(pickupGroup, 1.68, 0.06, 1.34, interiorDarkMat, 0, 0.72, -0.82);
+    [-0.43, 0.43].forEach((fx) => {
+      addRoundedBox(pickupGroup, 0.52, 0.014, 0.56, 0.005, rubberMat, fx, 0.755, -1.04, 0, 0, 0, 2);
+    });
+    // Педали тормоза и газа у водительского места
+    addRoundedBox(pickupGroup, 0.075, 0.014, 0.055, 0.004, chromeMat, -0.46, 0.79, -1.32, 0.35, 0, 0, 2);
+    addRoundedBox(pickupGroup, 0.042, 0.014, 0.11, 0.004, rubberMat, -0.37, 0.80, -1.31, 0.25, 0, 0, 2);
+
     addBox(pickupGroup, 1.68, 0.68, 0.06, interiorDarkMat, 0, 1.06, -1.48);
     addRoundedBox(pickupGroup, 1.74, 0.70, 0.06, 0.018, camoMat, 0, 1.05, -0.18, 0, 0, 0, 3);
 
-    const driverSeat = createDetailedSeat(seatFabricMat, interiorDarkMat, chassisSteelMat);
+    // Передние сиденья с валиками и регулировками
+    const driverSeat = createDetailedSeat(seatFabricMat, interiorDarkMat, chassisSteelMat, chromeMat);
     driverSeat.position.set(-0.43, 0.75, -0.64);
     pickupGroup.add(driverSeat);
 
-    const passSeat = createDetailedSeat(seatFabricMat, interiorDarkMat, chassisSteelMat);
+    const passSeat = createDetailedSeat(seatFabricMat, interiorDarkMat, chassisSteelMat, chromeMat);
     passSeat.position.set(0.43, 0.75, -0.64);
     pickupGroup.add(passSeat);
 
-    addRoundedBox(pickupGroup, 0.24, 0.20, 0.92, 0.024, interiorDarkMat, 0, 0.85, -0.84, 0, 0, 0, 3);
-    addRoundedBox(pickupGroup, 1.66, 0.28, 0.32, 0.032, interiorDarkMat, 0, 1.22, -1.34, 0, 0, 0, 4);
+    // Задний диван (задний ряд кабины)
+    addRoundedBox(pickupGroup, 1.56, 0.11, 0.44, 0.024, interiorDarkMat, 0, 0.80, -0.26, 0, 0, 0, 3);
+    addRoundedBox(pickupGroup, 1.48, 0.05, 0.40, 0.014, seatFabricMat, 0, 0.85, -0.26, 0, 0, 0, 2);
+    addRoundedBox(pickupGroup, 1.56, 0.34, 0.09, 0.022, interiorDarkMat, 0, 0.98, -0.13, 0.12, 0, 0, 3);
+    [-0.45, 0.45].forEach((hrx) => {
+      addRoundedBox(pickupGroup, 0.20, 0.11, 0.06, 0.020, interiorDarkMat, hrx, 1.18, -0.14, 0, 0, 0, 2);
+    });
+
+    // Центральный тоннель, подлокотник, селектор КПП, ручник и подстаканники
+    addRoundedBox(pickupGroup, 0.24, 0.20, 0.94, 0.024, interiorDarkMat, 0, 0.85, -0.84, 0, 0, 0, 3);
+    addRoundedBox(pickupGroup, 0.22, 0.055, 0.28, 0.018, seatFabricMat, 0, 0.97, -0.52, 0, 0, 0, 3);
+    // Селектор КПП с кожаным чехлом и хромированной рукояткой
+    addCyl(pickupGroup, 0.032, 0.054, 0.075, 16, rubberMat, 0, 0.97, -0.96, 0, 0, 0);
+    addCyl(pickupGroup, 0.012, 0.014, 0.11, 12, chromeMat, 0, 1.03, -0.96, -0.12, 0, 0);
+    addRoundedBox(pickupGroup, 0.046, 0.062, 0.056, 0.016, interiorDarkMat, 0, 1.09, -0.955, 0, 0, 0, 3);
+    // Рычаг стояночного тормоза рядом с сиденьем водителя
+    addBentTube(
+      pickupGroup,
+      [
+        new THREE.Vector3(-0.14, 0.94, -0.78),
+        new THREE.Vector3(-0.15, 0.99, -0.66),
+        new THREE.Vector3(-0.16, 1.03, -0.54)
+      ],
+      0.014,
+      rubberMat,
+      10,
+      true
+    );
+
+    // Торпедо, козырёк приборной панели, мультимедиа-экран, дефлекторы и блок климата
+    addRoundedBox(pickupGroup, 1.66, 0.28, 0.34, 0.032, interiorDarkMat, 0, 1.22, -1.34, 0, 0, 0, 4);
+    addRoundedBox(pickupGroup, 0.44, 0.08, 0.18, 0.020, interiorDarkMat, -0.43, 1.37, -1.24, 0.12, 0, 0, 3);
+    // Центральная консоль с экраном мультимедиа и крутилками климата
+    addRoundedBox(pickupGroup, 0.28, 0.24, 0.14, 0.018, darkMetalMat, 0, 1.18, -1.22, -0.14, 0, 0, 3);
+    addRoundedBox(pickupGroup, 0.22, 0.11, 0.016, 0.005, dashGaugeMat, 0, 1.23, -1.155, -0.14, 0, 0, 2);
+    [-0.075, 0.075].forEach((kx) => {
+      addCyl(pickupGroup, 0.018, 0.018, 0.022, 16, chromeMat, kx, 1.12, -1.165, Math.PI / 2 - 0.14, 0, 0);
+    });
+    // Дефлекторы обдува
+    [-0.68, -0.18, 0.18, 0.68].forEach((vx) => {
+      addRoundedBox(pickupGroup, 0.10, 0.046, 0.024, 0.008, chromeMat, vx, 1.31, -1.21, -0.12, 0, 0, 2);
+    });
 
     const gaugePlane = new THREE.Mesh(new THREE.PlaneGeometry(0.36, 0.13), dashGaugeMat);
     gaugePlane.position.set(-0.43, 1.33, -1.175);
     gaugePlane.rotation.x = -0.18;
     pickupGroup.add(gaugePlane);
 
+    // Руль с колонкой и переключателями (пристыкован к приборной панели на y=1.25, z=-1.04)
     const steeringWheel = createSteeringWheel(rubberMat, interiorDarkMat, darkMetalMat, chromeMat);
-    steeringWheel.position.set(-0.43, 1.26, -1.00);
-    steeringWheel.rotation.x = 0.36;
+    steeringWheel.position.set(-0.43, 1.25, -1.04);
+    steeringWheel.rotation.x = 0.34;
     pickupGroup.add(steeringWheel);
 
+    // Зеркало заднего вида в салоне и солнцезащитные козырьки
+    addRoundedBox(pickupGroup, 0.20, 0.052, 0.032, 0.012, interiorDarkMat, 0, 1.91, -1.16, 0.15, 0, 0, 2);
+    addRoundedBox(pickupGroup, 0.022, 0.022, 0.07, 0.006, interiorDarkMat, 0, 1.96, -1.14, 0, 0, 0, 2);
+    [-0.42, 0.42].forEach((vx) => {
+      addRoundedBox(pickupGroup, 0.36, 0.014, 0.13, 0.005, interiorDarkMat, vx, 1.97, -1.06, 0.06, 0, 0, 2);
+    });
+
     // ==================== 5. КАБИНА, СТОЙКИ, КРЫША, АНТЕННА И ДВЕРИ ====================
-    // Плавная куполообразная крыша с закруглениями по всем углам
     const roofGroup = new THREE.Group();
     roofGroup.position.set(0, 2.02, -0.66);
     pickupGroup.add(roofGroup);
@@ -1412,11 +1476,14 @@ window.PVO = window.PVO || {};
     finalizeMesh(roofMesh, 0.65);
     roofGroup.add(roofMesh);
 
-    // Короткая антенна на задней части крыши как на фото
+    // Потолочная обивка внутри кабины и плафон освещения
+    addRoundedBox(pickupGroup, 1.44, 0.022, 1.24, 0.008, seatFabricMat, 0, 1.985, -0.68, 0, 0, 0, 2);
+    addRoundedBox(pickupGroup, 0.16, 0.024, 0.12, 0.008, interiorDarkMat, 0, 1.972, -0.86, 0, 0, 0, 2);
+
+    // Короткая антенна на задней части крыши
     addCyl(pickupGroup, 0.018, 0.024, 0.035, 14, darkMetalMat, -0.06, 2.085, -0.04);
     addCyl(pickupGroup, 0.004, 0.010, 0.34, 10, darkMetalMat, -0.05, 2.25, -0.02, 0.14, 0, 0.06);
 
-    // Наклонное лобовое стекло и стойки крыши
     const wsY0 = 1.40,
       wsZ0 = -1.50;
     const wsY1 = 2.01,
@@ -1458,6 +1525,7 @@ window.PVO = window.PVO || {};
       camoMat,
       mirrorGlassMat,
       turnSignalMat,
+      chromeMat,
       -1
     );
     leftDoor.position.set(-0.865, 0.72, -0.84);
@@ -1471,6 +1539,7 @@ window.PVO = window.PVO || {};
       camoMat,
       mirrorGlassMat,
       turnSignalMat,
+      chromeMat,
       1
     );
     rightDoor.position.set(0.865, 0.72, -0.84);
@@ -1513,7 +1582,6 @@ window.PVO = window.PVO || {};
     rightFender.position.x = 0.885;
     pickupGroup.add(rightFender);
 
-    // Плавный выпуклый капот с закруглённой носовой кромкой и глубокими фасками
     const hoodShape = new THREE.Shape();
     hoodShape.moveTo(-2.54, 1.24);
     hoodShape.quadraticCurveTo(-2.58, 1.30, -2.44, 1.33);
@@ -1535,14 +1603,12 @@ window.PVO = window.PVO || {};
     finalizeMesh(hoodMesh, 0.65);
     pickupGroup.add(hoodMesh);
 
-    // Передняя панель и решётка радиатора Musso Grand
     addRoundedBox(pickupGroup, 1.72, 0.52, 0.08, 0.024, camoMat, 0, 1.04, -2.54, 0, 0, 0, 4);
 
     const grille = createMussoGrille(camoMat, alloyRimMat, darkMetalMat, chromeMat);
     grille.position.set(0, 1.08, -2.585);
     pickupGroup.add(grille);
 
-    // Вытянутые угловато-скруглённые фары с тёплым свечением как на фото
     [-0.68, 0.68].forEach((hx) => {
       addRoundedBox(pickupGroup, 0.34, 0.145, 0.075, 0.024, darkMetalMat, hx, 1.16, -2.56, 0, 0, 0, 4);
       const hlPlane = new THREE.Mesh(new THREE.PlaneGeometry(0.29, 0.105), headlightMat);
@@ -1550,12 +1616,10 @@ window.PVO = window.PVO || {};
       hlPlane.position.set(hx, 1.16, -2.598);
       pickupGroup.add(hlPlane);
 
-      // Вертикальная ниша с противотуманной фарой по краям бампера
       addRoundedBox(pickupGroup, 0.14, 0.24, 0.09, 0.022, darkMetalMat, hx * 1.24, 0.86, -2.57, 0, 0, 0, 3);
       addCyl(pickupGroup, 0.026, 0.026, 0.03, 16, chromeMat, hx * 1.24, 0.81, -2.615, Math.PI / 2, 0, 0);
     });
 
-    // Передний бампер со скошенной нижней чёрной губой и номерным знаком «AI 3692 TA»
     addRoundedBox(pickupGroup, 1.84, 0.16, 0.18, 0.036, camoMat, 0, 0.72, -2.60, 0, 0, 0, 4);
     addRoundedBox(pickupGroup, 1.86, 0.12, 0.22, 0.032, rubberMat, 0, 0.60, -2.62, 0, 0, 0, 4);
 
@@ -1564,7 +1628,7 @@ window.PVO = window.PVO || {};
     frontPlate.position.set(0, 0.72, -2.695);
     pickupGroup.add(frontPlate);
 
-    // Декали бортов как на фото (правый и левый борт)
+    // Пустые декали бортов без текстовых надписей
     const rightDecal = new THREE.Mesh(new THREE.PlaneGeometry(2.68, 0.66), decalMat);
     rightDecal.position.set(0.925, 1.06, 0.98);
     rightDecal.rotation.y = Math.PI / 2;
