@@ -363,7 +363,7 @@ window.PVO = window.PVO || {};
     return geometry;
   }
 
-  PVO.createPickupModel = function (options) {
+  PVO.createPickupModel2 = function (options) {
     const {
       scene,
       baseHeight = 0,

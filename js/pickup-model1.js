@@ -366,7 +366,7 @@ window.PVO = window.PVO || {};
     return PVO._pickup4kTextures;
   }
 
-  PVO.createPickupModel = function (options) {
+  PVO.createPickupModel1 = function (options) {
     const {
       scene,
       baseHeight = 0,

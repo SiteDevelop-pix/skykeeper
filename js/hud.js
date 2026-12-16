@@ -49,7 +49,10 @@ window.PVO = window.PVO || {};
       panelProfile.style.display = screen === 'profile' ? 'block' : 'none';
       panelDifficulty.style.display = screen === 'difficulty' ? 'block' : 'none';
       panelSupport.style.display = screen === 'support' ? 'block' : 'none';
-      if (screen === 'inventory') PVO.ui.renderInventory();
+      if (screen === 'inventory') {
+        PVO.ui.renderInventory();
+        if (PVO.shop) PVO.shop.selectShopTab('upgrades');
+      }
       if (screen === 'quests') PVO.quests.render();
       if (screen === 'profile') PVO.ui.renderProfile();
       if (screen === 'support') PVO.ui.renderSupport();
@@ -138,6 +141,7 @@ window.PVO = window.PVO || {};
         btnEndShift.hidden = !PVO.state.missionStarted || PVO.state.dead;
       }
       if (panelInventory.style.display === 'block') PVO.ui.renderInventory();
+      if (panelInventory.style.display === 'block' && PVO.shop) PVO.shop.renderVehicles();
       if (panelQuests.style.display === 'block') PVO.quests.render();
       if (panelProfile.style.display === 'block') PVO.ui.renderProfile();
     },

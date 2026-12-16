@@ -403,31 +403,45 @@ window.PVO = window.PVO || {};
 
     const pTex = createPickupTextures(textures);
 
-    const pickupModel = PVO.createPickupModel({
-      scene,
-      baseHeight,
-      textures,
-      pickupTextures: pTex,
-      addBox,
-      addCyl
-    });
-    const pickupGroup = pickupModel.group;
-    const machineGun = PVO.createMachineGunModel({
-      pickupGroup,
-      materials: pickupModel.materials,
-      textures,
-      addBox
-    });
-    pickupModel.attachMachineGun(machineGun);
+    PVO.applySelectedVehicle = function () {
+      if (PVO.camera) PVO.scene.remove(PVO.camera);
+      if (PVO.pickupGroup) scene.remove(PVO.pickupGroup);
+      const vehicleId = PVO.profile.selectedVehicle || 'standard';
+      const factory = vehicleId === 'armored' && PVO.createPickupModel2
+        ? PVO.createPickupModel2
+        : PVO.createPickupModel1;
+      const pickupModel = factory({
+        scene,
+        baseHeight,
+        textures,
+        pickupTextures: pTex,
+        addBox,
+        addCyl
+      });
+      const pickupGroup = pickupModel.group;
+      const machineGun = PVO.createMachineGunModel({
+        pickupGroup,
+        materials: pickupModel.materials,
+        textures,
+        addBox
+      });
+      pickupModel.attachMachineGun(machineGun);
 
-    PVO.pickupGroup = pickupGroup;
-    PVO.turretBase = machineGun.turretBase;
-    PVO.turretYaw = machineGun.turretYaw;
-    PVO.turretPitch = machineGun.turretPitch;
-    PVO.gunGroup = machineGun.gunGroup;
-    PVO.barrelAssemblies = machineGun.barrelAssemblies;
-    PVO.muzzleFlashMeshes = machineGun.muzzleFlashMeshes;
-    PVO.muzzleLocalPositions = machineGun.muzzleLocalPositions;
+      PVO.pickupGroup = pickupGroup;
+      PVO.turretBase = machineGun.turretBase;
+      PVO.turretYaw = machineGun.turretYaw;
+      PVO.turretPitch = machineGun.turretPitch;
+      PVO.gunGroup = machineGun.gunGroup;
+      PVO.barrelAssemblies = machineGun.barrelAssemblies;
+      PVO.muzzleFlashMeshes = machineGun.muzzleFlashMeshes;
+      PVO.muzzleLocalPositions = machineGun.muzzleLocalPositions;
+      if (PVO.camera && PVO.state && PVO.state.onTurret) {
+        PVO.turretPitch.add(PVO.camera);
+        PVO.camera.position.set(0, 0.20, 0.36);
+        PVO.camera.rotation.set(0, 0, 0);
+      }
+    };
+    PVO.applySelectedVehicle();
     PVO.ammoBeltLinks = machineGun.ammoBeltLinks;
     PVO.muzzleLight = machineGun.muzzleLight;
     PVO.brassMat = machineGun.brassMat;
