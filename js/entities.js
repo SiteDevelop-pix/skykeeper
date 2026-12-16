@@ -435,6 +435,9 @@ window.PVO = window.PVO || {};
       PVO.barrelAssemblies = machineGun.barrelAssemblies;
       PVO.muzzleFlashMeshes = machineGun.muzzleFlashMeshes;
       PVO.muzzleLocalPositions = machineGun.muzzleLocalPositions;
+      PVO.ammoBeltLinks = machineGun.ammoBeltLinks;
+      PVO.muzzleLight = machineGun.muzzleLight;
+      PVO.brassMat = machineGun.brassMat;
       if (PVO.camera && PVO.state && PVO.state.onTurret) {
         PVO.turretPitch.add(PVO.camera);
         PVO.camera.position.set(0, 0.20, 0.36);
@@ -442,9 +445,6 @@ window.PVO = window.PVO || {};
       }
     };
     PVO.applySelectedVehicle();
-    PVO.ammoBeltLinks = machineGun.ammoBeltLinks;
-    PVO.muzzleLight = machineGun.muzzleLight;
-    PVO.brassMat = machineGun.brassMat;
 
     const droneMat = new THREE.MeshStandardMaterial({ map: textures.droneDiff, roughness: 0.62, metalness: 0.24 });
     const wingTipMat = new THREE.MeshStandardMaterial({ color: 0x222526, roughness: 0.7 });
