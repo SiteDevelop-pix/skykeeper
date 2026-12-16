@@ -601,6 +601,7 @@
     state.firing = false;
     state.zoomed = false;
     state.reloading = false;
+    state.freeAmmo = 0;
     state.dronesToSpawn = 0;
     state.waveCooldown = 0;
     clearMissionEntities();
