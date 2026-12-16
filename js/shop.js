@@ -55,6 +55,14 @@ window.PVO = window.PVO || {};
     const previewMaterials = new Map();
     model.group.traverse(object => {
       if (!object.isMesh) return;
+      const sourceMaterials = Array.isArray(object.material) ? object.material : [object.material];
+      // The blank side-decal texture uses alpha; removing it would turn the panel white.
+      if (sourceMaterials.some(material =>
+        material && material.transparent && material.depthWrite === false && material.map
+      )) {
+        object.visible = false;
+        return;
+      }
       const simplifyMaterial = material => {
         if (!material) return material;
         if (previewMaterials.has(material.uuid)) return previewMaterials.get(material.uuid);
@@ -224,15 +232,46 @@ window.PVO = window.PVO || {};
       price.textContent = PVO.t('ammoPriceEach', { price: ammo.price });
       details.append(name, amount, price);
 
+      const quantity = document.createElement('input');
+      quantity.className = 'consumable-quantity';
+      quantity.type = 'number';
+      quantity.min = '1';
+      quantity.step = '1';
+      quantity.value = '1';
+      quantity.inputMode = 'numeric';
+      quantity.setAttribute('aria-label', PVO.t('ammoQuantityToBuy', { caliber: ammoName(ammo) }));
+      quantity.max = String(Math.floor(PVO.profile.dollars / ammo.price));
+
+      const controls = document.createElement('div');
+      controls.className = 'consumable-controls';
+      const totalPrice = document.createElement('small');
+      totalPrice.className = 'consumable-total';
       const buy = document.createElement('button');
       buy.className = 'consumable-buy';
       buy.type = 'button';
-      buy.textContent = PVO.t('ammoBuyOne');
-      buy.disabled = PVO.profile.dollars < ammo.price;
+      const updatePurchase = () => {
+        quantity.max = String(Math.floor(PVO.profile.dollars / ammo.price));
+        const count = Number(quantity.value);
+        const validCount = Number.isSafeInteger(count) && count > 0;
+        const total = validCount ? ammo.price * count : 0;
+        const validTotal = validCount && Number.isSafeInteger(total) &&
+          Number.isSafeInteger((PVO.profile.ammoStock[ammo.id] || 0) + count);
+        totalPrice.textContent = validTotal
+          ? PVO.t('ammoTotalPrice', { total: total.toLocaleString('en-US') })
+          : '—';
+        buy.textContent = `${PVO.t('ammoBuy')} × ${validCount ? count.toLocaleString() : 0}`;
+        buy.disabled = !validCount || !validTotal || total > PVO.profile.dollars;
+      };
+      quantity.addEventListener('input', updatePurchase);
       buy.addEventListener('click', () => {
-        if (PVO.profile.dollars < ammo.price) return;
-        PVO.profile.dollars -= ammo.price;
-        PVO.profile.ammoStock[ammo.id] = (PVO.profile.ammoStock[ammo.id] || 0) + 1;
+        const count = Number(quantity.value);
+        const total = ammo.price * count;
+        const updatedStock = (PVO.profile.ammoStock[ammo.id] || 0) + count;
+        if (!Number.isSafeInteger(count) || count <= 0 ||
+            !Number.isSafeInteger(total) || !Number.isSafeInteger(updatedStock) ||
+            total > PVO.profile.dollars) return;
+        PVO.profile.dollars -= total;
+        PVO.profile.ammoStock[ammo.id] = updatedStock;
         PVO.saveProfile();
         PVO.updateMoneyUI();
         renderConsumables();
@@ -240,8 +279,10 @@ window.PVO = window.PVO || {};
           renderAmmoSelection();
         }
       });
+      controls.append(totalPrice, buy);
+      updatePurchase();
 
-      row.append(icon, details, buy);
+      row.append(icon, details, quantity, controls);
       consumableList.append(row);
     });
   }
