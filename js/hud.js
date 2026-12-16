@@ -26,7 +26,6 @@ window.PVO = window.PVO || {};
   const panelSupport = document.getElementById('panel-support');
   const deathScreen = document.getElementById('death-screen');
   const shiftResultsScreen = document.getElementById('shift-results-screen');
-  const ammoEmptyScreen = document.getElementById('ammo-empty-screen');
   const btnPlay = document.getElementById('btn-play');
   const btnEndShift = document.getElementById('btn-end-shift');
   const controlsToggle = document.getElementById('controls-toggle');
@@ -97,19 +96,6 @@ window.PVO = window.PVO || {};
       deathScreen.style.display = 'none';
     },
 
-    showAmmoEmptyScreen() {
-      overlay.style.display = 'none';
-      hud.style.display = 'none';
-      ammoEmptyScreen.style.display = 'flex';
-    },
-
-    hideAmmoEmptyScreen() {
-      ammoEmptyScreen.style.display = 'none';
-      overlay.style.display = 'flex';
-      PVO.ui.showMenuScreen('main');
-      PVO.ui.refreshLanguage();
-    },
-
     showShiftResults(results) {
       const locale = { ru: 'ru-RU', ua: 'uk-UA', en: 'en-US' }[PVO.profile.settings.language] || 'ru-RU';
       document.getElementById('shift-results-kills').textContent = results.kills.toLocaleString(locale);
@@ -117,6 +103,7 @@ window.PVO = window.PVO || {};
       document.getElementById('shift-results-ammo').textContent = results.ammo.toLocaleString(locale);
       document.getElementById('shift-results-earnings').textContent =
         '$+' + results.earnings.toLocaleString(locale);
+      document.getElementById('shift-results-reason').hidden = !results.ammoEmpty;
       overlay.style.display = 'none';
       hud.style.display = 'none';
       shiftResultsScreen.hidden = false;
@@ -333,7 +320,6 @@ window.PVO = window.PVO || {};
         PVO.ui.showMenuScreen('ammo-selection');
       }));
       document.getElementById('touch-pause').addEventListener('click', () => PVO.ui.pauseGameplay());
-      document.getElementById('btn-ammo-empty-menu').addEventListener('click', () => PVO.ui.hideAmmoEmptyScreen());
       document.getElementById('btn-shift-results-menu').addEventListener('click', () => PVO.ui.hideShiftResults());
       document.getElementById('touch-fire').addEventListener('pointerdown', event => {
         if (!PVO.state.playing || !PVO.state.onTurret) return;

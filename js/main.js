@@ -613,17 +613,14 @@
     if (PVO.ammunition) PVO.ammunition.flush();
     PVO.ui.showMenuScreen('main');
     PVO.ui.refreshLanguage();
-    if (reason === 'ammo-empty') {
-      PVO.ui.showAmmoEmptyScreen();
-      if (document.pointerLockElement === canvas) document.exitPointerLock();
-      return;
-    }
     PVO.ui.showShiftResults({
       kills: shiftKills,
       waves: completedWaves,
       ammo: shotsFired,
-      earnings: shiftEarnings
+      earnings: shiftEarnings,
+      ammoEmpty: reason === 'ammo-empty'
     });
+    if (document.pointerLockElement === canvas) document.exitPointerLock();
   };
 
   function spawnDroneGroup() {

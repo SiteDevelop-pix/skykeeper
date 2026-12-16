@@ -371,6 +371,7 @@
   <section class="shift-results-card">
     <i class="fa-solid fa-flag-checkered shift-results-icon" aria-hidden="true"></i>
     <h1 id="shift-results-title" data-i18n="shiftEndTitle">Итоги смены</h1>
+    <p id="shift-results-reason" class="shift-results-reason" data-i18n="ammoDepletedMessage" hidden></p>
     <dl class="shift-results-list">
       <div><dt data-i18n="shiftEndKills">Сбито воздушных целей:</dt><dd id="shift-results-kills">0</dd></div>
       <div><dt data-i18n="shiftEndWaves">Пройдено волн:</dt><dd id="shift-results-waves">0</dd></div>
@@ -381,14 +382,6 @@
       <i class="fa-solid fa-house" aria-hidden="true"></i><span data-i18n="deathMenu">В меню</span>
     </button>
   </section>
-</div>
-
-<div id="ammo-empty-screen" role="dialog" aria-modal="true">
-  <div class="ammo-empty-content">
-    <i class="fa-solid fa-cartridge ammo-empty-icon" aria-hidden="true"></i>
-    <h1 data-i18n="ammoDepletedMessage">У вас закончились патроны :(</h1>
-    <button id="btn-ammo-empty-menu" class="menu-btn secondary"><i class="fa-solid fa-house" aria-hidden="true"></i><span data-i18n="deathMenu">В меню</span></button>
-  </div>
 </div>
 
 <!-- Three.js + GLTFLoader + модули игры -->
