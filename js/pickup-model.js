@@ -50,38 +50,45 @@ window.PVO = window.PVO || {};
     paintRoughCanvas.height = SIZE_4K;
     const prCtx = paintRoughCanvas.getContext('2d');
 
-    pCtx.fillStyle = '#62676d';
+    pCtx.fillStyle = '#5f656d';
     pCtx.fillRect(0, 0, SIZE_4K, SIZE_4K);
     pbCtx.fillStyle = '#808080';
     pbCtx.fillRect(0, 0, SIZE_4K, SIZE_4K);
-    prCtx.fillStyle = '#585858';
+    prCtx.fillStyle = '#525252';
     prCtx.fillRect(0, 0, SIZE_4K, SIZE_4K);
 
-    // Плавные облачные переливы металлика
-    for (let i = 0; i < 120; i++) {
+    // Плавные облачные переливы металлика + легкая эксплуатационная пыль/разводы
+    for (let i = 0; i < 160; i++) {
       const cx = rand() * SIZE_4K;
       const cy = rand() * SIZE_4K;
-      const rad = 220 + rand() * 520;
-      const g = pCtx.createRadialGradient(cx, cy, rad * 0.08, cx, cy, rad);
+      const rad = 180 + rand() * 540;
+      const g = pCtx.createRadialGradient(cx, cy, rad * 0.06, cx, cy, rad);
       const isLight = rand() > 0.45;
-      g.addColorStop(0, isLight ? 'rgba(138, 145, 154, 0.08)' : 'rgba(66, 70, 76, 0.08)');
-      g.addColorStop(1, 'rgba(98, 103, 109, 0)');
+      g.addColorStop(0, isLight ? 'rgba(156, 164, 174, 0.11)' : 'rgba(54, 59, 66, 0.11)');
+      g.addColorStop(1, 'rgba(95, 101, 109, 0)');
       pCtx.fillStyle = g;
       pCtx.fillRect(0, 0, SIZE_4K, SIZE_4K);
+
+      const rg = prCtx.createRadialGradient(cx, cy, rad * 0.1, cx, cy, rad);
+      rg.addColorStop(0, rand() > 0.5 ? 'rgba(130,130,130,0.08)' : 'rgba(65,65,65,0.08)');
+      rg.addColorStop(1, 'rgba(82,82,82,0)');
+      prCtx.fillStyle = rg;
+      prCtx.fillRect(0, 0, SIZE_4K, SIZE_4K);
     }
 
-    // Тонкое зерно металлика 512x512
+    // Тонкое металлическое зерно (flake) + микрошагрень лака 512x512
     const grainTile = document.createElement('canvas');
     grainTile.width = TILE;
     grainTile.height = TILE;
     const gCtx = grainTile.getContext('2d');
     const gImg = gCtx.createImageData(TILE, TILE);
     for (let i = 0; i < gImg.data.length; i += 4) {
-      const v = 128 + Math.floor((rand() - 0.5) * 28);
+      const flake = rand() > 0.965 ? (rand() > 0.5 ? 65 : -45) : (rand() - 0.5) * 34;
+      const v = Math.max(0, Math.min(255, 128 + Math.floor(flake)));
       gImg.data[i] = v;
       gImg.data[i + 1] = v;
-      gImg.data[i + 2] = v;
-      gImg.data[i + 3] = 28;
+      gImg.data[i + 2] = Math.min(255, v + 4);
+      gImg.data[i + 3] = 44;
     }
     gCtx.putImageData(gImg, 0, 0);
     const grainPattern = pCtx.createPattern(grainTile, 'repeat');
@@ -90,7 +97,7 @@ window.PVO = window.PVO || {};
     pbCtx.fillStyle = grainPattern;
     pbCtx.fillRect(0, 0, SIZE_4K, SIZE_4K);
 
-    // 2. 4K Дорожный всесезонный протектор (Highway / All-Season)
+    // 2. 4K Дорожный всесезонный протектор + боковина с маркировкой и фактурой резины
     const tireDiffCanvas = document.createElement('canvas');
     tireDiffCanvas.width = SIZE_4K;
     tireDiffCanvas.height = SIZE_4K;
@@ -101,48 +108,60 @@ window.PVO = window.PVO || {};
     tireBumpCanvas.height = SIZE_4K;
     const tbCtx = tireBumpCanvas.getContext('2d');
 
-    tdCtx.fillStyle = '#111316';
+    tdCtx.fillStyle = '#101215';
     tdCtx.fillRect(0, 0, SIZE_4K, SIZE_4K);
-    tbCtx.fillStyle = '#202020';
+    tbCtx.fillStyle = '#1c1c1c';
     tbCtx.fillRect(0, 0, SIZE_4K, SIZE_4K);
 
     // Продольные водоотводящие канавки
     [820, 1520, 2570, 3270].forEach((gx) => {
-      tdCtx.fillStyle = '#090a0c';
-      tdCtx.fillRect(gx - 38, 0, 76, SIZE_4K);
-      tbCtx.fillStyle = '#121212';
-      tbCtx.fillRect(gx - 42, 0, 84, SIZE_4K);
+      tdCtx.fillStyle = '#07080a';
+      tdCtx.fillRect(gx - 40, 0, 80, SIZE_4K);
+      tbCtx.fillStyle = '#0e0e0e';
+      tbCtx.fillRect(gx - 44, 0, 88, SIZE_4K);
     });
 
-    const rows = 44;
+    const rows = 48;
     const rowH = SIZE_4K / rows;
     for (let r = 0; r < rows; r++) {
       const y = r * rowH;
-      const shift = (r % 2) * 32;
+      const shift = (r % 2) * 34;
 
       [
-        { x: 140, w: 640 },
+        { x: 130, w: 650 },
         { x: 865, w: 615 },
         { x: 1565, w: 965 },
         { x: 2615, w: 615 },
-        { x: 3315, w: 640 }
+        { x: 3315, w: 650 }
       ].forEach((rib) => {
-        tdCtx.fillStyle = '#191c20';
-        tbCtx.fillStyle = '#ececec';
-        tdCtx.fillRect(rib.x, y + 6 + shift * 0.15, rib.w, rowH - 12);
-        tbCtx.fillRect(rib.x, y + 6 + shift * 0.15, rib.w, rowH - 12);
+        tdCtx.fillStyle = '#1b1e23';
+        tbCtx.fillStyle = '#f2f2f2';
+        tdCtx.fillRect(rib.x, y + 6 + shift * 0.16, rib.w, rowH - 12);
+        tbCtx.fillRect(rib.x, y + 6 + shift * 0.16, rib.w, rowH - 12);
 
-        // Поперечные ламели
-        tbCtx.strokeStyle = '#2c2c2c';
-        tbCtx.lineWidth = 4;
+        // Поперечные ламели и скосы шашек
+        tbCtx.strokeStyle = '#252525';
+        tbCtx.lineWidth = 5;
         tbCtx.beginPath();
-        tbCtx.moveTo(rib.x + 25, y + rowH * 0.5);
-        tbCtx.lineTo(rib.x + rib.w - 25, y + rowH * 0.5);
+        tbCtx.moveTo(rib.x + 22, y + rowH * 0.5);
+        tbCtx.lineTo(rib.x + rib.w - 22, y + rowH * 0.5);
         tbCtx.stroke();
       });
     }
 
-    // 3. 4K Серебристо-серый штампованный металл для стальных дисков
+    // Фактура резины и мелкий шум на протекторе
+    for (let i = 0; i < 6500; i++) {
+      const rx = rand() * SIZE_4K;
+      const ry = rand() * SIZE_4K;
+      const rw = 6 + rand() * 26;
+      const rh = 3 + rand() * 10;
+      tdCtx.fillStyle = rand() > 0.5 ? 'rgba(255,255,255,0.025)' : 'rgba(0,0,0,0.06)';
+      tdCtx.fillRect(rx, ry, rw, rh);
+      tbCtx.fillStyle = rand() > 0.5 ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.08)';
+      tbCtx.fillRect(rx, ry, rw, rh);
+    }
+
+    // 3. 4K Серебристо-серый штампованный металл для стальных дисков с радиальными/круговыми рисками
     const steelWheelDiffCanvas = document.createElement('canvas');
     steelWheelDiffCanvas.width = SIZE_4K;
     steelWheelDiffCanvas.height = SIZE_4K;
@@ -153,23 +172,23 @@ window.PVO = window.PVO || {};
     steelWheelBumpCanvas.height = SIZE_4K;
     const swbCtx = steelWheelBumpCanvas.getContext('2d');
 
-    swdCtx.fillStyle = '#b6bcc2';
+    swdCtx.fillStyle = '#bcc2c8';
     swdCtx.fillRect(0, 0, SIZE_4K, SIZE_4K);
     swbCtx.fillStyle = '#808080';
     swbCtx.fillRect(0, 0, SIZE_4K, SIZE_4K);
 
-    for (let i = 0; i < 2400; i++) {
+    for (let i = 0; i < 3600; i++) {
       const y = rand() * SIZE_4K;
       const x = rand() * SIZE_4K;
-      const w = 120 + rand() * 640;
+      const w = 140 + rand() * 780;
       const light = rand() > 0.5;
-      swdCtx.fillStyle = light ? 'rgba(255,255,255,0.035)' : 'rgba(40,45,52,0.045)';
-      swdCtx.fillRect(x, y, w, 2);
-      swbCtx.fillStyle = light ? 'rgba(200,200,200,0.06)' : 'rgba(60,60,60,0.06)';
+      swdCtx.fillStyle = light ? 'rgba(255,255,255,0.055)' : 'rgba(32,37,44,0.065)';
+      swdCtx.fillRect(x, y, w, 2 + rand() * 2);
+      swbCtx.fillStyle = light ? 'rgba(220,220,220,0.09)' : 'rgba(45,45,45,0.09)';
       swbCtx.fillRect(x, y, w, 2);
     }
 
-    // 4. 4K Защитное покрытие кузова (Raptor Liner / продольные рёбра кузова)
+    // 4. 4K Защитное покрытие кузова (Raptor Liner / рельефный кузов с продольными рёбрами и гранулами)
     const bedDiffCanvas = document.createElement('canvas');
     bedDiffCanvas.width = SIZE_4K;
     bedDiffCanvas.height = SIZE_4K;
@@ -180,19 +199,30 @@ window.PVO = window.PVO || {};
     bedBumpCanvas.height = SIZE_4K;
     const bbCtx = bedBumpCanvas.getContext('2d');
 
-    bdCtx.fillStyle = '#1c1f23';
+    bdCtx.fillStyle = '#191c20';
     bdCtx.fillRect(0, 0, SIZE_4K, SIZE_4K);
-    bbCtx.fillStyle = '#686868';
+    bbCtx.fillStyle = '#606060';
     bbCtx.fillRect(0, 0, SIZE_4K, SIZE_4K);
 
     for (let x = 128; x < SIZE_4K; x += 256) {
-      bdCtx.fillStyle = '#25292e';
-      bdCtx.fillRect(x - 36, 0, 72, SIZE_4K);
-      bbCtx.fillStyle = '#d4d4d4';
-      bbCtx.fillRect(x - 36, 0, 72, SIZE_4K);
+      bdCtx.fillStyle = '#272c33';
+      bdCtx.fillRect(x - 42, 0, 84, SIZE_4K);
+      bbCtx.fillStyle = '#e0e0e0';
+      bbCtx.fillRect(x - 42, 0, 84, SIZE_4K);
     }
 
-    // 5. 4K Тёмная обивка салона
+    for (let i = 0; i < 12000; i++) {
+      const gx = rand() * SIZE_4K;
+      const gy = rand() * SIZE_4K;
+      const gs = 2 + rand() * 5;
+      const bright = rand() > 0.5;
+      bdCtx.fillStyle = bright ? 'rgba(255,255,255,0.045)' : 'rgba(0,0,0,0.08)';
+      bdCtx.fillRect(gx, gy, gs, gs);
+      bbCtx.fillStyle = bright ? 'rgba(255,255,255,0.16)' : 'rgba(15,15,15,0.16)';
+      bbCtx.fillRect(gx, gy, gs, gs);
+    }
+
+    // 5. 4K Текстурированная ткань / перфорация и строчка для салона и сидений
     const seatDiffCanvas = document.createElement('canvas');
     seatDiffCanvas.width = SIZE_4K;
     seatDiffCanvas.height = SIZE_4K;
@@ -203,10 +233,21 @@ window.PVO = window.PVO || {};
     seatBumpCanvas.height = SIZE_4K;
     const sbCtx = seatBumpCanvas.getContext('2d');
 
-    sdCtx.fillStyle = '#24272b';
+    sdCtx.fillStyle = '#22262b';
     sdCtx.fillRect(0, 0, SIZE_4K, SIZE_4K);
     sbCtx.fillStyle = '#787878';
     sbCtx.fillRect(0, 0, SIZE_4K, SIZE_4K);
+
+    const weaveStep = 16;
+    for (let y = 0; y < SIZE_4K; y += weaveStep) {
+      for (let x = 0; x < SIZE_4K; x += weaveStep) {
+        const alt = ((x + y) / weaveStep) % 2 === 0;
+        sdCtx.fillStyle = alt ? 'rgba(255,255,255,0.03)' : 'rgba(0,0,0,0.04)';
+        sdCtx.fillRect(x, y, weaveStep * 0.5, weaveStep * 0.5);
+        sbCtx.fillStyle = alt ? '#9a9a9a' : '#585858';
+        sbCtx.fillRect(x, y, weaveStep * 0.5, weaveStep * 0.5);
+      }
+    }
 
     // 6. 4K Декаль борта «MUSSO GRAND» + «ВИПРОБУВАННЯ» + «KGM»
     const decalCanvas = document.createElement('canvas');
@@ -216,42 +257,42 @@ window.PVO = window.PVO || {};
     dcCtx.clearRect(0, 0, decalCanvas.width, decalCanvas.height);
 
     // «ВИПРОБУВАННЯ» на переднем крыле
-    dcCtx.fillStyle = '#e8ecf0';
-    dcCtx.font = 'bold 74px sans-serif';
-    dcCtx.fillText('ВИПРОБУВАННЯ', 280, 560);
+    dcCtx.fillStyle = '#edf1f5';
+    dcCtx.font = 'bold 76px sans-serif';
+    dcCtx.fillText('ВИПРОБУВАННЯ', 260, 560);
 
     // «MUSSO GRAND» на дверях
-    dcCtx.font = '900 126px sans-serif';
-    dcCtx.fillText('MUSSO', 1120, 575);
-    dcCtx.strokeStyle = '#e8ecf0';
-    dcCtx.lineWidth = 7;
-    dcCtx.strokeRect(1840, 480, 340, 112);
-    dcCtx.font = 'bold 74px sans-serif';
-    dcCtx.fillText('GRAND', 1862, 563);
+    dcCtx.font = '900 130px sans-serif';
+    dcCtx.fillText('MUSSO', 1110, 575);
+    dcCtx.strokeStyle = '#edf1f5';
+    dcCtx.lineWidth = 8;
+    dcCtx.strokeRect(1845, 478, 346, 114);
+    dcCtx.font = 'bold 76px sans-serif';
+    dcCtx.fillText('GRAND', 1868, 563);
 
-    dcCtx.font = '600 40px sans-serif';
-    dcCtx.fillText('УКРАВТО НА СТОЛИЧНОМУ', 1125, 650);
-    dcCtx.fillText('(044) 206 80 00', 1125, 702);
+    dcCtx.font = '600 42px sans-serif';
+    dcCtx.fillText('УКРАВТО НА СТОЛИЧНОМУ', 1115, 652);
+    dcCtx.fillText('(044) 206 80 00', 1115, 705);
 
     // «KGM» + «kgmobility.com.ua» на заднем крыле
-    dcCtx.strokeStyle = '#e8ecf0';
+    dcCtx.strokeStyle = '#edf1f5';
     dcCtx.lineWidth = 10;
     dcCtx.beginPath();
     dcCtx.ellipse(2760, 350, 52, 74, -0.22, 0, Math.PI * 2);
     dcCtx.stroke();
-    dcCtx.font = '900 72px sans-serif';
+    dcCtx.font = '900 74px sans-serif';
     dcCtx.fillText('KGM', 2840, 376);
-    dcCtx.font = '600 46px sans-serif';
-    dcCtx.fillText('kgmobility.com.ua', 2705, 452);
+    dcCtx.font = '600 48px sans-serif';
+    dcCtx.fillText('kgmobility.com.ua', 2705, 454);
 
     // 7. 4K Номерной знак «AI 3692 TA»
     const plateCanvas = document.createElement('canvas');
     plateCanvas.width = 2048;
     plateCanvas.height = 512;
     const plCtx = plateCanvas.getContext('2d');
-    plCtx.fillStyle = '#f2f4f6';
+    plCtx.fillStyle = '#f3f5f7';
     plCtx.fillRect(0, 0, plateCanvas.width, plateCanvas.height);
-    plCtx.strokeStyle = '#1c2024';
+    plCtx.strokeStyle = '#181c20';
     plCtx.lineWidth = 12;
     plCtx.strokeRect(18, 18, plateCanvas.width - 36, plateCanvas.height - 36);
 
@@ -270,6 +311,39 @@ window.PVO = window.PVO || {};
     plCtx.textAlign = 'left';
     plCtx.fillText('AI 3692 TA', 250, 342);
 
+    // 8. 4K Брусчатка / асфальт для опционального подиума или сцены
+    const groundDiffCanvas = document.createElement('canvas');
+    groundDiffCanvas.width = SIZE_4K;
+    groundDiffCanvas.height = SIZE_4K;
+    const grCtx = groundDiffCanvas.getContext('2d');
+
+    const groundBumpCanvas = document.createElement('canvas');
+    groundBumpCanvas.width = SIZE_4K;
+    groundBumpCanvas.height = SIZE_4K;
+    const gbCtx = groundBumpCanvas.getContext('2d');
+
+    grCtx.fillStyle = '#4e4944';
+    grCtx.fillRect(0, 0, SIZE_4K, SIZE_4K);
+    gbCtx.fillStyle = '#242424';
+    gbCtx.fillRect(0, 0, SIZE_4K, SIZE_4K);
+
+    const stoneRows = 32;
+    const stoneCols = 16;
+    const sw = SIZE_4K / stoneCols;
+    const sh = SIZE_4K / stoneRows;
+    for (let r = 0; r < stoneRows; r++) {
+      const rowOffset = (r % 2) * (sw * 0.5);
+      for (let c = -1; c <= stoneCols; c++) {
+        const sx = c * sw + rowOffset + 4;
+        const sy = r * sh + 4;
+        const tone = 105 + Math.floor((rand() - 0.5) * 34);
+        grCtx.fillStyle = `rgb(${tone + 10}, ${tone + 4}, ${tone - 2})`;
+        grCtx.fillRect(sx, sy, sw - 8, sh - 8);
+        gbCtx.fillStyle = `rgb(${195 + Math.floor((rand() - 0.5) * 40)}, ${195}, ${195})`;
+        gbCtx.fillRect(sx, sy, sw - 8, sh - 8);
+      }
+    }
+
     PVO._pickup4kTextures = {
       paintDiff: configureTex(paintDiffCanvas, 0.5, 0.5, true),
       paintBump: configureTex(paintBumpCanvas, 0.5, 0.5, false),
@@ -280,13 +354,56 @@ window.PVO = window.PVO || {};
       steelWheelBump: configureTex(steelWheelBumpCanvas, 1, 1, false),
       bedDiff: configureTex(bedDiffCanvas, 2, 2, true),
       bedBump: configureTex(bedBumpCanvas, 2, 2, false),
-      seatDiff: configureTex(seatDiffCanvas, 4, 4, true),
-      seatBump: configureTex(seatBumpCanvas, 4, 4, false),
+      seatDiff: configureTex(seatDiffCanvas, 6, 6, true),
+      seatBump: configureTex(seatBumpCanvas, 6, 6, false),
       decalTex: configureTex(decalCanvas, 1, 1, true),
-      plateTex: configureTex(plateCanvas, 1, 1, true)
+      plateTex: configureTex(plateCanvas, 1, 1, true),
+      groundDiff: configureTex(groundDiffCanvas, 8, 8, true),
+      groundBump: configureTex(groundBumpCanvas, 8, 8, false)
     };
 
     return PVO._pickup4kTextures;
+  }
+
+  // Назначает корректные планарные/цилиндрические UV-координаты для произвольных геометрий (включая ExtrudeGeometry),
+  // чтобы текстуры краски, протектора и металла ложились ровно без растяжения в полосы.
+  function applyBoxProjectedUVs(geometry, scale) {
+    if (!geometry || !geometry.attributes || !geometry.attributes.position) return geometry;
+    const s = scale || 1.0;
+    const pos = geometry.attributes.position;
+    const norm = geometry.attributes.normal;
+    const uv = new Float32Array(pos.count * 2);
+
+    for (let i = 0; i < pos.count; i++) {
+      const x = pos.getX(i);
+      const y = pos.getY(i);
+      const z = pos.getZ(i);
+
+      let nx = 0, ny = 1, nz = 0;
+      if (norm) {
+        nx = Math.abs(norm.getX(i));
+        ny = Math.abs(norm.getY(i));
+        nz = Math.abs(norm.getZ(i));
+      }
+
+      let u = 0, v = 0;
+      if (nx >= ny && nx >= nz) {
+        u = z * s;
+        v = y * s;
+      } else if (ny >= nx && ny >= nz) {
+        u = x * s;
+        v = z * s;
+      } else {
+        u = x * s;
+        v = y * s;
+      }
+      uv[i * 2] = u;
+      uv[i * 2 + 1] = v;
+    }
+
+    geometry.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+    geometry.attributes.uv.needsUpdate = true;
+    return geometry;
   }
 
   PVO.createPickupModel = function (options) {
@@ -298,14 +415,24 @@ window.PVO = window.PVO || {};
 
     const tex4k = getOrCreate4KPickupTextures();
 
+    function finalizeMesh(mesh, uvScale) {
+      if (mesh && mesh.geometry) {
+        applyBoxProjectedUVs(mesh.geometry, uvScale || 0.75);
+      }
+      if (mesh) {
+        mesh.castShadow = true;
+        mesh.receiveShadow = true;
+      }
+      return mesh;
+    }
+
     const addBox = options && options.addBox
       ? options.addBox
       : function (parent, w, h, d, mat, x, y, z, rx, ry, rz) {
           const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
           mesh.position.set(x || 0, y || 0, z || 0);
           if (rx || ry || rz) mesh.rotation.set(rx || 0, ry || 0, rz || 0);
-          mesh.castShadow = true;
-          mesh.receiveShadow = true;
+          finalizeMesh(mesh, 0.8);
           parent.add(mesh);
           return mesh;
         };
@@ -316,8 +443,7 @@ window.PVO = window.PVO || {};
           const mesh = new THREE.Mesh(new THREE.CylinderGeometry(rt, rb, h, segs || 16), mat);
           mesh.position.set(x || 0, y || 0, z || 0);
           if (rx || ry || rz) mesh.rotation.set(rx || 0, ry || 0, rz || 0);
-          mesh.castShadow = true;
-          mesh.receiveShadow = true;
+          finalizeMesh(mesh, 1.0);
           parent.add(mesh);
           return mesh;
         };
@@ -350,8 +476,7 @@ window.PVO = window.PVO || {};
       const mesh = new THREE.Mesh(geo, mat);
       mesh.position.set(x || 0, y || 0, z || 0);
       if (rx || ry || rz) mesh.rotation.set(rx || 0, ry || 0, rz || 0);
-      mesh.castShadow = true;
-      mesh.receiveShadow = true;
+      finalizeMesh(mesh, 0.8);
       parent.add(mesh);
       return mesh;
     }
@@ -361,8 +486,7 @@ window.PVO = window.PVO || {};
       const curve = new THREE.CatmullRomCurve3(pts);
       const geo = new THREE.TubeGeometry(curve, tubularSegs || 28, radius, 14, false);
       const mesh = new THREE.Mesh(geo, mat);
-      mesh.castShadow = true;
-      mesh.receiveShadow = true;
+      finalizeMesh(mesh, 1.2);
       parent.add(mesh);
 
       if (capEnds) {
@@ -454,8 +578,7 @@ window.PVO = window.PVO || {};
       geo.translate(coreDepth * 0.5, 0, 0);
 
       const mesh = new THREE.Mesh(geo, mat);
-      mesh.castShadow = true;
-      mesh.receiveShadow = true;
+      finalizeMesh(mesh, 0.65);
       return mesh;
     }
 
@@ -476,8 +599,7 @@ window.PVO = window.PVO || {};
       const tireGeo = new THREE.CylinderGeometry(R, R, W, 44, 1, true);
       tireGeo.rotateZ(Math.PI / 2);
       const tire = new THREE.Mesh(tireGeo, tireMat);
-      tire.castShadow = true;
-      tire.receiveShadow = true;
+      finalizeMesh(tire, 1.5);
       g.add(tire);
 
       // 2. Округлые боковины шины с плавным переходом в обод
@@ -487,7 +609,7 @@ window.PVO = window.PVO || {};
         const sw = new THREE.Mesh(sidewallTor, sidewallMat);
         sw.position.x = xOff;
         sw.scale.set(0.62, 1.0, 1.0);
-        sw.castShadow = true;
+        finalizeMesh(sw, 1.4);
         g.add(sw);
       });
 
@@ -496,6 +618,7 @@ window.PVO = window.PVO || {};
       const barrelGeo = new THREE.CylinderGeometry(rimRadius, rimRadius, W * 0.84, 36, 1, true);
       barrelGeo.rotateZ(Math.PI / 2);
       const barrel = new THREE.Mesh(barrelGeo, steelRimMat);
+      finalizeMesh(barrel, 1.6);
       g.add(barrel);
 
       // Закруглённый край стального обода
@@ -503,6 +626,7 @@ window.PVO = window.PVO || {};
       lipGeo.rotateY(Math.PI / 2);
       const outerLip = new THREE.Mesh(lipGeo, steelRimMat);
       outerLip.position.x = W * 0.42;
+      finalizeMesh(outerLip, 1.8);
       g.add(outerLip);
 
       // Штампованный диск с плавным углублением
@@ -510,6 +634,7 @@ window.PVO = window.PVO || {};
       faceDiscGeo.rotateZ(Math.PI / 2);
       const faceDisc = new THREE.Mesh(faceDiscGeo, steelRimMat);
       faceDisc.position.x = W * 0.34;
+      finalizeMesh(faceDisc, 1.8);
       g.add(faceDisc);
 
       // Тёмное кольцо углубления вокруг ступицы
@@ -545,6 +670,7 @@ window.PVO = window.PVO || {};
       capGeo.rotateZ(Math.PI / 2);
       const cap = new THREE.Mesh(capGeo, steelRimMat);
       cap.position.x = W * 0.38;
+      finalizeMesh(cap, 2.0);
       g.add(cap);
 
       const badge = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.024, 0.052, 18), chromeMat);
@@ -572,6 +698,7 @@ window.PVO = window.PVO || {};
     function createSteeringWheel(rimMat, spokeMat, hubMat, chromeMat) {
       const swGroup = new THREE.Group();
       const ring = new THREE.Mesh(new THREE.TorusGeometry(0.17, 0.019, 16, 36), rimMat);
+      finalizeMesh(ring, 1.5);
       swGroup.add(ring);
 
       const pad = new THREE.Mesh(new THREE.CylinderGeometry(0.050, 0.056, 0.030, 20), hubMat);
@@ -724,7 +851,7 @@ window.PVO = window.PVO || {};
       });
       frameGeo.center();
       const bgMesh = new THREE.Mesh(frameGeo, darkMeshMat);
-      bgMesh.castShadow = true;
+      finalizeMesh(bgMesh, 1.2);
       grille.add(bgMesh);
 
       // 4 горизонтальные планки в цвет кузова/графит
@@ -947,76 +1074,85 @@ window.PVO = window.PVO || {};
       scene.add(pickupGroup);
     }
 
-    // ==================== 4K PBR-МАТЕРИАЛЫ КАК НА ФОТО ====================
-    // Основной тёмно-серый металлик кузова Musso Grand
+    // ==================== 4K PBR-МАТЕРИАЛЫ С КОНТРАСТОМ И ФАКТУРОЙ ====================
     const camoMat = new THREE.MeshStandardMaterial({
-      map: tex4k.paintDiff,
-      bumpMap: tex4k.paintBump,
-      bumpScale: 0.004,
+      map: pTex.bodyMap || tex4k.paintDiff,
+      bumpMap: pTex.bodyBump || tex4k.paintBump,
+      bumpScale: 0.012,
       roughnessMap: tex4k.paintRough,
-      color: 0x7b828a,
-      roughness: 0.34,
-      metalness: 0.62
+      color: 0x767e88,
+      roughness: 0.30,
+      metalness: 0.68
     });
 
     const darkMetalMat = new THREE.MeshStandardMaterial({
-      color: 0x202428,
-      roughness: 0.42,
-      metalness: 0.65
+      map: tex4k.bedDiff,
+      bumpMap: tex4k.bedBump,
+      bumpScale: 0.008,
+      color: 0x262b31,
+      roughness: 0.38,
+      metalness: 0.72
     });
 
     const chassisSteelMat = new THREE.MeshStandardMaterial({
-      color: 0x171a1d,
-      roughness: 0.58,
-      metalness: 0.68
+      map: tex4k.bedBump,
+      bumpMap: tex4k.bedBump,
+      bumpScale: 0.010,
+      color: 0x1d2126,
+      roughness: 0.52,
+      metalness: 0.74
     });
 
     // Серебристый штампованный стальной диск как на фото
     const alloyRimMat = new THREE.MeshStandardMaterial({
-      map: tex4k.steelWheelDiff,
-      bumpMap: tex4k.steelWheelBump,
-      bumpScale: 0.008,
-      color: 0xd0d6dc,
-      roughness: 0.30,
-      metalness: 0.84
+      map: pTex.rimMap || tex4k.steelWheelDiff,
+      bumpMap: pTex.rimBump || tex4k.steelWheelBump,
+      bumpScale: 0.018,
+      color: 0xdce2e8,
+      roughness: 0.25,
+      metalness: 0.88
     });
 
     const chromeMat = new THREE.MeshStandardMaterial({
-      color: 0xd8dfe6,
-      roughness: 0.16,
-      metalness: 0.94
+      color: 0xe8eef4,
+      roughness: 0.14,
+      metalness: 0.96
     });
 
     const tireTreadMat = new THREE.MeshStandardMaterial({
-      map: tex4k.tireDiff,
-      bumpMap: tex4k.tireBump,
-      bumpScale: 0.022,
-      color: 0x14171a,
-      roughness: 0.84,
-      metalness: 0.06
+      map: pTex.tireMap || tex4k.tireDiff,
+      bumpMap: pTex.tireBump || tex4k.tireBump,
+      bumpScale: 0.042,
+      color: 0x181b1f,
+      roughness: 0.78,
+      metalness: 0.08
     });
 
     const rubberMat = new THREE.MeshStandardMaterial({
-      color: 0x101215,
-      roughness: 0.82,
-      metalness: 0.06
+      map: tex4k.tireBump,
+      bumpMap: tex4k.tireBump,
+      bumpScale: 0.012,
+      color: 0x121518,
+      roughness: 0.76,
+      metalness: 0.08
     });
 
     const interiorDarkMat = new THREE.MeshStandardMaterial({
-      map: tex4k.seatBump,
-      bumpMap: tex4k.seatBump,
-      bumpScale: 0.005,
-      color: 0x1b1e22,
-      roughness: 0.80,
-      metalness: 0.10
-    });
-
-    const seatFabricMat = new THREE.MeshStandardMaterial({
       map: tex4k.seatDiff,
       bumpMap: tex4k.seatBump,
       bumpScale: 0.012,
-      roughness: 0.88,
-      metalness: 0.04
+      color: 0x202429,
+      roughness: 0.75,
+      metalness: 0.14
+    });
+
+    const seatFabricMat = new THREE.MeshStandardMaterial({
+      map: pTex.seatMap || tex4k.seatDiff,
+      bumpMap: pTex.seatBump || tex4k.seatBump,
+      bumpScale: 0.024,
+      color: 0x353b42,
+      roughness: 0.85,
+      metalness: 0.06
     });
 
     const dashGaugeMat = pTex.dashGaugeTex
@@ -1024,74 +1160,75 @@ window.PVO = window.PVO || {};
           map: pTex.dashGaugeTex,
           emissiveMap: pTex.dashGaugeTex,
           emissive: 0xffffff,
-          emissiveIntensity: 0.35,
+          emissiveIntensity: 0.4,
           roughness: 0.25,
           metalness: 0.1
         })
       : new THREE.MeshStandardMaterial({
-          color: 0x182228,
-          emissive: 0x4da6ff,
-          emissiveIntensity: 0.22,
-          roughness: 0.25
+          color: 0x192530,
+          emissive: 0x56b2ff,
+          emissiveIntensity: 0.28,
+          roughness: 0.22
         });
 
     const bedLinerMat = new THREE.MeshStandardMaterial({
-      map: tex4k.bedDiff,
-      bumpMap: tex4k.bedBump,
-      bumpScale: 0.016,
-      roughness: 0.78,
-      metalness: 0.20
+      map: pTex.bedMap || tex4k.bedDiff,
+      bumpMap: pTex.bedBump || tex4k.bedBump,
+      bumpScale: 0.032,
+      color: 0x262b30,
+      roughness: 0.74,
+      metalness: 0.24
     });
 
     const glassMat = new THREE.MeshPhysicalMaterial({
-      color: 0x1e2c34,
-      roughness: 0.06,
-      metalness: 0.12,
-      reflectivity: 0.92,
+      color: 0x22333d,
+      roughness: 0.05,
+      metalness: 0.15,
+      reflectivity: 0.95,
       transparent: true,
-      opacity: 0.48,
+      opacity: 0.44,
       side: THREE.DoubleSide
     });
 
     const mirrorGlassMat = new THREE.MeshStandardMaterial({
-      color: 0xd5e0e6,
+      color: 0xdbe7ee,
       roughness: 0.05,
       metalness: 0.96
     });
 
     const headlightMat = new THREE.MeshStandardMaterial({
-      color: 0xfff1cc,
-      emissive: 0xffb84d,
-      emissiveIntensity: 0.85,
-      roughness: 0.12
+      color: 0xfff3d4,
+      emissive: 0xffbc52,
+      emissiveIntensity: 1.05,
+      roughness: 0.10
     });
 
     const turnSignalMat = new THREE.MeshStandardMaterial({
-      color: 0xffa726,
-      emissive: 0xff8f00,
-      emissiveIntensity: 0.95,
-      roughness: 0.16
+      color: 0xffb038,
+      emissive: 0xff9500,
+      emissiveIntensity: 1.1,
+      roughness: 0.14
     });
 
     const taillightMat = new THREE.MeshStandardMaterial({
-      color: 0xb51b14,
-      emissive: 0xff2a1a,
-      emissiveIntensity: 0.38,
-      roughness: 0.22
+      color: 0xc91e16,
+      emissive: 0xff2e1c,
+      emissiveIntensity: 0.45,
+      roughness: 0.20
     });
 
     const decalMat = new THREE.MeshStandardMaterial({
-      map: tex4k.decalTex,
+      map: pTex.decalTex || tex4k.decalTex,
       transparent: true,
-      roughness: 0.38,
-      metalness: 0.25,
+      roughness: 0.34,
+      metalness: 0.22,
       depthWrite: false
     });
 
     const plateMat = new THREE.MeshStandardMaterial({
-      map: tex4k.plateTex,
-      roughness: 0.35,
-      metalness: 0.25
+      map: pTex.plateTex || tex4k.plateTex,
+      roughness: 0.30,
+      metalness: 0.22
     });
 
     // ==================== 1. РАМА, МОСТЫ, ПОДВЕСКА И НИЖНИЙ ОБВЕС ====================
@@ -1138,13 +1275,14 @@ window.PVO = window.PVO || {};
       archBody.rotation.y = Math.PI / 2;
       archBody.scale.set(1.0, 1.0, 1.14);
       archBody.position.set(sideSign * 0.905, y + 0.01, z);
-      archBody.castShadow = true;
+      finalizeMesh(archBody, 1.0);
       pickupGroup.add(archBody);
 
       const archLip = new THREE.Mesh(new THREE.TorusGeometry(0.495, 0.014, 10, 36, Math.PI), rubberMat);
       archLip.rotation.y = Math.PI / 2;
       archLip.scale.set(1.0, 1.0, 1.14);
       archLip.position.set(sideSign * 0.926, y + 0.01, z);
+      finalizeMesh(archLip, 1.0);
       pickupGroup.add(archLip);
 
       // Внутренний подкрылок
@@ -1152,6 +1290,7 @@ window.PVO = window.PVO || {};
       linerGeo.rotateZ(Math.PI / 2);
       const liner = new THREE.Mesh(linerGeo, rubberMat);
       liner.position.set(sideSign * 0.74, y + 0.01, z);
+      finalizeMesh(liner, 1.0);
       pickupGroup.add(liner);
 
       // Брызговик за задними колёсами
@@ -1270,8 +1409,7 @@ window.PVO = window.PVO || {};
     roofGeo.rotateY(-Math.PI / 2);
     roofGeo.center();
     const roofMesh = new THREE.Mesh(roofGeo, camoMat);
-    roofMesh.castShadow = true;
-    roofMesh.receiveShadow = true;
+    finalizeMesh(roofMesh, 0.65);
     roofGroup.add(roofMesh);
 
     // Короткая антенна на задней части крыши как на фото
@@ -1394,8 +1532,7 @@ window.PVO = window.PVO || {};
     hoodGeo.rotateY(-Math.PI / 2);
     hoodGeo.translate(0.78, 0, 0);
     const hoodMesh = new THREE.Mesh(hoodGeo, camoMat);
-    hoodMesh.castShadow = true;
-    hoodMesh.receiveShadow = true;
+    finalizeMesh(hoodMesh, 0.65);
     pickupGroup.add(hoodMesh);
 
     // Передняя панель и решётка радиатора Musso Grand
