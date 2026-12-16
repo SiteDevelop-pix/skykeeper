@@ -80,22 +80,36 @@ window.PVO = window.PVO || {};
         : simplifyMaterial(object.material);
     });
 
-    let dragging = false;
+    let dragPointerId = null;
     let lastX = 0;
-    const preview = { renderer, scene, camera, canvas, model, frame: 0 };
+    const preview = {
+      renderer,
+      scene,
+      camera,
+      canvas,
+      model,
+      targetYaw: model.group.rotation.y,
+      lastFrameTime: 0,
+      frame: 0
+    };
     canvas.addEventListener('pointerdown', event => {
-      dragging = true;
+      if (dragPointerId !== null || event.button !== 0) return;
+      dragPointerId = event.pointerId;
       lastX = event.clientX;
       canvas.setPointerCapture(event.pointerId);
+      event.preventDefault();
     });
     canvas.addEventListener('pointermove', event => {
-      if (!dragging) return;
-      model.group.rotation.y += (event.clientX - lastX) * 0.012;
+      if (event.pointerId !== dragPointerId) return;
+      preview.targetYaw += (event.clientX - lastX) * 0.008;
       lastX = event.clientX;
       schedulePreviewRender(preview);
     });
     ['pointerup', 'pointercancel', 'lostpointercapture'].forEach(eventName => {
-      canvas.addEventListener(eventName, () => { dragging = false; });
+      canvas.addEventListener(eventName, event => {
+        if (event.pointerId !== dragPointerId) return;
+        dragPointerId = null;
+      });
     });
 
     previewInstances.push(preview);
@@ -105,15 +119,25 @@ window.PVO = window.PVO || {};
 
   function schedulePreviewRender(preview) {
     if (preview.frame) return;
-    preview.frame = window.requestAnimationFrame(() => {
+    preview.frame = window.requestAnimationFrame(time => {
       preview.frame = 0;
-      if (!preview.canvas.isConnected || preview.canvas.offsetParent === null) return;
+      if (!preview.canvas.isConnected || preview.canvas.offsetParent === null) {
+        preview.lastFrameTime = 0;
+        return;
+      }
       const rect = preview.canvas.getBoundingClientRect();
       if (!rect.width || !rect.height) return;
+      const dt = preview.lastFrameTime
+        ? Math.min((time - preview.lastFrameTime) / 1000, 0.05)
+        : 1 / 60;
+      preview.lastFrameTime = time;
+      const yawDelta = preview.targetYaw - preview.model.group.rotation.y;
+      preview.model.group.rotation.y += yawDelta * (1 - Math.exp(-14 * dt));
       preview.renderer.setSize(rect.width, rect.height, false);
       preview.camera.aspect = rect.width / rect.height;
       preview.camera.updateProjectionMatrix();
       preview.renderer.render(preview.scene, preview.camera);
+      if (Math.abs(yawDelta) > 0.0005) schedulePreviewRender(preview);
     });
   }
 

@@ -3,20 +3,31 @@ window.PVO = window.PVO || {};
 (function (PVO) {
   'use strict';
 
-  // Генератор и кэш 4K (4096x4096) PBR-текстур для пулемёта ДШК / ДШКМ 12.7 мм
-  function getOrCreate4KDShKTextures() {
-    if (PVO._dshk4kTextures) {
-      return PVO._dshk4kTextures;
+  // PBR-текстуры 1024x1024 для пулемёта ДШК / ДШКМ 12.7 мм.
+  function getOrCreateDShKTextures() {
+    if (PVO._dshkTextures) {
+      return PVO._dshkTextures;
     }
 
-    const SIZE_4K = 4096;
+    const SIZE_4K = 4096; // Logical drawing space; stored canvases are 1024x1024.
+    const TEXTURE_SIZE = 1024;
+
+    function createTextureCanvas(sourceSize = SIZE_4K) {
+      const canvas = document.createElement('canvas');
+      canvas.width = TEXTURE_SIZE;
+      canvas.height = TEXTURE_SIZE;
+      const context = canvas.getContext('2d');
+      const scale = TEXTURE_SIZE / sourceSize;
+      context.scale(scale, scale);
+      return { canvas, context };
+    }
 
     function configureTex(canvas, repeatX, repeatY, isSRGB) {
       const tex = new THREE.CanvasTexture(canvas);
       tex.wrapS = THREE.RepeatWrapping;
       tex.wrapT = THREE.RepeatWrapping;
       tex.repeat.set(repeatX || 1, repeatY || 1);
-      tex.anisotropy = 16;
+      tex.anisotropy = 4;
       tex.minFilter = THREE.LinearMipmapLinearFilter;
       tex.magFilter = THREE.LinearFilter;
       tex.generateMipmaps = true;
@@ -33,21 +44,10 @@ window.PVO = window.PVO || {};
       return seed / 4294967296;
     }
 
-    // 1. 4K Оружейная воронёная сталь (паркеризация + следы фрезеровки + потёртости до металла + оружейное масло)
-    const steelDiffCanvas = document.createElement('canvas');
-    steelDiffCanvas.width = SIZE_4K;
-    steelDiffCanvas.height = SIZE_4K;
-    const sCtx = steelDiffCanvas.getContext('2d');
-
-    const steelBumpCanvas = document.createElement('canvas');
-    steelBumpCanvas.width = SIZE_4K;
-    steelBumpCanvas.height = SIZE_4K;
-    const sbCtx = steelBumpCanvas.getContext('2d');
-
-    const steelRoughCanvas = document.createElement('canvas');
-    steelRoughCanvas.width = SIZE_4K;
-    steelRoughCanvas.height = SIZE_4K;
-    const srCtx = steelRoughCanvas.getContext('2d');
+    // 1. Воронёная сталь с фрезеровкой и следами эксплуатации
+    const { canvas: steelDiffCanvas, context: sCtx } = createTextureCanvas();
+    const { canvas: steelBumpCanvas, context: sbCtx } = createTextureCanvas();
+    const { canvas: steelRoughCanvas, context: srCtx } = createTextureCanvas();
 
     sCtx.fillStyle = '#1e2226';
     sCtx.fillRect(0, 0, SIZE_4K, SIZE_4K);
@@ -121,16 +121,9 @@ window.PVO = window.PVO || {};
     sbCtx.fillStyle = grainPat;
     sbCtx.fillRect(0, 0, SIZE_4K, SIZE_4K);
 
-    // 2. 4K Армейский патронный короб ДШК (50 патронов 12.7x108) с выштамповками и трафаретом
-    const boxDiffCanvas = document.createElement('canvas');
-    boxDiffCanvas.width = SIZE_4K;
-    boxDiffCanvas.height = SIZE_4K;
-    const bCtx = boxDiffCanvas.getContext('2d');
-
-    const boxBumpCanvas = document.createElement('canvas');
-    boxBumpCanvas.width = SIZE_4K;
-    boxBumpCanvas.height = SIZE_4K;
-    const bbCtx = boxBumpCanvas.getContext('2d');
+    // 2. Армейский патронный короб ДШК с выштамповками и трафаретом
+    const { canvas: boxDiffCanvas, context: bCtx } = createTextureCanvas();
+    const { canvas: boxBumpCanvas, context: bbCtx } = createTextureCanvas();
 
     bCtx.fillStyle = '#38442c';
     bCtx.fillRect(0, 0, SIZE_4K, SIZE_4K);
@@ -163,16 +156,9 @@ window.PVO = window.PVO || {};
     bCtx.font = 'bold 185px monospace';
     bCtx.fillText('Б-32 / БЗТ • 50 ШТ', SIZE_4K * 0.5, SIZE_4K * 0.58);
 
-    // 3. 4K Текстура бакелитовых/деревянных накладок рукояток затыльника
-    const gripDiffCanvas = document.createElement('canvas');
-    gripDiffCanvas.width = 2048;
-    gripDiffCanvas.height = 2048;
-    const grCtx = gripDiffCanvas.getContext('2d');
-
-    const gripBumpCanvas = document.createElement('canvas');
-    gripBumpCanvas.width = 2048;
-    gripBumpCanvas.height = 2048;
-    const grbCtx = gripBumpCanvas.getContext('2d');
+    // 3. Бакелитовые накладки рукояток затыльника
+    const { canvas: gripDiffCanvas, context: grCtx } = createTextureCanvas(2048);
+    const { canvas: gripBumpCanvas, context: grbCtx } = createTextureCanvas(2048);
 
     grCtx.fillStyle = '#472515';
     grCtx.fillRect(0, 0, 2048, 2048);
@@ -197,7 +183,7 @@ window.PVO = window.PVO || {};
       grbCtx.stroke();
     }
 
-    PVO._dshk4kTextures = {
+    PVO._dshkTextures = {
       steelDiff: configureTex(steelDiffCanvas, 1, 1, true),
       steelBump: configureTex(steelBumpCanvas, 1, 1, false),
       steelRough: configureTex(steelRoughCanvas, 1, 1, false),
@@ -207,12 +193,12 @@ window.PVO = window.PVO || {};
       gripBump: configureTex(gripBumpCanvas, 2, 2, false)
     };
 
-    return PVO._dshk4kTextures;
+    return PVO._dshkTextures;
   }
 
   PVO.createMachineGunModel = function (options) {
     const { pickupGroup, materials = {}, textures = {} } = options || {};
-    const tex4k = getOrCreate4KDShKTextures();
+    const dshkTextures = getOrCreateDShKTextures();
 
     const addBox = options && options.addBox
       ? options.addBox
@@ -289,30 +275,30 @@ window.PVO = window.PVO || {};
       return mesh;
     }
 
-    // ==================== МАТЕРИАЛЫ ДШК / ДШКМ (4K PBR) ====================
+    // ==================== МАТЕРИАЛЫ ДШК / ДШКМ (PBR) ====================
     const gunSteelMat = new THREE.MeshStandardMaterial({
-      map: tex4k.steelDiff,
-      bumpMap: tex4k.steelBump,
+      map: dshkTextures.steelDiff,
+      bumpMap: dshkTextures.steelBump,
       bumpScale: 0.009,
-      roughnessMap: tex4k.steelRough,
+      roughnessMap: dshkTextures.steelRough,
       color: 0x262b30,
       roughness: 0.36,
       metalness: 0.88
     });
 
     const bluedBarrelMat = new THREE.MeshStandardMaterial({
-      map: tex4k.steelDiff,
-      bumpMap: tex4k.steelBump,
+      map: dshkTextures.steelDiff,
+      bumpMap: dshkTextures.steelBump,
       bumpScale: 0.007,
-      roughnessMap: tex4k.steelRough,
+      roughnessMap: dshkTextures.steelRough,
       color: 0x1a1e23,
       roughness: 0.30,
       metalness: 0.92
     });
 
     const wornMetalMat = new THREE.MeshStandardMaterial({
-      map: tex4k.steelDiff,
-      bumpMap: tex4k.steelBump,
+      map: dshkTextures.steelDiff,
+      bumpMap: dshkTextures.steelBump,
       bumpScale: 0.006,
       color: 0x5c636b,
       roughness: 0.28,
@@ -322,23 +308,23 @@ window.PVO = window.PVO || {};
     const mountSteelMat = materials.darkMetalMat
       ? materials.darkMetalMat
       : new THREE.MeshStandardMaterial({
-          map: tex4k.steelDiff,
+          map: dshkTextures.steelDiff,
           color: 0x22262a,
           roughness: 0.44,
           metalness: 0.82
         });
 
     const ammoBoxMat = new THREE.MeshStandardMaterial({
-      map: tex4k.boxDiff,
-      bumpMap: tex4k.boxBump,
+      map: dshkTextures.boxDiff,
+      bumpMap: dshkTextures.boxBump,
       bumpScale: 0.015,
       roughness: 0.66,
       metalness: 0.28
     });
 
     const bakeliteGripMat = new THREE.MeshStandardMaterial({
-      map: tex4k.gripDiff,
-      bumpMap: tex4k.gripBump,
+      map: dshkTextures.gripDiff,
+      bumpMap: dshkTextures.gripBump,
       bumpScale: 0.014,
       roughness: 0.52,
       metalness: 0.08

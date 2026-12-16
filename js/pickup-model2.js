@@ -3,21 +3,32 @@ window.PVO = window.PVO || {};
 (function (PVO) {
   'use strict';
 
-  // Генератор и кэш 4K (4096x4096) PBR-текстур для модели пикапа
-  function getOrCreate4KPickupTextures() {
-    if (PVO._pickup4kTextures) {
-      return PVO._pickup4kTextures;
+  // PBR-материалы 1024x1024: достаточно детально для модели без тяжёлых 4K-карт.
+  function getOrCreatePickupModel2Textures() {
+    if (PVO._pickupModel2Textures) {
+      return PVO._pickupModel2Textures;
     }
 
-    const SIZE_4K = 4096;
-    const TILE = 512;
+    const SIZE_4K = 4096; // Logical drawing space; stored canvases are 1024x1024.
+    const TEXTURE_SIZE = 1024;
+    const TEXTURE_SCALE = TEXTURE_SIZE / SIZE_4K;
+    const TILE = 128;
+
+    function createTextureCanvas() {
+      const canvas = document.createElement('canvas');
+      canvas.width = TEXTURE_SIZE;
+      canvas.height = TEXTURE_SIZE;
+      const context = canvas.getContext('2d');
+      context.scale(TEXTURE_SCALE, TEXTURE_SCALE);
+      return { canvas, context };
+    }
 
     function configureTex(canvas, repeatX, repeatY, isSRGB) {
       const tex = new THREE.CanvasTexture(canvas);
       tex.wrapS = THREE.RepeatWrapping;
       tex.wrapT = THREE.RepeatWrapping;
       tex.repeat.set(repeatX || 1, repeatY || 1);
-      tex.anisotropy = 16;
+      tex.anisotropy = 4;
       tex.minFilter = THREE.LinearMipmapLinearFilter;
       tex.magFilter = THREE.LinearFilter;
       tex.generateMipmaps = true;
@@ -34,21 +45,10 @@ window.PVO = window.PVO || {};
       return seed / 4294967296;
     }
 
-    // 1. 4K Металлик «тёмный графит / мокрый асфальт» с деликатным зерном и микрорельефом
-    const paintDiffCanvas = document.createElement('canvas');
-    paintDiffCanvas.width = SIZE_4K;
-    paintDiffCanvas.height = SIZE_4K;
-    const pCtx = paintDiffCanvas.getContext('2d');
-
-    const paintBumpCanvas = document.createElement('canvas');
-    paintBumpCanvas.width = SIZE_4K;
-    paintBumpCanvas.height = SIZE_4K;
-    const pbCtx = paintBumpCanvas.getContext('2d');
-
-    const paintRoughCanvas = document.createElement('canvas');
-    paintRoughCanvas.width = SIZE_4K;
-    paintRoughCanvas.height = SIZE_4K;
-    const prCtx = paintRoughCanvas.getContext('2d');
+    // 1. Металлик «тёмный графит / мокрый асфальт» с деликатным зерном и микрорельефом
+    const { canvas: paintDiffCanvas, context: pCtx } = createTextureCanvas();
+    const { canvas: paintBumpCanvas, context: pbCtx } = createTextureCanvas();
+    const { canvas: paintRoughCanvas, context: prCtx } = createTextureCanvas();
 
     pCtx.fillStyle = '#5f656d';
     pCtx.fillRect(0, 0, SIZE_4K, SIZE_4K);
@@ -67,16 +67,20 @@ window.PVO = window.PVO || {};
       g.addColorStop(0, isLight ? 'rgba(156, 164, 174, 0.11)' : 'rgba(54, 59, 66, 0.11)');
       g.addColorStop(1, 'rgba(95, 101, 109, 0)');
       pCtx.fillStyle = g;
-      pCtx.fillRect(0, 0, SIZE_4K, SIZE_4K);
+      pCtx.beginPath();
+      pCtx.arc(cx, cy, rad, 0, Math.PI * 2);
+      pCtx.fill();
 
       const rg = prCtx.createRadialGradient(cx, cy, rad * 0.1, cx, cy, rad);
       rg.addColorStop(0, rand() > 0.5 ? 'rgba(130,130,130,0.08)' : 'rgba(65,65,65,0.08)');
       rg.addColorStop(1, 'rgba(82,82,82,0)');
       prCtx.fillStyle = rg;
-      prCtx.fillRect(0, 0, SIZE_4K, SIZE_4K);
+      prCtx.beginPath();
+      prCtx.arc(cx, cy, rad, 0, Math.PI * 2);
+      prCtx.fill();
     }
 
-    // Тонкое металлическое зерно (flake) + микрошагрень лака 512x512
+    // Тонкое металлическое зерно (flake) + микрошагрень лака.
     const grainTile = document.createElement('canvas');
     grainTile.width = TILE;
     grainTile.height = TILE;
@@ -97,16 +101,9 @@ window.PVO = window.PVO || {};
     pbCtx.fillStyle = grainPattern;
     pbCtx.fillRect(0, 0, SIZE_4K, SIZE_4K);
 
-    // 2. 4K Дорожный всесезонный протектор + боковина с фактурой резины
-    const tireDiffCanvas = document.createElement('canvas');
-    tireDiffCanvas.width = SIZE_4K;
-    tireDiffCanvas.height = SIZE_4K;
-    const tdCtx = tireDiffCanvas.getContext('2d');
-
-    const tireBumpCanvas = document.createElement('canvas');
-    tireBumpCanvas.width = SIZE_4K;
-    tireBumpCanvas.height = SIZE_4K;
-    const tbCtx = tireBumpCanvas.getContext('2d');
+    // 2. Дорожный всесезонный протектор + боковина с фактурой резины
+    const { canvas: tireDiffCanvas, context: tdCtx } = createTextureCanvas();
+    const { canvas: tireBumpCanvas, context: tbCtx } = createTextureCanvas();
 
     tdCtx.fillStyle = '#101215';
     tdCtx.fillRect(0, 0, SIZE_4K, SIZE_4K);
@@ -161,16 +158,9 @@ window.PVO = window.PVO || {};
       tbCtx.fillRect(rx, ry, rw, rh);
     }
 
-    // 3. 4K Серебристо-серый штампованный металл для стальных дисков с круговыми рисками
-    const steelWheelDiffCanvas = document.createElement('canvas');
-    steelWheelDiffCanvas.width = SIZE_4K;
-    steelWheelDiffCanvas.height = SIZE_4K;
-    const swdCtx = steelWheelDiffCanvas.getContext('2d');
-
-    const steelWheelBumpCanvas = document.createElement('canvas');
-    steelWheelBumpCanvas.width = SIZE_4K;
-    steelWheelBumpCanvas.height = SIZE_4K;
-    const swbCtx = steelWheelBumpCanvas.getContext('2d');
+    // 3. Серебристо-серый штампованный металл для стальных дисков с круговыми рисками
+    const { canvas: steelWheelDiffCanvas, context: swdCtx } = createTextureCanvas();
+    const { canvas: steelWheelBumpCanvas, context: swbCtx } = createTextureCanvas();
 
     swdCtx.fillStyle = '#bcc2c8';
     swdCtx.fillRect(0, 0, SIZE_4K, SIZE_4K);
@@ -188,16 +178,9 @@ window.PVO = window.PVO || {};
       swbCtx.fillRect(x, y, w, 2);
     }
 
-    // 4. 4K Защитное покрытие кузова с продольными рёбрами и гранулами
-    const bedDiffCanvas = document.createElement('canvas');
-    bedDiffCanvas.width = SIZE_4K;
-    bedDiffCanvas.height = SIZE_4K;
-    const bdCtx = bedDiffCanvas.getContext('2d');
-
-    const bedBumpCanvas = document.createElement('canvas');
-    bedBumpCanvas.width = SIZE_4K;
-    bedBumpCanvas.height = SIZE_4K;
-    const bbCtx = bedBumpCanvas.getContext('2d');
+    // 4. Защитное покрытие кузова с продольными рёбрами и гранулами
+    const { canvas: bedDiffCanvas, context: bdCtx } = createTextureCanvas();
+    const { canvas: bedBumpCanvas, context: bbCtx } = createTextureCanvas();
 
     bdCtx.fillStyle = '#191c20';
     bdCtx.fillRect(0, 0, SIZE_4K, SIZE_4K);
@@ -222,16 +205,9 @@ window.PVO = window.PVO || {};
       bbCtx.fillRect(gx, gy, gs, gs);
     }
 
-    // 5. 4K Текстурированная ткань / перфорация и строчка для салона и сидений
-    const seatDiffCanvas = document.createElement('canvas');
-    seatDiffCanvas.width = SIZE_4K;
-    seatDiffCanvas.height = SIZE_4K;
-    const sdCtx = seatDiffCanvas.getContext('2d');
-
-    const seatBumpCanvas = document.createElement('canvas');
-    seatBumpCanvas.width = SIZE_4K;
-    seatBumpCanvas.height = SIZE_4K;
-    const sbCtx = seatBumpCanvas.getContext('2d');
+    // 5. Текстурированная ткань / перфорация и строчка для салона и сидений
+    const { canvas: seatDiffCanvas, context: sdCtx } = createTextureCanvas();
+    const { canvas: seatBumpCanvas, context: sbCtx } = createTextureCanvas();
 
     sdCtx.fillStyle = '#22262b';
     sdCtx.fillRect(0, 0, SIZE_4K, SIZE_4K);
@@ -256,7 +232,7 @@ window.PVO = window.PVO || {};
     const dcCtx = decalCanvas.getContext('2d');
     dcCtx.clearRect(0, 0, decalCanvas.width, decalCanvas.height);
 
-    // 7. 4K Номерной знак (чистая нейтральная табличка без чужих надписей)
+    // 7. Номерной знак (чистая нейтральная табличка без чужих надписей)
     const plateCanvas = document.createElement('canvas');
     plateCanvas.width = 2048;
     plateCanvas.height = 512;
@@ -269,16 +245,9 @@ window.PVO = window.PVO || {};
     plCtx.fillStyle = '#cfd6de';
     plCtx.fillRect(46, 46, plateCanvas.width - 92, plateCanvas.height - 92);
 
-    // 8. 4K Брусчатка / асфальт для сцены
-    const groundDiffCanvas = document.createElement('canvas');
-    groundDiffCanvas.width = SIZE_4K;
-    groundDiffCanvas.height = SIZE_4K;
-    const grCtx = groundDiffCanvas.getContext('2d');
-
-    const groundBumpCanvas = document.createElement('canvas');
-    groundBumpCanvas.width = SIZE_4K;
-    groundBumpCanvas.height = SIZE_4K;
-    const gbCtx = groundBumpCanvas.getContext('2d');
+    // 8. Брусчатка / асфальт для сцены
+    const { canvas: groundDiffCanvas, context: grCtx } = createTextureCanvas();
+    const { canvas: groundBumpCanvas, context: gbCtx } = createTextureCanvas();
 
     grCtx.fillStyle = '#4e4944';
     grCtx.fillRect(0, 0, SIZE_4K, SIZE_4K);
@@ -302,7 +271,7 @@ window.PVO = window.PVO || {};
       }
     }
 
-    PVO._pickup4kTextures = {
+    PVO._pickupModel2Textures = {
       paintDiff: configureTex(paintDiffCanvas, 0.5, 0.5, true),
       paintBump: configureTex(paintBumpCanvas, 0.5, 0.5, false),
       paintRough: configureTex(paintRoughCanvas, 0.5, 0.5, false),
@@ -320,7 +289,7 @@ window.PVO = window.PVO || {};
       groundBump: configureTex(groundBumpCanvas, 8, 8, false)
     };
 
-    return PVO._pickup4kTextures;
+    return PVO._pickupModel2Textures;
   }
 
   // Назначает корректные планарные/цилиндрические UV-координаты для произвольных геометрий (включая ExtrudeGeometry)
@@ -370,7 +339,7 @@ window.PVO = window.PVO || {};
       pickupTextures: pTex = {}
     } = options || {};
 
-    const tex4k = getOrCreate4KPickupTextures();
+    const textures = getOrCreatePickupModel2Textures();
 
     function finalizeMesh(mesh, uvScale) {
       if (mesh && mesh.geometry) {
@@ -1090,20 +1059,20 @@ window.PVO = window.PVO || {};
       scene.add(pickupGroup);
     }
 
-    // ==================== 4K PBR-МАТЕРИАЛЫ С КОНТРАСТОМ И ФАКТУРОЙ ====================
+    // ==================== PBR-МАТЕРИАЛЫ С КОНТРАСТОМ И ФАКТУРОЙ ====================
     const camoMat = new THREE.MeshStandardMaterial({
-      map: pTex.bodyMap || tex4k.paintDiff,
-      bumpMap: pTex.bodyBump || tex4k.paintBump,
+      map: pTex.bodyMap || textures.paintDiff,
+      bumpMap: pTex.bodyBump || textures.paintBump,
       bumpScale: 0.012,
-      roughnessMap: tex4k.paintRough,
+      roughnessMap: textures.paintRough,
       color: 0x767e88,
       roughness: 0.30,
       metalness: 0.68
     });
 
     const darkMetalMat = new THREE.MeshStandardMaterial({
-      map: tex4k.bedDiff,
-      bumpMap: tex4k.bedBump,
+      map: textures.bedDiff,
+      bumpMap: textures.bedBump,
       bumpScale: 0.008,
       color: 0x262b31,
       roughness: 0.38,
@@ -1111,8 +1080,8 @@ window.PVO = window.PVO || {};
     });
 
     const chassisSteelMat = new THREE.MeshStandardMaterial({
-      map: tex4k.bedBump,
-      bumpMap: tex4k.bedBump,
+      map: textures.bedBump,
+      bumpMap: textures.bedBump,
       bumpScale: 0.010,
       color: 0x1d2126,
       roughness: 0.52,
@@ -1120,8 +1089,8 @@ window.PVO = window.PVO || {};
     });
 
     const alloyRimMat = new THREE.MeshStandardMaterial({
-      map: pTex.rimMap || tex4k.steelWheelDiff,
-      bumpMap: pTex.rimBump || tex4k.steelWheelBump,
+      map: pTex.rimMap || textures.steelWheelDiff,
+      bumpMap: pTex.rimBump || textures.steelWheelBump,
       bumpScale: 0.018,
       color: 0xdce2e8,
       roughness: 0.25,
@@ -1135,8 +1104,8 @@ window.PVO = window.PVO || {};
     });
 
     const tireTreadMat = new THREE.MeshStandardMaterial({
-      map: pTex.tireMap || tex4k.tireDiff,
-      bumpMap: pTex.tireBump || tex4k.tireBump,
+      map: pTex.tireMap || textures.tireDiff,
+      bumpMap: pTex.tireBump || textures.tireBump,
       bumpScale: 0.042,
       color: 0x181b1f,
       roughness: 0.78,
@@ -1144,8 +1113,8 @@ window.PVO = window.PVO || {};
     });
 
     const rubberMat = new THREE.MeshStandardMaterial({
-      map: tex4k.tireBump,
-      bumpMap: tex4k.tireBump,
+      map: textures.tireBump,
+      bumpMap: textures.tireBump,
       bumpScale: 0.012,
       color: 0x121518,
       roughness: 0.76,
@@ -1153,8 +1122,8 @@ window.PVO = window.PVO || {};
     });
 
     const interiorDarkMat = new THREE.MeshStandardMaterial({
-      map: tex4k.seatDiff,
-      bumpMap: tex4k.seatBump,
+      map: textures.seatDiff,
+      bumpMap: textures.seatBump,
       bumpScale: 0.012,
       color: 0x202429,
       roughness: 0.75,
@@ -1162,8 +1131,8 @@ window.PVO = window.PVO || {};
     });
 
     const seatFabricMat = new THREE.MeshStandardMaterial({
-      map: pTex.seatMap || tex4k.seatDiff,
-      bumpMap: pTex.seatBump || tex4k.seatBump,
+      map: pTex.seatMap || textures.seatDiff,
+      bumpMap: pTex.seatBump || textures.seatBump,
       bumpScale: 0.024,
       color: 0x353b42,
       roughness: 0.85,
@@ -1187,8 +1156,8 @@ window.PVO = window.PVO || {};
         });
 
     const bedLinerMat = new THREE.MeshStandardMaterial({
-      map: pTex.bedMap || tex4k.bedDiff,
-      bumpMap: pTex.bedBump || tex4k.bedBump,
+      map: pTex.bedMap || textures.bedDiff,
+      bumpMap: pTex.bedBump || textures.bedBump,
       bumpScale: 0.032,
       color: 0x262b30,
       roughness: 0.74,
@@ -1233,7 +1202,7 @@ window.PVO = window.PVO || {};
     });
 
     const decalMat = new THREE.MeshStandardMaterial({
-      map: pTex.decalTex || tex4k.decalTex,
+      map: pTex.decalTex || textures.decalTex,
       transparent: true,
       roughness: 0.34,
       metalness: 0.22,
@@ -1241,7 +1210,7 @@ window.PVO = window.PVO || {};
     });
 
     const plateMat = new THREE.MeshStandardMaterial({
-      map: pTex.plateTex || tex4k.plateTex,
+      map: pTex.plateTex || textures.plateTex,
       roughness: 0.30,
       metalness: 0.22
     });
