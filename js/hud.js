@@ -25,6 +25,7 @@ window.PVO = window.PVO || {};
   const panelAmmoSelection = document.getElementById('panel-ammo-selection');
   const panelSupport = document.getElementById('panel-support');
   const deathScreen = document.getElementById('death-screen');
+  const shiftResultsScreen = document.getElementById('shift-results-screen');
   const ammoEmptyScreen = document.getElementById('ammo-empty-screen');
   const btnPlay = document.getElementById('btn-play');
   const btnEndShift = document.getElementById('btn-end-shift');
@@ -35,7 +36,6 @@ window.PVO = window.PVO || {};
   let rewardTimeout = null;
   let loadingTimer = null;
   let loadingProgressTimer = null;
-  let shiftEndTimer = null;
   const loadingStartedAt = performance.now();
 
   PVO.ui = {
@@ -65,8 +65,6 @@ window.PVO = window.PVO || {};
     showLoading(duration = 1000) {
       clearTimeout(loadingTimer);
       clearInterval(loadingProgressTimer);
-      clearTimeout(shiftEndTimer);
-      document.getElementById('shift-end-notification').hidden = true;
       loadingScreen.classList.remove('is-hidden');
       const startedAt = performance.now();
       const durationMs = Math.max(1, duration);
@@ -112,16 +110,23 @@ window.PVO = window.PVO || {};
       PVO.ui.refreshLanguage();
     },
 
-    showShiftEndNotification(kills, earnings) {
-      const notification = document.getElementById('shift-end-notification');
+    showShiftResults(results) {
       const locale = { ru: 'ru-RU', ua: 'uk-UA', en: 'en-US' }[PVO.profile.settings.language] || 'ru-RU';
-      document.getElementById('shift-end-summary').textContent = PVO.t('shiftEndSummary', {
-        kills: kills.toLocaleString(locale),
-        reward: earnings.toLocaleString(locale)
-      });
-      notification.hidden = false;
-      clearTimeout(shiftEndTimer);
-      shiftEndTimer = setTimeout(() => { notification.hidden = true; }, 5000);
+      document.getElementById('shift-results-kills').textContent = results.kills.toLocaleString(locale);
+      document.getElementById('shift-results-waves').textContent = results.waves.toLocaleString(locale);
+      document.getElementById('shift-results-ammo').textContent = results.ammo.toLocaleString(locale);
+      document.getElementById('shift-results-earnings').textContent =
+        '$+' + results.earnings.toLocaleString(locale);
+      overlay.style.display = 'none';
+      hud.style.display = 'none';
+      shiftResultsScreen.hidden = false;
+    },
+
+    hideShiftResults() {
+      shiftResultsScreen.hidden = true;
+      overlay.style.display = 'flex';
+      PVO.ui.showMenuScreen('main');
+      PVO.ui.refreshLanguage();
     },
 
     enterGameplay() {
@@ -329,6 +334,7 @@ window.PVO = window.PVO || {};
       }));
       document.getElementById('touch-pause').addEventListener('click', () => PVO.ui.pauseGameplay());
       document.getElementById('btn-ammo-empty-menu').addEventListener('click', () => PVO.ui.hideAmmoEmptyScreen());
+      document.getElementById('btn-shift-results-menu').addEventListener('click', () => PVO.ui.hideShiftResults());
       document.getElementById('touch-fire').addEventListener('pointerdown', event => {
         if (!PVO.state.playing || !PVO.state.onTurret) return;
         event.preventDefault();

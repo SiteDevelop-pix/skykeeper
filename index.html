@@ -365,13 +365,22 @@
     <button id="btn-death-menu" class="menu-btn secondary"><i class="fa-solid fa-house" aria-hidden="true"></i><span data-i18n="deathMenu">В меню</span></button>
   </div>
 
-  <div id="shift-end-notification" class="shift-end-notification" role="status" aria-live="polite" hidden>
-    <div class="shift-end-icon" aria-hidden="true"><i class="fa-solid fa-flag-checkered"></i></div>
-    <div>
-      <h2 data-i18n="shiftEndTitle">Смена завершена</h2>
-      <p id="shift-end-summary"></p>
-    </div>
-  </div>
+</div>
+
+<div id="shift-results-screen" role="dialog" aria-modal="true" aria-labelledby="shift-results-title" hidden>
+  <section class="shift-results-card">
+    <i class="fa-solid fa-flag-checkered shift-results-icon" aria-hidden="true"></i>
+    <h1 id="shift-results-title" data-i18n="shiftEndTitle">Итоги смены</h1>
+    <dl class="shift-results-list">
+      <div><dt data-i18n="shiftEndKills">Сбито воздушных целей:</dt><dd id="shift-results-kills">0</dd></div>
+      <div><dt data-i18n="shiftEndWaves">Пройдено волн:</dt><dd id="shift-results-waves">0</dd></div>
+      <div><dt data-i18n="shiftEndAmmo">Потрачено патронов:</dt><dd id="shift-results-ammo">0</dd></div>
+      <div class="shift-results-earnings"><dt data-i18n="shiftEndEarned">ЗАРАБОТАНО:</dt><dd id="shift-results-earnings">$+0</dd></div>
+    </dl>
+    <button id="btn-shift-results-menu" class="menu-btn secondary">
+      <i class="fa-solid fa-house" aria-hidden="true"></i><span data-i18n="deathMenu">В меню</span>
+    </button>
+  </section>
 </div>
 
 <div id="ammo-empty-screen" role="dialog" aria-modal="true">

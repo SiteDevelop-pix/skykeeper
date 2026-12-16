@@ -562,6 +562,7 @@
     state.health = 100;
     state.wave = 0;
     state.kills = 0;
+    state.shotCounter = 0;
     state.shiftEarnings = 0;
     state.missed = 0;
     state.waveCooldown = 0;
@@ -595,6 +596,10 @@
     ammoEmptyEndTimer = null;
     const shiftKills = state.kills;
     const shiftEarnings = state.shiftEarnings;
+    const activeDrones = drones.some(drone => drone.alive);
+    const completedWaves = Math.max(0, state.wave -
+      (state.dronesToSpawn === 0 && !activeDrones ? 0 : 1));
+    const shotsFired = state.shotCounter;
     state.missionStarted = false;
     state.playing = false;
     PVO.clearTouchMovement();
@@ -613,7 +618,12 @@
       if (document.pointerLockElement === canvas) document.exitPointerLock();
       return;
     }
-    PVO.ui.showShiftEndNotification(shiftKills, shiftEarnings);
+    PVO.ui.showShiftResults({
+      kills: shiftKills,
+      waves: completedWaves,
+      ammo: shotsFired,
+      earnings: shiftEarnings
+    });
   };
 
   function spawnDroneGroup() {
