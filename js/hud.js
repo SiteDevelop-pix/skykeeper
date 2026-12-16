@@ -10,6 +10,11 @@ window.PVO = window.PVO || {};
   const hitmarkerEl = document.getElementById('hitmarker');
   const damageVig = document.getElementById('damage-vignette');
   const interactPrompt = document.getElementById('interact-prompt');
+  const touchPause = document.getElementById('touch-pause');
+  const touchFire = document.getElementById('touch-fire');
+  const touchReload = document.getElementById('touch-reload');
+  const touchInteract = document.getElementById('touch-interact');
+  const touchZoom = document.getElementById('touch-zoom');
 
   const overlay = document.getElementById('overlay');
   const hud = document.getElementById('hud');
@@ -319,24 +324,28 @@ window.PVO = window.PVO || {};
         PVO.saveProfile();
         PVO.ui.showMenuScreen('ammo-selection');
       }));
-      document.getElementById('touch-pause').addEventListener('click', () => PVO.ui.pauseGameplay());
+      if (touchPause) touchPause.addEventListener('click', () => PVO.ui.pauseGameplay());
       document.getElementById('btn-shift-results-menu').addEventListener('click', () => PVO.ui.hideShiftResults());
-      document.getElementById('touch-fire').addEventListener('pointerdown', event => {
-        if (!PVO.state.playing || !PVO.state.onTurret) return;
-        event.preventDefault();
-        PVO.state.firing = true;
-        event.currentTarget.setPointerCapture(event.pointerId);
-      });
-      ['pointerup', 'pointercancel', 'lostpointercapture'].forEach(eventName => {
-        document.getElementById('touch-fire').addEventListener(eventName, () => { PVO.state.firing = false; });
-      });
-      document.getElementById('touch-reload').addEventListener('click', () => PVO.reloadWeapon());
-      document.getElementById('touch-interact').addEventListener('click', () => PVO.toggleTurret());
-      document.getElementById('touch-zoom').addEventListener('click', event => {
-        if (!PVO.state.playing || !PVO.state.onTurret) return;
-        PVO.state.zoomed = !PVO.state.zoomed;
-        event.currentTarget.setAttribute('aria-pressed', PVO.state.zoomed ? 'true' : 'false');
-      });
+      if (touchFire) {
+        touchFire.addEventListener('pointerdown', event => {
+          if (!PVO.state.playing || !PVO.state.onTurret) return;
+          event.preventDefault();
+          PVO.state.firing = true;
+          event.currentTarget.setPointerCapture(event.pointerId);
+        });
+        ['pointerup', 'pointercancel', 'lostpointercapture'].forEach(eventName => {
+          touchFire.addEventListener(eventName, () => { PVO.state.firing = false; });
+        });
+      }
+      if (touchReload) touchReload.addEventListener('click', () => PVO.reloadWeapon());
+      if (touchInteract) touchInteract.addEventListener('click', () => PVO.toggleTurret());
+      if (touchZoom) {
+        touchZoom.addEventListener('click', event => {
+          if (!PVO.state.playing || !PVO.state.onTurret) return;
+          PVO.state.zoomed = !PVO.state.zoomed;
+          event.currentTarget.setAttribute('aria-pressed', PVO.state.zoomed ? 'true' : 'false');
+        });
+      }
       document.getElementById('btn-difficulty-back').addEventListener('click', () => PVO.ui.showMenuScreen('main'));
       document.getElementById('btn-ammo-back').addEventListener('click', () => {
         PVO.pendingDifficulty = null;
@@ -449,11 +458,13 @@ window.PVO = window.PVO || {};
       } else {
         interactPrompt.style.display = 'none';
       }
-      document.getElementById('touch-interact').hidden = !state.onTurret && distToTurret > 5.2;
-      document.getElementById('touch-fire').hidden = !state.onTurret;
-      document.getElementById('touch-reload').hidden = !state.onTurret;
-      document.getElementById('touch-zoom').hidden = !state.onTurret;
-      document.getElementById('touch-zoom').setAttribute('aria-pressed', state.zoomed ? 'true' : 'false');
+      if (touchInteract) touchInteract.hidden = !state.onTurret && distToTurret > 5.2;
+      if (touchFire) touchFire.hidden = !state.onTurret;
+      if (touchReload) touchReload.hidden = !state.onTurret;
+      if (touchZoom) {
+        touchZoom.hidden = !state.onTurret;
+        touchZoom.setAttribute('aria-pressed', state.zoomed ? 'true' : 'false');
+      }
 
       drawCompassAndRadar(state, drones);
     }
