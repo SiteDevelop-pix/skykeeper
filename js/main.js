@@ -72,6 +72,7 @@
     ammo: 0,
     maxAmmo: 200,
     reserveAmmo: 0,
+    freeAmmo: 0,
     ammoType: '12-7x108',
     reloading: false,
     reloadTimer: 0,
@@ -364,7 +365,9 @@
       return;
     }
 
-    if (!PVO.ammunition.consumeRound(state.ammoType)) {
+    if (state.freeAmmo > 0) {
+      state.freeAmmo--;
+    } else if (!PVO.ammunition.consumeRound(state.ammoType)) {
       state.ammo = 0;
       state.reserveAmmo = 0;
       state.firing = false;
@@ -523,7 +526,9 @@
     const selectedDifficulty = difficultyPresets[difficulty] ? difficulty : 'medium';
     const ammoType = PVO.AMMUNITION_BY_ID[selectedAmmoId || PVO.profile.selectedAmmoType];
     if (!ammoType) return false;
-    const availableAmmo = Math.max(0, Math.floor(PVO.profile.ammoStock[ammoType.id] || 0));
+    const stockAmmo = Math.max(0, Math.floor(PVO.profile.ammoStock[ammoType.id] || 0));
+    const freeAmmo = ammoType.id === PVO.FREE_MISSION_AMMO.id ? PVO.FREE_MISSION_AMMO.count : 0;
+    const availableAmmo = stockAmmo + freeAmmo;
     if (availableAmmo <= 0) return false;
     clearMissionEntities();
     detachCameraToWalk(true);
@@ -552,6 +557,7 @@
     state.ammoType = ammoType.id;
     state.ammo = Math.min(missionAmmo, state.maxAmmo);
     state.reserveAmmo = Math.max(0, missionAmmo - state.ammo);
+    state.freeAmmo = freeAmmo;
     PVO.profile.selectedAmmoType = ammoType.id;
     PVO.saveProfile();
     PVO.ui.updateHealth(state.health);

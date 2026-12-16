@@ -11,7 +11,7 @@ window.PVO = window.PVO || {};
     questState: null,
     selectedVehicle: 'standard',
     ownedVehicles: ['standard'],
-    ammoStock: { '12-7x108': 200 },
+    ammoStock: {},
     selectedAmmoType: '12-7x108',
     settings: {
       sensitivity: 1.0,
@@ -97,6 +97,7 @@ window.PVO = window.PVO || {};
       ammoQuantityToBuy: 'Количество к покупке: {caliber}',
       ammoTotalPrice: 'Итого: ${total}',
       ammoQuantity: 'В наличии: {count}',
+      ammoStarterFree: 'Ещё {count} бесплатно на эту смену',
       ammoPriceEach: '${price} за шт.',
       ammoSelect: 'Выбрать',
       ammoSelected: 'Выбраны',
@@ -283,6 +284,7 @@ window.PVO = window.PVO || {};
       ammoQuantityToBuy: 'Кількість до купівлі: {caliber}',
       ammoTotalPrice: 'Разом: ${total}',
       ammoQuantity: 'У наявності: {count}',
+      ammoStarterFree: 'Ще {count} безкоштовно на цю зміну',
       ammoPriceEach: '${price} за шт.',
       ammoSelect: 'Обрати',
       ammoSelected: 'Обрано',
@@ -469,6 +471,7 @@ window.PVO = window.PVO || {};
       ammoQuantityToBuy: 'Quantity to buy: {caliber}',
       ammoTotalPrice: 'Total: ${total}',
       ammoQuantity: 'In stock: {count}',
+      ammoStarterFree: 'Plus {count} free for this shift',
       ammoPriceEach: '${price} each',
       ammoSelect: 'Select',
       ammoSelected: 'Selected',
@@ -681,28 +684,15 @@ window.PVO = window.PVO || {};
     { id: 'future', name: { ru: 'Скоро в продаже', ua: 'Невдовзі у продажі', en: 'Coming soon' }, price: 18000, model: null, preview: false }
   ];
   const ammunitionTypes = [
-    { id: '12-7x99', caliber: '12,7×99 мм (.50 BMG)', price: 12, hitsToDestroy: 5, iconColor: '#74c69d', tracerColor: '#e5a84d' },
-    { id: '12-7x108', caliber: '12,7×108 мм', price: 12, hitsToDestroy: 4, iconColor: '#74a6c6', tracerColor: '#d88748' },
-    { id: '14-5x114', caliber: '14,5×114 мм', price: 18, hitsToDestroy: 3, iconColor: '#b793dc', tracerColor: '#e66c6c' },
-    { id: '7-62x54r', caliber: '7,62×54 мм R', price: 7, hitsToDestroy: 8, iconColor: '#d5c46b', tracerColor: '#e98c46' },
-    { id: '7-62x39', caliber: '7,62×39 мм', price: 6, hitsToDestroy: 10, iconColor: '#83b86d', tracerColor: '#df8349' },
-    { id: '5-56x45', caliber: '5,56×45 мм НАТО', price: 5, hitsToDestroy: 12, iconColor: '#64b9ac', tracerColor: '#e18a4f' },
-    { id: '5-45x39', caliber: '5,45×39 мм', price: 5, hitsToDestroy: 11, iconColor: '#78a7d7', tracerColor: '#e28c4c' },
-    { id: '20x102', caliber: '20×102 мм', price: 28, hitsToDestroy: 2, iconColor: '#d98272', tracerColor: '#f0b04f' },
-    { id: '23x152', caliber: '23×152 мм', price: 34, hitsToDestroy: 2, iconColor: '#c18e62', tracerColor: '#f0c05a' },
-    { id: '30x113', caliber: '30×113 мм', price: 42, hitsToDestroy: 1, iconColor: '#9e9c70', tracerColor: '#f0d26a' }
+    { id: '12-7x99', caliber: '12,7×99 мм (.50 BMG)', price: 12, hitsToDestroy: 5, iconColor: '#74c69d' },
+    { id: '12-7x108', caliber: '12,7×108 мм', price: 12, hitsToDestroy: 4, iconColor: '#74a6c6' },
+    { id: '7-62x54r', caliber: '7,62×54 мм R', price: 7, hitsToDestroy: 8, iconColor: '#d5c46b' },
+    { id: '7-62x39', caliber: '7,62×39 мм', price: 6, hitsToDestroy: 10, iconColor: '#83b86d' },
+    { id: '5-56x45', caliber: '5,56×45 мм НАТО', price: 5, hitsToDestroy: 12, iconColor: '#64b9ac' }
   ];
-  PVO.AMMUNITION = ammunitionTypes.flatMap(ammo => [
-    { ...ammo, tracer: false },
-    {
-      ...ammo,
-      id: `${ammo.id}-tracer`,
-      price: ammo.price + 2,
-      iconColor: ammo.tracerColor,
-      tracer: true
-    }
-  ]);
+  PVO.AMMUNITION = ammunitionTypes.map(ammo => ({ ...ammo, tracer: false }));
   PVO.AMMUNITION_BY_ID = Object.fromEntries(PVO.AMMUNITION.map(ammo => [ammo.id, ammo]));
+  PVO.FREE_MISSION_AMMO = { id: '12-7x108', count: 200 };
   PVO.profile.ammoStock = Object.fromEntries(Object.entries(PVO.profile.ammoStock || {})
     .filter(([id, count]) => PVO.AMMUNITION_BY_ID[id] && Number.isSafeInteger(count) && count > 0));
   if (!PVO.AMMUNITION_BY_ID[PVO.profile.selectedAmmoType]) {

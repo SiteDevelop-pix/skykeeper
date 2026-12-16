@@ -88,7 +88,10 @@ window.PVO = window.PVO || {};
       camera,
       canvas,
       model,
-      targetYaw: model.group.rotation.y,
+      targetYaw: Math.atan2(camera.position.x, camera.position.z),
+      orbitYaw: Math.atan2(camera.position.x, camera.position.z),
+      orbitRadius: Math.hypot(camera.position.x, camera.position.z),
+      cameraHeight: camera.position.y,
       lastFrameTime: 0,
       frame: 0
     };
@@ -101,7 +104,7 @@ window.PVO = window.PVO || {};
     });
     canvas.addEventListener('pointermove', event => {
       if (event.pointerId !== dragPointerId) return;
-      preview.targetYaw += (event.clientX - lastX) * 0.008;
+      preview.targetYaw -= (event.clientX - lastX) * 0.008;
       lastX = event.clientX;
       schedulePreviewRender(preview);
     });
@@ -131,8 +134,14 @@ window.PVO = window.PVO || {};
         ? Math.min((time - preview.lastFrameTime) / 1000, 0.05)
         : 1 / 60;
       preview.lastFrameTime = time;
-      const yawDelta = preview.targetYaw - preview.model.group.rotation.y;
-      preview.model.group.rotation.y += yawDelta * (1 - Math.exp(-14 * dt));
+      const yawDelta = preview.targetYaw - preview.orbitYaw;
+      preview.orbitYaw += yawDelta * (1 - Math.exp(-14 * dt));
+      preview.camera.position.set(
+        Math.sin(preview.orbitYaw) * preview.orbitRadius,
+        preview.cameraHeight,
+        Math.cos(preview.orbitYaw) * preview.orbitRadius
+      );
+      preview.camera.lookAt(0, 1, 0);
       preview.renderer.setSize(rect.width, rect.height, false);
       preview.camera.aspect = rect.width / rect.height;
       preview.camera.updateProjectionMatrix();
@@ -328,7 +337,10 @@ window.PVO = window.PVO || {};
 
   function renderAmmoSelection() {
     ammoSelectionList.replaceChildren();
-    const hasAmmo = PVO.AMMUNITION.some(ammo => (PVO.profile.ammoStock[ammo.id] || 0) > 0);
+    const hasAmmo = PVO.AMMUNITION.some(ammo =>
+      (PVO.profile.ammoStock[ammo.id] || 0) +
+        (ammo.id === PVO.FREE_MISSION_AMMO.id ? PVO.FREE_MISSION_AMMO.count : 0) > 0
+    );
     document.getElementById('ammo-empty-note').hidden = hasAmmo;
     PVO.AMMUNITION.forEach(ammo => {
       const row = document.createElement('article');
@@ -341,17 +353,24 @@ window.PVO = window.PVO || {};
       name.textContent = ammoName(ammo);
       const amount = document.createElement('span');
       const stock = PVO.profile.ammoStock[ammo.id] || 0;
-      amount.textContent = PVO.t('ammoQuantity', { count: stock.toLocaleString() });
+      const freeAmmo = ammo.id === PVO.FREE_MISSION_AMMO.id ? PVO.FREE_MISSION_AMMO.count : 0;
+      amount.textContent = PVO.t('ammoQuantity', { count: (stock + freeAmmo).toLocaleString() });
       info.append(name, amount);
+      if (freeAmmo > 0) {
+        const grant = document.createElement('span');
+        grant.textContent = PVO.t('ammoStarterFree', { count: freeAmmo.toLocaleString() });
+        info.append(grant);
+      }
 
       const select = document.createElement('button');
       select.className = 'ammo-choice-button';
       select.type = 'button';
       const selected = PVO.profile.selectedAmmoType === ammo.id;
       select.textContent = selected ? PVO.t('ammoSelected') : PVO.t('ammoSelect');
-      select.disabled = stock <= 0;
+      select.disabled = stock + freeAmmo <= 0;
       select.addEventListener('click', () => {
-        if ((PVO.profile.ammoStock[ammo.id] || 0) <= 0) return;
+        const currentStock = PVO.profile.ammoStock[ammo.id] || 0;
+        if (currentStock + freeAmmo <= 0) return;
         PVO.profile.selectedAmmoType = ammo.id;
         PVO.saveProfile();
         const difficulty = PVO.pendingDifficulty || PVO.profile.settings.difficulty;
