@@ -11,6 +11,8 @@ window.PVO = window.PVO || {};
     questState: null,
     selectedVehicle: 'standard',
     ownedVehicles: ['standard'],
+    ammoStock: { '12-7x108': 200 },
+    selectedAmmoType: '12-7x108',
     settings: {
       sensitivity: 1.0,
       volume: 78,
@@ -30,6 +32,11 @@ window.PVO = window.PVO || {};
       if (!raw) return JSON.parse(JSON.stringify(defaultProfile));
       const parsed = JSON.parse(raw);
       const settings = Object.assign({}, defaultProfile.settings, parsed.settings || {});
+      const savedAmmoStock = parsed.ammoStock && typeof parsed.ammoStock === 'object' && !Array.isArray(parsed.ammoStock)
+        ? Object.fromEntries(Object.entries(parsed.ammoStock)
+          .filter(([, count]) => Number.isFinite(count) && count > 0)
+          .map(([id, count]) => [id, Math.floor(count)]))
+        : Object.assign({}, defaultProfile.ammoStock);
       if (!['ru', 'ua', 'en'].includes(settings.language)) settings.language = defaultProfile.settings.language;
       if (!['easy', 'medium', 'hard', 'dangerous'].includes(settings.difficulty)) settings.difficulty = defaultProfile.settings.difficulty;
       if (![3, 5, 10, 15].includes(Number(settings.salvos))) settings.salvos = defaultProfile.settings.salvos;
@@ -41,6 +48,8 @@ window.PVO = window.PVO || {};
         questState: parsed.questState && typeof parsed.questState === 'object' ? parsed.questState : null,
         selectedVehicle: typeof parsed.selectedVehicle === 'string' ? parsed.selectedVehicle : 'standard',
         ownedVehicles: Array.isArray(parsed.ownedVehicles) ? parsed.ownedVehicles : ['standard'],
+        ammoStock: savedAmmoStock,
+        selectedAmmoType: typeof parsed.selectedAmmoType === 'string' ? parsed.selectedAmmoType : defaultProfile.selectedAmmoType,
         settings
       };
     } catch (e) {
@@ -61,6 +70,7 @@ window.PVO = window.PVO || {};
       inventory: 'Магазин',
       inventoryTitle: 'МАГАЗИН',
       shopUpgrades: 'Улучшения',
+      shopConsumables: 'Расходники',
       shopVehicles: 'Авто',
       vehicleBuy: 'Купить',
       vehicleFree: 'Бесплатно',
@@ -81,6 +91,18 @@ window.PVO = window.PVO || {};
       questMissions: 'Начать {goal} смен',
       questAttack: 'Сбить {goal} атакующих целей',
       questPurchases: 'Купить {goal} улучшений',
+      ammoSelectionTitle: 'ВЫБОР БОЕПРИПАСОВ',
+      ammoSelectionHint: 'Выберите тип боеприпаса для смены',
+      ammoOpenShop: 'К боеприпасам',
+      ammoTracer: 'Трассерные',
+      ammoBuyOne: 'Купить 1 шт.',
+      ammoQuantity: 'В наличии: {count}',
+      ammoPriceEach: '${price} за шт.',
+      ammoSelect: 'Выбрать',
+      ammoSelected: 'Выбраны',
+      ammoUnavailable: 'Нет в наличии',
+      ammoNone: 'Боеприпасы закончились. Пополните запас в магазине.',
+      ammoOutOfStock: 'Нет патронов',
       profile: 'Профиль',
       settings: 'Настройки',
       supportProject: 'Поддержать проект',
@@ -165,7 +187,7 @@ window.PVO = window.PVO || {};
       statHealth: 'ЗДОРОВЬЕ',
       heat: 'НАГРЕВ ОРУДИЯ',
       ammo: 'ЗАЛПЫ',
-      ammoCount: '{current}/{max}',
+      ammoCount: '{current}/{max} + {reserve}',
       controlsButton: 'Управление',
       controls1: 'Мышь — прицел · ЛКМ — огонь · ПКМ — зум',
       controls2: 'E / F — турель · WASD — ходьба · R — перезарядка · ESC — меню',
@@ -238,6 +260,7 @@ window.PVO = window.PVO || {};
       inventory: 'Магазин',
       inventoryTitle: 'МАГАЗИН',
       shopUpgrades: 'Поліпшення',
+      shopConsumables: 'Витратні матеріали',
       shopVehicles: 'Авто',
       vehicleBuy: 'Купити',
       vehicleFree: 'Безкоштовно',
@@ -258,6 +281,18 @@ window.PVO = window.PVO || {};
       questMissions: 'Почати {goal} змін',
       questAttack: 'Збити {goal} цілей, що атакують',
       questPurchases: 'Купити {goal} поліпшень',
+      ammoSelectionTitle: 'ВИБІР БОЄПРИПАСІВ',
+      ammoSelectionHint: 'Оберіть тип боєприпасів для зміни',
+      ammoOpenShop: 'До боєприпасів',
+      ammoTracer: 'Трасерні',
+      ammoBuyOne: 'Купити 1 шт.',
+      ammoQuantity: 'У наявності: {count}',
+      ammoPriceEach: '${price} за шт.',
+      ammoSelect: 'Обрати',
+      ammoSelected: 'Обрано',
+      ammoUnavailable: 'Немає в наявності',
+      ammoNone: 'Боєприпаси закінчилися. Поповніть запас у магазині.',
+      ammoOutOfStock: 'Немає набоїв',
       profile: 'Профіль',
       settings: 'Налаштування',
       supportProject: 'Підтримати проєкт',
@@ -342,7 +377,7 @@ window.PVO = window.PVO || {};
       statHealth: 'ЗДОРОВ’Я',
       heat: 'НАГРІВ ЗБРОЇ',
       ammo: 'ЗАЛПИ',
-      ammoCount: '{current}/{max}',
+      ammoCount: '{current}/{max} + {reserve}',
       controlsButton: 'Керування',
       controls1: 'МИША — огляд / наведення · ЛКМ — вогонь · ПКМ — зум',
       controls2: 'E / F — турель · WASD — рух · R — перезаряджання · ESC — меню',
@@ -415,6 +450,7 @@ window.PVO = window.PVO || {};
       inventory: 'Shop',
       inventoryTitle: 'SHOP',
       shopUpgrades: 'Upgrades',
+      shopConsumables: 'Supplies',
       shopVehicles: 'Vehicles',
       vehicleBuy: 'Buy',
       vehicleFree: 'Free',
@@ -435,6 +471,18 @@ window.PVO = window.PVO || {};
       questMissions: 'Start {goal} shifts',
       questAttack: 'Destroy {goal} attacking targets',
       questPurchases: 'Buy {goal} upgrades',
+      ammoSelectionTitle: 'SELECT AMMUNITION',
+      ammoSelectionHint: 'Choose ammunition for this shift',
+      ammoOpenShop: 'Open ammunition shop',
+      ammoTracer: 'Tracer',
+      ammoBuyOne: 'Buy 1',
+      ammoQuantity: 'In stock: {count}',
+      ammoPriceEach: '${price} each',
+      ammoSelect: 'Select',
+      ammoSelected: 'Selected',
+      ammoUnavailable: 'Out of stock',
+      ammoNone: 'No ammunition left. Restock in the shop.',
+      ammoOutOfStock: 'Out of ammo',
       profile: 'Profile',
       settings: 'Settings',
       supportProject: 'Support project',
@@ -519,7 +567,7 @@ window.PVO = window.PVO || {};
       statHealth: 'HEALTH',
       heat: 'WEAPON HEAT',
       ammo: 'SALVOS',
-      ammoCount: '{current}/{max}',
+      ammoCount: '{current}/{max} + {reserve}',
       controlsButton: 'Controls',
       controls1: 'MOUSE — aim · LMB — fire · RMB — zoom',
       controls2: 'E / F — turret · WASD — move · R — reload · ESC — menu',
@@ -646,6 +694,34 @@ window.PVO = window.PVO || {};
     { id: 'armored', name: { ru: 'Бронепикап', ua: 'Броньований пікап', en: 'Armored pickup' }, price: 12000, model: 'alternate', preview: true },
     { id: 'future', name: { ru: 'Скоро в продаже', ua: 'Невдовзі у продажі', en: 'Coming soon' }, price: 18000, model: null, preview: false }
   ];
+  const ammunitionTypes = [
+    { id: '12-7x99', caliber: '12,7×99 мм (.50 BMG)', price: 12, hitsToDestroy: 5, iconColor: '#74c69d', tracerColor: '#e5a84d' },
+    { id: '12-7x108', caliber: '12,7×108 мм', price: 12, hitsToDestroy: 4, iconColor: '#74a6c6', tracerColor: '#d88748' },
+    { id: '14-5x114', caliber: '14,5×114 мм', price: 18, hitsToDestroy: 3, iconColor: '#b793dc', tracerColor: '#e66c6c' },
+    { id: '7-62x54r', caliber: '7,62×54 мм R', price: 7, hitsToDestroy: 8, iconColor: '#d5c46b', tracerColor: '#e98c46' },
+    { id: '7-62x39', caliber: '7,62×39 мм', price: 6, hitsToDestroy: 10, iconColor: '#83b86d', tracerColor: '#df8349' },
+    { id: '5-56x45', caliber: '5,56×45 мм НАТО', price: 5, hitsToDestroy: 12, iconColor: '#64b9ac', tracerColor: '#e18a4f' },
+    { id: '5-45x39', caliber: '5,45×39 мм', price: 5, hitsToDestroy: 11, iconColor: '#78a7d7', tracerColor: '#e28c4c' },
+    { id: '20x102', caliber: '20×102 мм', price: 28, hitsToDestroy: 2, iconColor: '#d98272', tracerColor: '#f0b04f' },
+    { id: '23x152', caliber: '23×152 мм', price: 34, hitsToDestroy: 2, iconColor: '#c18e62', tracerColor: '#f0c05a' },
+    { id: '30x113', caliber: '30×113 мм', price: 42, hitsToDestroy: 1, iconColor: '#9e9c70', tracerColor: '#f0d26a' }
+  ];
+  PVO.AMMUNITION = ammunitionTypes.flatMap(ammo => [
+    { ...ammo, tracer: false },
+    {
+      ...ammo,
+      id: `${ammo.id}-tracer`,
+      price: ammo.price + 2,
+      iconColor: ammo.tracerColor,
+      tracer: true
+    }
+  ]);
+  PVO.AMMUNITION_BY_ID = Object.fromEntries(PVO.AMMUNITION.map(ammo => [ammo.id, ammo]));
+  PVO.profile.ammoStock = Object.fromEntries(Object.entries(PVO.profile.ammoStock || {})
+    .filter(([id, count]) => PVO.AMMUNITION_BY_ID[id] && Number.isSafeInteger(count) && count > 0));
+  if (!PVO.AMMUNITION_BY_ID[PVO.profile.selectedAmmoType]) {
+    PVO.profile.selectedAmmoType = '12-7x108';
+  }
 
   PVO.DONORS = []; // Add { name: 'Display name' } entries in leaderboard order.
 

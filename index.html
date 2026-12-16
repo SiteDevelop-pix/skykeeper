@@ -257,6 +257,9 @@
       <button id="shop-tab-upgrades" class="shop-tab active" type="button" role="tab" aria-selected="true" aria-controls="shop-upgrades" data-shop-tab="upgrades">
         <i class="fa-solid fa-screwdriver-wrench" aria-hidden="true"></i><span data-i18n="shopUpgrades">Улучшения</span>
       </button>
+      <button id="shop-tab-consumables" class="shop-tab" type="button" role="tab" aria-selected="false" aria-controls="shop-consumables" data-shop-tab="consumables">
+        <i class="fa-solid fa-boxes-stacked" aria-hidden="true"></i><span data-i18n="shopConsumables">Расходники</span>
+      </button>
       <button id="shop-tab-vehicles" class="shop-tab" type="button" role="tab" aria-selected="false" aria-controls="shop-vehicles" data-shop-tab="vehicles">
         <i class="fa-solid fa-truck-pickup" aria-hidden="true"></i><span data-i18n="shopVehicles">Авто</span>
       </button>
@@ -267,11 +270,25 @@
       </div>
       <div class="inv-grid" id="inv-list"></div>
     </section>
+    <section id="shop-consumables" class="shop-tab-panel" role="tabpanel" aria-labelledby="shop-tab-consumables" hidden>
+      <div class="consumable-grid" id="consumable-list"></div>
+    </section>
     <section id="shop-vehicles" class="shop-tab-panel" role="tabpanel" aria-labelledby="shop-tab-vehicles" hidden>
       <div class="vehicle-grid" id="vehicle-list"></div>
     </section>
     <div class="modal-actions">
       <button id="btn-inv-back" class="menu-btn secondary" style="padding:10px 22px;font-size:13px;"><i class="fa-solid fa-arrow-left" aria-hidden="true"></i><span data-i18n="back">Назад</span></button>
+    </div>
+  </div>
+
+  <div id="panel-ammo-selection" class="modal-panel ammo-selection-panel">
+    <h2><i class="fa-solid fa-cartridge heading-icon" aria-hidden="true"></i><span data-i18n="ammoSelectionTitle">ВЫБОР БОЕПРИПАСОВ</span></h2>
+    <p class="ammo-selection-hint" data-i18n="ammoSelectionHint">Выберите тип боеприпаса для смены</p>
+    <p id="ammo-empty-note" class="ammo-empty-note" data-i18n="ammoNone" hidden>Боеприпасы закончились. Пополните запас в магазине.</p>
+    <div class="ammo-selection-list" id="ammo-selection-list"></div>
+    <div class="ammo-selection-actions">
+      <button id="btn-ammo-shop" class="menu-btn primary" type="button"><i class="fa-solid fa-shop" aria-hidden="true"></i><span data-i18n="ammoOpenShop">К боеприпасам</span></button>
+      <button id="btn-ammo-back" class="menu-btn secondary" type="button"><i class="fa-solid fa-arrow-left" aria-hidden="true"></i><span data-i18n="back">Назад</span></button>
     </div>
   </div>
 

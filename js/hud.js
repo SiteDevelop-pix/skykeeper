@@ -22,6 +22,7 @@ window.PVO = window.PVO || {};
   const panelQuests = document.getElementById('panel-quests');
   const panelProfile = document.getElementById('panel-profile');
   const panelDifficulty = document.getElementById('panel-difficulty');
+  const panelAmmoSelection = document.getElementById('panel-ammo-selection');
   const panelSupport = document.getElementById('panel-support');
   const deathScreen = document.getElementById('death-screen');
   const btnPlay = document.getElementById('btn-play');
@@ -48,12 +49,14 @@ window.PVO = window.PVO || {};
       panelQuests.style.display = screen === 'quests' ? 'block' : 'none';
       panelProfile.style.display = screen === 'profile' ? 'block' : 'none';
       panelDifficulty.style.display = screen === 'difficulty' ? 'block' : 'none';
+      panelAmmoSelection.style.display = screen === 'ammo-selection' ? 'block' : 'none';
       panelSupport.style.display = screen === 'support' ? 'block' : 'none';
       if (screen === 'inventory') {
         PVO.ui.renderInventory();
         if (PVO.shop) PVO.shop.selectShopTab('upgrades');
       }
       if (screen === 'quests') PVO.quests.render();
+      if (screen === 'ammo-selection') PVO.shop.renderAmmoSelection();
       if (screen === 'profile') PVO.ui.renderProfile();
       if (screen === 'support') PVO.ui.renderSupport();
     },
@@ -142,9 +145,12 @@ window.PVO = window.PVO || {};
       }
       if (panelInventory.style.display === 'block' &&
           !document.getElementById('shop-upgrades').hidden) PVO.ui.renderInventory();
+      if (panelInventory.style.display === 'block' &&
+          !document.getElementById('shop-consumables').hidden) PVO.shop.renderConsumables();
       if (panelInventory.style.display === 'block' && PVO.shop &&
           !document.getElementById('shop-vehicles').hidden) PVO.shop.renderVehicles();
       if (panelQuests.style.display === 'block') PVO.quests.render();
+      if (panelAmmoSelection.style.display === 'block') PVO.shop.renderAmmoSelection();
       if (panelProfile.style.display === 'block') PVO.ui.renderProfile();
     },
 
@@ -328,11 +334,9 @@ window.PVO = window.PVO || {};
       document.querySelectorAll('.difficulty-card').forEach(button => button.addEventListener('click', () => {
         const difficulty = button.dataset.difficulty;
         PVO.profile.settings.difficulty = difficulty;
+        PVO.pendingDifficulty = difficulty;
         PVO.saveProfile();
-        PVO.startMission(difficulty);
-        PVO.sound.init();
-        PVO.ui.showLoading(1100);
-        PVO.ui.enterGameplay();
+        PVO.ui.showMenuScreen('ammo-selection');
       }));
       document.getElementById('touch-pause').addEventListener('click', () => PVO.ui.pauseGameplay());
       document.getElementById('touch-fire').addEventListener('pointerdown', event => {
@@ -352,13 +356,24 @@ window.PVO = window.PVO || {};
         event.currentTarget.setAttribute('aria-pressed', PVO.state.zoomed ? 'true' : 'false');
       });
       document.getElementById('btn-difficulty-back').addEventListener('click', () => PVO.ui.showMenuScreen('main'));
+      document.getElementById('btn-ammo-back').addEventListener('click', () => {
+        PVO.pendingDifficulty = null;
+        PVO.ui.showMenuScreen('difficulty');
+      });
+      document.getElementById('btn-ammo-shop').addEventListener('click', () => {
+        PVO.ui.showMenuScreen('inventory');
+        PVO.shop.selectShopTab('consumables');
+      });
       document.getElementById('btn-settings').addEventListener('click', () => PVO.ui.showMenuScreen('settings'));
       document.getElementById('btn-quests').addEventListener('click', () => PVO.ui.showMenuScreen('quests'));
       document.getElementById('btn-inventory').addEventListener('click', () => PVO.ui.showMenuScreen('inventory'));
       document.getElementById('btn-profile').addEventListener('click', () => PVO.ui.showMenuScreen('profile'));
       document.getElementById('btn-support').addEventListener('click', () => PVO.ui.showMenuScreen('support'));
       document.getElementById('btn-settings-back').addEventListener('click', () => PVO.ui.showMenuScreen('main'));
-      document.getElementById('btn-inv-back').addEventListener('click', () => PVO.ui.showMenuScreen('main'));
+      document.getElementById('btn-inv-back').addEventListener('click', () => {
+        if (PVO.pendingDifficulty) PVO.ui.showMenuScreen('ammo-selection');
+        else PVO.ui.showMenuScreen('main');
+      });
       document.getElementById('btn-quests-back').addEventListener('click', () => PVO.ui.showMenuScreen('main'));
       document.getElementById('btn-profile-back').addEventListener('click', () => PVO.ui.showMenuScreen('main'));
       document.getElementById('btn-support-back').addEventListener('click', () => PVO.ui.showMenuScreen('main'));
@@ -439,6 +454,7 @@ window.PVO = window.PVO || {};
       if (state.reloading) hint.textContent = PVO.t('reloadHint');
       else if (state.overheated) hint.textContent = PVO.t('overheatedHint');
       else if (!state.onTurret) hint.textContent = PVO.t('walkingHint');
+      else if (state.ammo <= 0 && state.reserveAmmo <= 0) hint.textContent = PVO.t('ammoOutOfStock');
       else if (state.ammo < 35 && state.reserveAmmo > 0) hint.textContent = PVO.t('lowAmmoHint');
       else hint.textContent = '';
 

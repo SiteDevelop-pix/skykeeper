@@ -72,6 +72,7 @@
     ammo: 0,
     maxAmmo: 200,
     reserveAmmo: 0,
+    ammoType: '12-7x108',
     reloading: false,
     reloadTimer: 0,
 
@@ -140,6 +141,7 @@
   const bulletMat = new THREE.MeshBasicMaterial({ color: 0xffe8a3 });
   const tracerMat = new THREE.MeshBasicMaterial({ color: 0xff5a22 });
   const redTracerMat = new THREE.MeshBasicMaterial({ color: 0xff1d2d });
+  const tracerMaterials = new Map();
   const casingGeo = new THREE.CylinderGeometry(0.011, 0.011, 0.075, 6);
   const debrisGeo = new THREE.BoxGeometry(0.16, 0.08, 0.42);
   const debrisMaterials = [
@@ -353,18 +355,29 @@
 
   function fireShot() {
     if (!state.onTurret) return;
-    if (state.reloading || state.overheated || state.ammo <= 0) {
-      if (state.ammo <= 0 && !state.reloading) startReload();
+    if (state.ammo <= 0) {
+      if (state.reserveAmmo > 0 && !state.reloading) startReload();
+      else if (state.reserveAmmo <= 0) state.firing = false;
+      return;
+    }
+    if (state.reloading || state.overheated) {
       return;
     }
 
+    if (!PVO.ammunition.consumeRound(state.ammoType)) {
+      state.ammo = 0;
+      state.reserveAmmo = 0;
+      state.firing = false;
+      return;
+    }
     state.ammo--;
     state.shotCounter++;
     state.barrelIdx = 1 - state.barrelIdx;
     const idx = state.barrelIdx;
-    const isTracer = PVO.profile.owned.redTracers
+    const ammoType = PVO.AMMUNITION_BY_ID[state.ammoType];
+    const isTracer = ammoType.tracer || (PVO.profile.owned.redTracers
       ? state.shotCounter % 2 === 0
-      : state.shotCounter % 3 === 0;
+      : state.shotCounter % 3 === 0);
 
     const heatStep = PVO.profile.owned.coolingPro ? 1.1 : PVO.profile.owned.cooling ? 1.5 : 2.35;
     state.heat = Math.min(100, state.heat + heatStep);
@@ -400,7 +413,13 @@
     dir.z += (Math.random() - 0.5) * spread;
     dir.normalize();
 
-    const tracerMaterial = PVO.profile.owned.redTracers ? redTracerMat : tracerMat;
+    let tracerMaterial = PVO.profile.owned.redTracers ? redTracerMat : tracerMat;
+    if (ammoType.tracer) {
+      if (!tracerMaterials.has(ammoType.id)) {
+        tracerMaterials.set(ammoType.id, new THREE.MeshBasicMaterial({ color: ammoType.iconColor }));
+      }
+      tracerMaterial = tracerMaterials.get(ammoType.id);
+    }
     const mesh = new THREE.Mesh(isTracer ? tracerGeo : bulletGeo, isTracer ? tracerMaterial : bulletMat);
     mesh.position.copy(startPos);
     mesh.lookAt(startPos.clone().add(dir));
@@ -443,6 +462,7 @@
       state.firing = false;
       state.zoomed = false;
       PVO.clearTouchMovement();
+      if (PVO.ammunition) PVO.ammunition.flush();
       PVO.ui.showDeathScreen();
       if (document.pointerLockElement === canvas) document.exitPointerLock();
     } else {
@@ -501,8 +521,12 @@
     impactSites.length = 0;
   }
 
-  PVO.startMission = function (difficulty) {
+  PVO.startMission = function (difficulty, selectedAmmoId) {
     const selectedDifficulty = difficultyPresets[difficulty] ? difficulty : 'medium';
+    const ammoType = PVO.AMMUNITION_BY_ID[selectedAmmoId || PVO.profile.selectedAmmoType];
+    if (!ammoType) return false;
+    const availableAmmo = Math.max(0, Math.floor(PVO.profile.ammoStock[ammoType.id] || 0));
+    if (availableAmmo <= 0) return false;
     const savedSalvos = Number(PVO.profile.settings.salvos);
     const selectedSalvos = [3, 5, 10, 15].includes(savedSalvos) ? savedSalvos : 10;
     clearMissionEntities();
@@ -529,11 +553,15 @@
     const hasBelt300 = !!PVO.profile.owned.belt300;
     state.maxAmmo = hasBelt400 ? 400 : hasBelt300 ? 300 : 200;
     const bonusRounds = hasBelt400 ? 100 : hasBelt300 ? 50 : 0;
-    const missionAmmo = selectedSalvos * 10 + bonusRounds;
+    const missionAmmo = Math.min(availableAmmo, selectedSalvos * 10 + bonusRounds);
+    state.ammoType = ammoType.id;
     state.ammo = Math.min(missionAmmo, state.maxAmmo);
     state.reserveAmmo = Math.max(0, missionAmmo - state.ammo);
+    PVO.profile.selectedAmmoType = ammoType.id;
+    PVO.saveProfile();
     PVO.ui.updateHealth(state.health);
     startWave(1);
+    return true;
   }
 
   PVO.endMission = function () {
@@ -549,6 +577,7 @@
     state.dronesToSpawn = 0;
     state.waveCooldown = 0;
     clearMissionEntities();
+    if (PVO.ammunition) PVO.ammunition.flush();
     PVO.ui.showMenuScreen('main');
     PVO.ui.refreshLanguage();
     PVO.ui.showShiftEndNotification(shiftKills, shiftEarnings);
@@ -584,7 +613,8 @@
 
     const passAngle = spawnAngle + Math.PI / 2;
     const passOffset = mode === 'attack' ? 0 : (Math.random() < 0.5 ? -1 : 1) * (35 + Math.random() * 85);
-    const droneMaxHp = PVO.profile.owned.bzt ? 2 : 3;
+    const selectedAmmo = PVO.AMMUNITION_BY_ID[state.ammoType];
+    const droneMaxHp = Math.max(1, selectedAmmo.hitsToDestroy - (PVO.profile.owned.bzt ? 1 : 0));
 
     for (let i = 0; i < groupSize; i++) {
       state.dronesToSpawn--;
@@ -936,7 +966,7 @@
       const ba = PVO.barrelAssemblies[i];
       ba.recoil = THREE.MathUtils.lerp(ba.recoil, 0, dt * 22);
       ba.group.position.z = ba.recoil;
-      PVO.ammoBeltLinks[i].position.y = (state.onTurret && state.firing && !state.reloading && !state.overheated)
+      PVO.ammoBeltLinks[i].position.y = (state.onTurret && state.firing && state.ammo > 0 && !state.reloading && !state.overheated)
         ? Math.sin(PVO.windUniform.value * 55 + i) * 0.012 : 0;
     }
 
@@ -1090,8 +1120,8 @@
             droneForward.copy(d.vel).normalize();
             droneNose.copy(d.pos).addScaledVector(droneForward, 2.45);
             const noseHit = bulletImpact.distanceToSquared(droneNose) <= 1.15 * 1.15;
-            const noseDetonation = !d.dying && noseHit && Math.random() < 0.5;
             d.hp--;
+            const noseDetonation = !d.dying && noseHit && d.hp <= 0;
             for (let s = 0; s < 8; s++) {
               const sv = new THREE.Vector3(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5)
                 .normalize().multiplyScalar(14 + Math.random() * 24);

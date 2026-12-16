@@ -14,10 +14,13 @@ window.PVO = window.PVO || {};
   }
 
   const list = document.getElementById('vehicle-list');
+  const consumableList = document.getElementById('consumable-list');
+  const ammoSelectionList = document.getElementById('ammo-selection-list');
   const tabButtons = Array.from(document.querySelectorAll('.shop-tab'));
   const previewInstances = [];
   const vehicleCards = new Map();
   let cardsCreated = false;
+  let stockSaveTimeout = null;
 
   function vehicleName(vehicle) {
     const language = PVO.profile.settings.language;
@@ -190,6 +193,115 @@ window.PVO = window.PVO || {};
     });
   }
 
+  function ammoName(ammo) {
+    return ammo.caliber + (ammo.tracer ? ` · ${PVO.t('ammoTracer')}` : '');
+  }
+
+  function createAmmoIcon(ammo) {
+    const icon = document.createElement('i');
+    icon.className = 'fa-solid fa-cartridge consumable-icon';
+    icon.setAttribute('aria-hidden', 'true');
+    icon.style.color = ammo.iconColor;
+    return icon;
+  }
+
+  function renderConsumables() {
+    consumableList.replaceChildren();
+    PVO.AMMUNITION.forEach(ammo => {
+      const row = document.createElement('article');
+      row.className = `consumable-item${ammo.tracer ? ' tracer' : ''}`;
+
+      const icon = createAmmoIcon(ammo);
+      const details = document.createElement('div');
+      details.className = 'consumable-info';
+      const name = document.createElement('b');
+      name.textContent = ammoName(ammo);
+      const amount = document.createElement('span');
+      amount.textContent = PVO.t('ammoQuantity', {
+        count: (PVO.profile.ammoStock[ammo.id] || 0).toLocaleString()
+      });
+      const price = document.createElement('small');
+      price.textContent = PVO.t('ammoPriceEach', { price: ammo.price });
+      details.append(name, amount, price);
+
+      const buy = document.createElement('button');
+      buy.className = 'consumable-buy';
+      buy.type = 'button';
+      buy.textContent = PVO.t('ammoBuyOne');
+      buy.disabled = PVO.profile.dollars < ammo.price;
+      buy.addEventListener('click', () => {
+        if (PVO.profile.dollars < ammo.price) return;
+        PVO.profile.dollars -= ammo.price;
+        PVO.profile.ammoStock[ammo.id] = (PVO.profile.ammoStock[ammo.id] || 0) + 1;
+        PVO.saveProfile();
+        PVO.updateMoneyUI();
+        renderConsumables();
+        if (document.getElementById('panel-ammo-selection').style.display === 'block') {
+          renderAmmoSelection();
+        }
+      });
+
+      row.append(icon, details, buy);
+      consumableList.append(row);
+    });
+  }
+
+  function consumeRound(id) {
+    const count = PVO.profile.ammoStock[id] || 0;
+    if (count <= 0) return false;
+    PVO.profile.ammoStock[id] = count - 1;
+    clearTimeout(stockSaveTimeout);
+    stockSaveTimeout = window.setTimeout(PVO.saveProfile, 1000);
+    return true;
+  }
+
+  function flushAmmoStock() {
+    clearTimeout(stockSaveTimeout);
+    stockSaveTimeout = null;
+    PVO.saveProfile();
+  }
+
+  function renderAmmoSelection() {
+    ammoSelectionList.replaceChildren();
+    const hasAmmo = PVO.AMMUNITION.some(ammo => (PVO.profile.ammoStock[ammo.id] || 0) > 0);
+    document.getElementById('ammo-empty-note').hidden = hasAmmo;
+    PVO.AMMUNITION.forEach(ammo => {
+      const row = document.createElement('article');
+      row.className = `ammo-choice${ammo.tracer ? ' tracer' : ''}`;
+
+      const icon = createAmmoIcon(ammo);
+      const info = document.createElement('div');
+      info.className = 'ammo-choice-info';
+      const name = document.createElement('b');
+      name.textContent = ammoName(ammo);
+      const amount = document.createElement('span');
+      const stock = PVO.profile.ammoStock[ammo.id] || 0;
+      amount.textContent = PVO.t('ammoQuantity', { count: stock.toLocaleString() });
+      info.append(name, amount);
+
+      const select = document.createElement('button');
+      select.className = 'ammo-choice-button';
+      select.type = 'button';
+      const selected = PVO.profile.selectedAmmoType === ammo.id;
+      select.textContent = selected ? PVO.t('ammoSelected') : PVO.t('ammoSelect');
+      select.disabled = stock <= 0;
+      select.addEventListener('click', () => {
+        if ((PVO.profile.ammoStock[ammo.id] || 0) <= 0) return;
+        PVO.profile.selectedAmmoType = ammo.id;
+        PVO.saveProfile();
+        const difficulty = PVO.pendingDifficulty || PVO.profile.settings.difficulty;
+        if (!PVO.startMission(difficulty, ammo.id)) return;
+        PVO.pendingDifficulty = null;
+        PVO.sound.init();
+        PVO.ui.showLoading(1100);
+        PVO.ui.enterGameplay();
+      });
+
+      row.append(icon, info, select);
+      ammoSelectionList.append(row);
+    });
+  }
+
   function selectShopTab(tabName) {
     tabButtons.forEach(tab => {
       const selected = tab.dataset.shopTab === tabName;
@@ -197,7 +309,9 @@ window.PVO = window.PVO || {};
       tab.setAttribute('aria-selected', selected ? 'true' : 'false');
     });
     document.getElementById('shop-upgrades').hidden = tabName !== 'upgrades';
+    document.getElementById('shop-consumables').hidden = tabName !== 'consumables';
     document.getElementById('shop-vehicles').hidden = tabName !== 'vehicles';
+    if (tabName === 'consumables') renderConsumables();
     if (tabName === 'vehicles') {
       renderVehicles();
       previewInstances.forEach(schedulePreviewRender);
@@ -206,9 +320,11 @@ window.PVO = window.PVO || {};
 
   tabButtons.forEach(tab => tab.addEventListener('click', () => selectShopTab(tab.dataset.shopTab)));
 
-  PVO.shop = { renderVehicles, selectShopTab };
+  PVO.shop = { renderVehicles, renderConsumables, renderAmmoSelection, selectShopTab };
+  PVO.ammunition = { consumeRound, flush: flushAmmoStock };
   PVO.saveProfile();
 
+  window.addEventListener('beforeunload', flushAmmoStock);
   window.addEventListener('resize', () => {
     previewInstances.forEach(schedulePreviewRender);
   });
