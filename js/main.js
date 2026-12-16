@@ -368,6 +368,16 @@
 
   function fireShot() {
     if (!state.onTurret) return;
+    const barrelCount = Math.min(
+      Array.isArray(PVO.barrelAssemblies) ? PVO.barrelAssemblies.length : 0,
+      Array.isArray(PVO.muzzleFlashMeshes) ? PVO.muzzleFlashMeshes.length : 0,
+      Array.isArray(PVO.muzzleLocalPositions) ? PVO.muzzleLocalPositions.length : 0
+    );
+    if (barrelCount === 0) {
+      state.firing = false;
+      console.error('Cannot fire: machine-gun barrel assets are not initialized.');
+      return;
+    }
     if (state.ammo <= 0) {
       if (state.reserveAmmo > 0 && !state.reloading) startReload();
       else if (state.reserveAmmo <= 0) {
@@ -391,7 +401,7 @@
     }
     state.ammo--;
     state.shotCounter++;
-    state.barrelIdx = 1 - state.barrelIdx;
+    state.barrelIdx = (state.barrelIdx + 1) % barrelCount;
     const idx = state.barrelIdx;
     const ammoType = PVO.AMMUNITION_BY_ID[state.ammoType];
     const isTracer = ammoType.tracer || (PVO.profile.owned.redTracers && state.shotCounter % 2 === 0);
