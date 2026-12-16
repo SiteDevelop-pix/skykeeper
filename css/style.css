@@ -126,6 +126,11 @@ body.auth-pending #loading-screen.is-hidden { opacity: 1; visibility: visible; }
   display: flex; justify-content: space-between; align-items: baseline;
   font-size: 13px;
 }
+.ammo-type { min-width: 0; display: flex; align-items: baseline; }
+#ammo-type-label {
+  max-width: 145px; overflow: hidden; color: #b7d5be;
+  font-size: 10px; text-overflow: ellipsis; white-space: nowrap;
+}
 #ammo-count { font-size: 22px; font-weight: bold; color: #e9f5db; }
 #reload-hint {
   margin-top: 6px; font-size: 11px; color: #ffb703;
@@ -786,6 +791,7 @@ body.auth-pending #loading-screen.is-hidden { opacity: 1; visibility: visible; }
   .bar-label { margin-bottom: 3px; font-size: 9px; }
   .bar-track { height: 6px; margin-bottom: 5px; }
   #ammo-row { font-size: 10px; }
+  #ammo-type-label { max-width: 68px; font-size: 8px; }
   #ammo-count { font-size: 17px; }
   #reload-hint { height: auto; min-height: 10px; margin-top: 3px; font-size: 8px; }
   #interact-prompt { bottom: 78px; max-width: 52vw; padding: 5px 8px; font-size: 9px; }

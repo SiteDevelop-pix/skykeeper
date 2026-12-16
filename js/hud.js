@@ -449,6 +449,10 @@ window.PVO = window.PVO || {};
         max: state.maxAmmo,
         reserve: state.reserveAmmo
       });
+      const ammoType = PVO.AMMUNITION_BY_ID[state.ammoType];
+      document.getElementById('ammo-type-icon').style.color = ammoType.iconColor;
+      document.getElementById('ammo-type-label').textContent = ammoType.caliber +
+        (ammoType.tracer ? ` · ${PVO.t('ammoTracer')}` : '');
 
       const hint = document.getElementById('reload-hint');
       if (state.reloading) hint.textContent = PVO.t('reloadHint');

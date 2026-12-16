@@ -375,9 +375,7 @@
     state.barrelIdx = 1 - state.barrelIdx;
     const idx = state.barrelIdx;
     const ammoType = PVO.AMMUNITION_BY_ID[state.ammoType];
-    const isTracer = ammoType.tracer || (PVO.profile.owned.redTracers
-      ? state.shotCounter % 2 === 0
-      : state.shotCounter % 3 === 0);
+    const isTracer = ammoType.tracer || (PVO.profile.owned.redTracers && state.shotCounter % 2 === 0);
 
     const heatStep = PVO.profile.owned.coolingPro ? 1.1 : PVO.profile.owned.cooling ? 1.5 : 2.35;
     state.heat = Math.min(100, state.heat + heatStep);
