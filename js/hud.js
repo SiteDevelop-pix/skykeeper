@@ -176,15 +176,6 @@ window.PVO = window.PVO || {};
 
     renderInventory() {
       const list = document.getElementById('inv-list');
-      const locale = { ru: 'ru-RU', ua: 'uk-UA', en: 'en-US' }[PVO.profile.settings.language] || 'ru-RU';
-      const remainingCost = PVO.INVENTORY_ITEMS.reduce((sum, item) =>
-        sum + (PVO.profile.owned[item.id] ? 0 : item.price), 0);
-      document.getElementById('inventory-economy-remaining').textContent = remainingCost > 0
-        ? PVO.t('inventoryEconomyRemaining', {
-          cost: remainingCost.toLocaleString(locale),
-          kills: Math.ceil(remainingCost / PVO.KILL_REWARDS.standard)
-        })
-        : PVO.t('inventoryComplete');
       list.innerHTML = '';
       PVO.INVENTORY_ITEMS.forEach(item => {
         const isOwned = !!PVO.profile.owned[item.id];
