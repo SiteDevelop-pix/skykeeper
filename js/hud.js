@@ -19,6 +19,7 @@ window.PVO = window.PVO || {};
   const menuMain = document.getElementById('menu-main');
   const panelSettings = document.getElementById('panel-settings');
   const panelInventory = document.getElementById('panel-inventory');
+  const panelQuests = document.getElementById('panel-quests');
   const panelProfile = document.getElementById('panel-profile');
   const panelDifficulty = document.getElementById('panel-difficulty');
   const panelSupport = document.getElementById('panel-support');
@@ -44,10 +45,12 @@ window.PVO = window.PVO || {};
       menuMain.style.display = screen === 'main' ? 'flex' : 'none';
       panelSettings.style.display = screen === 'settings' ? 'block' : 'none';
       panelInventory.style.display = screen === 'inventory' ? 'block' : 'none';
+      panelQuests.style.display = screen === 'quests' ? 'block' : 'none';
       panelProfile.style.display = screen === 'profile' ? 'block' : 'none';
       panelDifficulty.style.display = screen === 'difficulty' ? 'block' : 'none';
       panelSupport.style.display = screen === 'support' ? 'block' : 'none';
       if (screen === 'inventory') PVO.ui.renderInventory();
+      if (screen === 'quests') PVO.quests.render();
       if (screen === 'profile') PVO.ui.renderProfile();
       if (screen === 'support') PVO.ui.renderSupport();
     },
@@ -135,6 +138,7 @@ window.PVO = window.PVO || {};
         btnEndShift.hidden = !PVO.state.missionStarted || PVO.state.dead;
       }
       if (panelInventory.style.display === 'block') PVO.ui.renderInventory();
+      if (panelQuests.style.display === 'block') PVO.quests.render();
       if (panelProfile.style.display === 'block') PVO.ui.renderProfile();
     },
 
@@ -198,6 +202,7 @@ window.PVO = window.PVO || {};
               PVO.profile.dollars -= item.price;
               PVO.profile.owned[item.id] = true;
               PVO.saveProfile();
+              PVO.quests.addProgress('purchases', 1);
               PVO.applyUpgrades();
               PVO.updateMoneyUI();
               PVO.ui.renderInventory();
@@ -342,11 +347,13 @@ window.PVO = window.PVO || {};
       });
       document.getElementById('btn-difficulty-back').addEventListener('click', () => PVO.ui.showMenuScreen('main'));
       document.getElementById('btn-settings').addEventListener('click', () => PVO.ui.showMenuScreen('settings'));
+      document.getElementById('btn-quests').addEventListener('click', () => PVO.ui.showMenuScreen('quests'));
       document.getElementById('btn-inventory').addEventListener('click', () => PVO.ui.showMenuScreen('inventory'));
       document.getElementById('btn-profile').addEventListener('click', () => PVO.ui.showMenuScreen('profile'));
       document.getElementById('btn-support').addEventListener('click', () => PVO.ui.showMenuScreen('support'));
       document.getElementById('btn-settings-back').addEventListener('click', () => PVO.ui.showMenuScreen('main'));
       document.getElementById('btn-inv-back').addEventListener('click', () => PVO.ui.showMenuScreen('main'));
+      document.getElementById('btn-quests-back').addEventListener('click', () => PVO.ui.showMenuScreen('main'));
       document.getElementById('btn-profile-back').addEventListener('click', () => PVO.ui.showMenuScreen('main'));
       document.getElementById('btn-support-back').addEventListener('click', () => PVO.ui.showMenuScreen('main'));
       document.getElementById('btn-death-menu').addEventListener('click', () => {

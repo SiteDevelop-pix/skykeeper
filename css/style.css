@@ -1,10 +1,54 @@
-* { margin: 0; padding: 0; box-sizing: border-box; user-select: none; }
+* { margin: 0; padding: 0; box-sizing: border-box; user-select: none; scrollbar-width: thin; scrollbar-color: #527d61 #101a13; }
+*::-webkit-scrollbar { width: 9px; height: 9px; }
+*::-webkit-scrollbar-track { background: #101a13; border-left: 1px solid rgba(116, 198, 157, .14); }
+*::-webkit-scrollbar-thumb { border: 2px solid #101a13; border-radius: 8px; background: #527d61; }
+*::-webkit-scrollbar-thumb:hover { background: #74c69d; }
 html, body {
   width: 100%; height: 100%; min-height: 100dvh; overflow: hidden;
   background: #0d100e;
   font-family: 'Consolas', 'Courier New', monospace;
   color: #d8f3dc;
 }
+.quest-tabs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-bottom: 12px; }
+.quest-tab {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 40px;
+  padding: 8px 12px; border: 1px solid rgba(116, 198, 157, .35); border-radius: 3px;
+  color: #cfe8d5; background: rgba(20, 35, 24, .82); font: inherit; font-size: 12px;
+  font-weight: 700; cursor: pointer; transition: background .15s ease, border-color .15s ease;
+}
+.quest-tab:hover { border-color: #95d5b2; }
+.quest-tab.active { color: #0d1b12; border-color: #95d5b2; background: #74c69d; }
+.quest-reset {
+  display: flex; align-items: center; gap: 8px; margin-bottom: 10px; padding: 9px 11px;
+  border-left: 2px solid #ffd166; background: rgba(56, 43, 19, .28);
+  color: #cfe8d5; font-size: 11px;
+}
+.quest-reset > i { color: #ffd166; }
+.quest-reset b { margin-left: auto; color: #ffd166; font-size: 13px; font-variant-numeric: tabular-nums; }
+.quest-list { display: grid; gap: 8px; max-height: 56vh; overflow-y: auto; padding-right: 3px; }
+.quest-card {
+  display: grid; grid-template-columns: 38px minmax(0, 1fr) auto; align-items: center; gap: 10px;
+  padding: 11px 12px; border: 1px solid rgba(116, 198, 157, .25);
+  background: rgba(20, 35, 24, .75);
+}
+.quest-card.complete { border-color: rgba(116, 198, 157, .65); }
+.quest-icon {
+  width: 34px; height: 34px; display: grid; place-items: center; border: 1px solid rgba(116, 198, 157, .38);
+  color: #95d5b2; background: rgba(116, 198, 157, .1); font-size: 15px;
+}
+.quest-content { min-width: 0; display: grid; gap: 6px; }
+.quest-title { color: #e9f5db; font-size: 12px; line-height: 1.35; }
+.quest-progress-track { height: 5px; overflow: hidden; background: rgba(255, 255, 255, .1); }
+.quest-progress-track span { display: block; height: 100%; background: #74c69d; transition: width .2s ease; }
+.quest-progress-label { color: #91a99a; font-size: 10px; font-variant-numeric: tabular-nums; }
+.quest-actions { display: grid; justify-items: end; gap: 6px; }
+.quest-reward { color: #ffd166; font-size: 11px; font-weight: 700; white-space: nowrap; }
+.quest-reward i { margin-right: 3px; }
+.quest-claim {
+  min-width: 94px; padding: 7px 10px; border: 1px solid rgba(116, 198, 157, .42); border-radius: 3px;
+  color: #0d1b12; background: #74c69d; font: inherit; font-size: 10px; font-weight: 700; cursor: pointer;
+}
+.quest-claim:disabled { color: #91a99a; border-color: rgba(116, 198, 157, .18); background: rgba(116, 198, 157, .1); cursor: default; }
 #game-canvas { display: block; width: 100vw; height: 100vh; height: 100dvh; }
 
 /* ==================== LOADING SCREEN ==================== */
@@ -233,12 +277,6 @@ body.auth-pending #loading-screen.is-hidden { opacity: 1; visibility: visible; }
   position: absolute; top: 18px; left: 24px; right: 24px;
   display: flex; justify-content: space-between; align-items: center;
 }
-.brand-tag {
-  font-size: 12px; letter-spacing: 2px; color: #95d5b2;
-  background: rgba(12, 22, 15, 0.75);
-  border: 1px solid rgba(116, 198, 157, 0.35);
-  padding: 8px 14px; border-radius: 3px;
-}
 .currency-badge {
   display: flex; align-items: center; gap: 10px;
   background: rgba(12, 22, 15, 0.85);
@@ -309,6 +347,7 @@ body.auth-pending #loading-screen.is-hidden { opacity: 1; visibility: visible; }
   box-shadow: 0 12px 36px rgba(0,0,0,0.65);
 }
 .difficulty-panel { max-width: 900px; max-height: 90vh; overflow-y: auto; }
+.quests-panel { max-width: 760px; max-height: min(82vh, 720px); overflow-y: auto; }
 .support-panel { max-width: 680px; }
 .support-panel { max-height: 92vh; overflow-y: auto; padding: 18px 22px; }
 .support-copy { color: #d7e6da; font-size: 13px; line-height: 1.6; }
@@ -600,6 +639,11 @@ body.auth-pending #loading-screen.is-hidden { opacity: 1; visibility: visible; }
   .auth-card { padding: 24px 18px; }
   .profile-actions { justify-content: stretch; }
   .profile-actions .menu-btn { flex: 1 1 100%; }
+  .quests-panel { max-height: 84vh; max-height: 84dvh; padding: 16px; }
+  .quest-list { max-height: 55vh; max-height: 55dvh; }
+  .quest-card { grid-template-columns: 30px minmax(0, 1fr); gap: 8px; padding: 9px; }
+  .quest-icon { width: 28px; height: 28px; font-size: 13px; }
+  .quest-actions { grid-column: 2; display: flex; align-items: center; justify-content: space-between; }
 }
 
 @media (max-width: 900px) and (pointer: coarse) and (orientation: portrait) {
@@ -610,7 +654,6 @@ body.auth-pending #loading-screen.is-hidden { opacity: 1; visibility: visible; }
   #game-canvas { touch-action: none; }
   #overlay { padding: 10px; }
   #menu-topbar { top: 8px; left: 10px; right: 10px; }
-  .brand-tag { padding: 5px 8px; font-size: 9px; }
   .currency-badge { gap: 5px; padding: 5px 8px; font-size: 13px; }
   .currency-badge span.sub { font-size: 8px; }
   #overlay h1 { margin-bottom: 3px; font-size: 24px; letter-spacing: 3px; }

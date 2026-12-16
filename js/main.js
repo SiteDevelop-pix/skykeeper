@@ -455,12 +455,15 @@
     if (state.missionStarted) state.shiftEarnings += amount;
     PVO.profile.totalKills++;
     PVO.saveProfile();
+    PVO.quests.addProgress('kills', 1);
+    PVO.quests.addProgress('earnings', amount);
     PVO.updateMoneyUI();
     PVO.ui.showRewardPopup(amount);
   }
 
   function registerDroneKill(drone) {
     state.kills++;
+    if (drone.mode === 'attack') PVO.quests.addProgress('attack', 1);
     PVO.ui.triggerHitmarker(true);
     sound.playHit(true);
     awardKillDollars(drone.mode === 'attack' ? PVO.KILL_REWARDS.attack : PVO.KILL_REWARDS.standard);
@@ -468,6 +471,7 @@
 
   function startWave(waveNum) {
     state.wave = waveNum;
+    PVO.quests.addProgress('waves', 1);
     state.dronesToSpawn = 4 + waveNum * 2;
     state.spawnTimer = 1.2;
     PVO.ui.showBanner(PVO.t('waveFound', { wave: waveNum }));
@@ -505,6 +509,7 @@
     detachCameraToWalk(true);
     state.difficulty = selectedDifficulty;
     state.missionStarted = true;
+    PVO.quests.addProgress('missions', 1);
     state.dead = false;
     state.health = 100;
     state.wave = 0;

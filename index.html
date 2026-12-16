@@ -143,7 +143,6 @@
 <!-- ==================== MAIN MENU OVERLAY ==================== -->
 <div id="overlay">
   <div id="menu-topbar">
-    <div class="brand-tag">SKY KEEPER</div>
     <div class="currency-badge">
       <span class="sub"><i class="fa-solid fa-coins ui-icon" aria-hidden="true"></i><span data-i18n="balance">БАЛАНС</span></span>
       <span id="menu-money">$0</span>
@@ -156,6 +155,7 @@
     <div class="menu-buttons">
       <button id="btn-play" class="menu-btn primary"><i class="fa-solid fa-plane-up" aria-hidden="true"></i><span data-i18n="startMission">Начать смену</span></button>
       <button id="btn-end-shift" class="menu-btn danger" hidden><i class="fa-solid fa-flag-checkered" aria-hidden="true"></i><span data-i18n="endShift">Завершить смену</span></button>
+      <button id="btn-quests" class="menu-btn secondary"><i class="fa-solid fa-list-check" aria-hidden="true"></i><span data-i18n="quests">Квесты</span></button>
       <button id="btn-inventory" class="menu-btn secondary"><i class="fa-solid fa-box-open" aria-hidden="true"></i><span data-i18n="inventory">Инвентарь</span></button>
       <button id="btn-profile" class="menu-btn secondary"><i class="fa-solid fa-user" aria-hidden="true"></i><span data-i18n="profile">Профиль</span></button>
       <button id="btn-settings" class="menu-btn secondary"><i class="fa-solid fa-gear" aria-hidden="true"></i><span data-i18n="settings">Настройки</span></button>
@@ -262,6 +262,23 @@
     </div>
   </div>
 
+  <div id="panel-quests" class="modal-panel quests-panel">
+    <h2><i class="fa-solid fa-list-check heading-icon" aria-hidden="true"></i><span data-i18n="quests">Квесты</span></h2>
+    <div class="quest-tabs" role="tablist" aria-label="Квесты" data-i18n-aria-label="quests">
+      <button id="quest-tab-daily" class="quest-tab active" type="button" role="tab" aria-selected="true" aria-controls="quest-list" data-period="daily">
+        <i class="fa-solid fa-sun" aria-hidden="true"></i><span data-i18n="questDaily">Ежедневные</span>
+      </button>
+      <button id="quest-tab-weekly" class="quest-tab" type="button" role="tab" aria-selected="false" aria-controls="quest-list" data-period="weekly">
+        <i class="fa-solid fa-calendar-week" aria-hidden="true"></i><span data-i18n="questWeekly">Еженедельные</span>
+      </button>
+    </div>
+    <div class="quest-reset"><i class="fa-solid fa-clock" aria-hidden="true"></i><span data-i18n="questRefresh">Обновление через</span><b id="quest-timer">24:00:00</b></div>
+    <div id="quest-list" class="quest-list" role="tabpanel" aria-labelledby="quest-tab-daily"></div>
+    <div class="modal-actions">
+      <button id="btn-quests-back" class="menu-btn secondary" style="padding:10px 22px;font-size:13px;"><i class="fa-solid fa-arrow-left" aria-hidden="true"></i><span data-i18n="back">Назад</span></button>
+    </div>
+  </div>
+
   <div id="panel-profile" class="modal-panel">
     <h2><i class="fa-solid fa-user heading-icon" aria-hidden="true"></i><span data-i18n="profileTitle">ПРОФИЛЬ</span></h2>
     <section class="profile-account">
@@ -345,6 +362,7 @@
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
 <script src="js/firebase-config.js"></script>
 <script src="js/config.js"></script>
+<script src="js/quests.js"></script>
 <script src="js/textures.js"></script>
 <script src="js/audio.js?v=2"></script>
 <script src="js/world.js"></script>
