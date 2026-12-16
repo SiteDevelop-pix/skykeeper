@@ -420,18 +420,6 @@ body.auth-pending #loading-screen.is-hidden { opacity: 1; visibility: visible; }
 }
 .language-option.active { color: #0d1b12; background: #74c69d; border-color: #95d5b2; }
 .language-option img { width: 20px; height: 15px; border-radius: 2px; object-fit: cover; }
-.salvo-picker { display: grid; gap: 8px; margin-bottom: 17px; }
-.salvo-picker label { color: #cfe8d5; font-size: 13px; font-weight: 700; }
-.salvo-options { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
-.salvo-option {
-  min-height: 42px; padding: 8px 10px; border: 1px solid rgba(116, 198, 157, .38);
-  border-radius: 3px; background: rgba(20, 35, 24, .82); color: #d8f3dc;
-  font: inherit; font-size: 12px; font-weight: 700; letter-spacing: .5px; cursor: pointer;
-  transition: background .15s ease, border-color .15s ease, transform .15s ease;
-}
-.salvo-option:hover { transform: translateY(-1px); border-color: #95d5b2; }
-.salvo-option.active { color: #101a12; background: #95d5b2; border-color: #c5f0d2; box-shadow: 0 0 14px rgba(116, 198, 157, .22); }
-.salvo-picker small { color: rgba(207, 232, 213, .6); font-size: 10px; }
 .difficulty-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 .difficulty-card {
   min-height: 138px; display: grid; grid-template-columns: 54px 1fr; grid-template-rows: auto 1fr;
@@ -771,11 +759,6 @@ body.auth-pending #loading-screen.is-hidden { opacity: 1; visibility: visible; }
   .difficulty-logo { width: 34px; height: 34px; font-size: 16px; }
   .difficulty-card b { font-size: 12px; }
   .difficulty-card > span:last-child { font-size: 9px; line-height: 1.25; }
-  .salvo-picker { gap: 5px; margin-bottom: 8px; }
-  .salvo-options { gap: 5px; }
-  .salvo-option { min-height: 31px; padding: 5px; font-size: 10px; }
-  .salvo-picker label { font-size: 10px; }
-  .salvo-picker small { font-size: 8px; }
   .setting-row { margin-bottom: 7px; font-size: 10px; }
   .setting-row input[type="range"], .setting-row select { width: 130px; }
   .inv-grid { max-height: 38dvh; gap: 6px; margin-bottom: 8px; }

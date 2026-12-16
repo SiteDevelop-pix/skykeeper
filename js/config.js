@@ -21,8 +21,7 @@ window.PVO = window.PVO || {};
       quality: 'high',
       drawDistance: 'far',
       language: 'ru',
-      difficulty: 'medium',
-      salvos: 10
+      difficulty: 'medium'
     }
   };
 
@@ -32,6 +31,7 @@ window.PVO = window.PVO || {};
       if (!raw) return JSON.parse(JSON.stringify(defaultProfile));
       const parsed = JSON.parse(raw);
       const settings = Object.assign({}, defaultProfile.settings, parsed.settings || {});
+      delete settings.salvos;
       const savedAmmoStock = parsed.ammoStock && typeof parsed.ammoStock === 'object' && !Array.isArray(parsed.ammoStock)
         ? Object.fromEntries(Object.entries(parsed.ammoStock)
           .filter(([, count]) => Number.isFinite(count) && count > 0)
@@ -39,8 +39,6 @@ window.PVO = window.PVO || {};
         : Object.assign({}, defaultProfile.ammoStock);
       if (!['ru', 'ua', 'en'].includes(settings.language)) settings.language = defaultProfile.settings.language;
       if (!['easy', 'medium', 'hard', 'dangerous'].includes(settings.difficulty)) settings.difficulty = defaultProfile.settings.difficulty;
-      if (![3, 5, 10, 15].includes(Number(settings.salvos))) settings.salvos = defaultProfile.settings.salvos;
-      settings.salvos = Number(settings.salvos);
       return {
         dollars: typeof parsed.dollars === 'number' ? parsed.dollars : 0,
         totalKills: typeof parsed.totalKills === 'number' ? parsed.totalKills : 0,
@@ -96,8 +94,8 @@ window.PVO = window.PVO || {};
       ammoOpenShop: 'К боеприпасам',
       ammoTracer: 'Трассерные',
       ammoBuy: 'Купить',
-      ammoQuantityToBuy: 'Количество к покупке: ${caliber}',
-      ammoTotalPrice: 'Итого: $${total}',
+      ammoQuantityToBuy: 'Количество к покупке: {caliber}',
+      ammoTotalPrice: 'Итого: ${total}',
       ammoQuantity: 'В наличии: {count}',
       ammoPriceEach: '${price} за шт.',
       ammoSelect: 'Выбрать',
@@ -134,12 +132,6 @@ window.PVO = window.PVO || {};
       languageUa: 'Українська',
       languageRu: 'Русский',
       languageEn: 'English',
-      salvos: 'Количество залпов',
-      salvosHint: 'Один залп — 10 выстрелов. Больше залпов — больше боезапас.',
-      salvos3: '3 залпа',
-      salvos5: '5 залпов',
-      salvos10: '10 залпов',
-      salvos15: '15 залпов',
       back: 'Назад',
       profileTitle: 'ПРОФИЛЬ',
       profileKills: 'Сбито целей',
@@ -288,8 +280,8 @@ window.PVO = window.PVO || {};
       ammoOpenShop: 'До боєприпасів',
       ammoTracer: 'Трасерні',
       ammoBuy: 'Купити',
-      ammoQuantityToBuy: 'Кількість до купівлі: ${caliber}',
-      ammoTotalPrice: 'Разом: $${total}',
+      ammoQuantityToBuy: 'Кількість до купівлі: {caliber}',
+      ammoTotalPrice: 'Разом: ${total}',
       ammoQuantity: 'У наявності: {count}',
       ammoPriceEach: '${price} за шт.',
       ammoSelect: 'Обрати',
@@ -326,12 +318,6 @@ window.PVO = window.PVO || {};
       languageUa: 'Українська',
       languageRu: 'Російська',
       languageEn: 'Англійська',
-      salvos: 'Кількість залпів',
-      salvosHint: 'Один залп — 10 пострілів. Більше залпів — більше боєзапасу.',
-      salvos3: '3 залпи',
-      salvos5: '5 залпів',
-      salvos10: '10 залпів',
-      salvos15: '15 залпів',
       back: 'Назад',
       profileTitle: 'ПРОФІЛЬ',
       profileKills: 'Збито цілей',
@@ -480,8 +466,8 @@ window.PVO = window.PVO || {};
       ammoOpenShop: 'Open ammunition shop',
       ammoTracer: 'Tracer',
       ammoBuy: 'Buy',
-      ammoQuantityToBuy: 'Quantity to buy: ${caliber}',
-      ammoTotalPrice: 'Total: $${total}',
+      ammoQuantityToBuy: 'Quantity to buy: {caliber}',
+      ammoTotalPrice: 'Total: ${total}',
       ammoQuantity: 'In stock: {count}',
       ammoPriceEach: '${price} each',
       ammoSelect: 'Select',
@@ -518,12 +504,6 @@ window.PVO = window.PVO || {};
       languageUa: 'Ukrainian',
       languageRu: 'Russian',
       languageEn: 'English',
-      salvos: 'Number of salvos',
-      salvosHint: 'One salvo is 10 shots. More salvos mean more ammunition.',
-      salvos3: '3 salvos',
-      salvos5: '5 salvos',
-      salvos10: '10 salvos',
-      salvos15: '15 salvos',
       back: 'Back',
       profileTitle: 'PROFILE',
       profileKills: 'Targets destroyed',

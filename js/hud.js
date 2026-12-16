@@ -253,7 +253,6 @@ window.PVO = window.PVO || {};
       const setInvert = document.getElementById('set-invert');
       const setQuality = document.getElementById('set-quality');
       const setDistance = document.getElementById('set-distance');
-      const salvoButtons = document.querySelectorAll('.salvo-option');
       const languageButtons = document.querySelectorAll('.language-option');
 
       setSens.value = PVO.profile.settings.sensitivity;
@@ -265,12 +264,6 @@ window.PVO = window.PVO || {};
       setInvert.checked = !!PVO.profile.settings.invertY;
       setQuality.value = PVO.profile.settings.quality;
       setDistance.value = PVO.profile.settings.drawDistance;
-      salvoButtons.forEach(button => {
-        const selected = Number(button.dataset.salvos) === Number(PVO.profile.settings.salvos);
-        button.classList.toggle('active', selected);
-        button.setAttribute('aria-pressed', selected ? 'true' : 'false');
-      });
-
       PVO.updateMoneyUI();
 
       setSens.addEventListener('input', () => {
@@ -299,15 +292,6 @@ window.PVO = window.PVO || {};
         PVO.saveProfile();
         PVO.applyViewDistance();
       });
-      salvoButtons.forEach(button => button.addEventListener('click', () => {
-        PVO.profile.settings.salvos = Number(button.dataset.salvos);
-        PVO.saveProfile();
-        salvoButtons.forEach(option => {
-          const selected = option === button;
-          option.classList.toggle('active', selected);
-          option.setAttribute('aria-pressed', selected ? 'true' : 'false');
-        });
-      }));
       languageButtons.forEach(button => button.addEventListener('click', () => {
         PVO.profile.settings.language = button.dataset.language;
         PVO.saveProfile();

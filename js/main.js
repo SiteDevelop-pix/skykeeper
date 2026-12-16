@@ -525,8 +525,6 @@
     if (!ammoType) return false;
     const availableAmmo = Math.max(0, Math.floor(PVO.profile.ammoStock[ammoType.id] || 0));
     if (availableAmmo <= 0) return false;
-    const savedSalvos = Number(PVO.profile.settings.salvos);
-    const selectedSalvos = [3, 5, 10, 15].includes(savedSalvos) ? savedSalvos : 10;
     clearMissionEntities();
     detachCameraToWalk(true);
     state.difficulty = selectedDifficulty;
@@ -550,8 +548,7 @@
     const hasBelt400 = !!PVO.profile.owned.belt400;
     const hasBelt300 = !!PVO.profile.owned.belt300;
     state.maxAmmo = hasBelt400 ? 400 : hasBelt300 ? 300 : 200;
-    const bonusRounds = hasBelt400 ? 100 : hasBelt300 ? 50 : 0;
-    const missionAmmo = Math.min(availableAmmo, selectedSalvos * 10 + bonusRounds);
+    const missionAmmo = availableAmmo;
     state.ammoType = ammoType.id;
     state.ammo = Math.min(missionAmmo, state.maxAmmo);
     state.reserveAmmo = Math.max(0, missionAmmo - state.ammo);
