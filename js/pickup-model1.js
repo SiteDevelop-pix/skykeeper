@@ -3,24 +3,24 @@ window.PVO = window.PVO || {};
 (function (PVO) {
   'use strict';
 
-  // Генератор и кэш 4K (4096x4096) PBR-текстур для максимальной чёткости деталей вблизи
-  function getOrCreate4KPickupTextures() {
-    if (PVO._pickup4kTextures) {
-      return PVO._pickup4kTextures;
+  // Лёгкие процедурные PBR-текстуры (без тяжёлых 4096x4096 холстов и лишних mipmap-проходов)
+  function getOrCreateLightweightPickupTextures() {
+    if (PVO._pickupLightweightTextures) {
+      return PVO._pickupLightweightTextures;
     }
 
-    const SIZE_4K = 4096;
-    const TILE = 512;
+    const TEX_SIZE = 256;
+    const TILE = 64;
 
     function configureTex(canvas, repeatX, repeatY, isSRGB) {
       const tex = new THREE.CanvasTexture(canvas);
       tex.wrapS = THREE.RepeatWrapping;
       tex.wrapT = THREE.RepeatWrapping;
       tex.repeat.set(repeatX || 1, repeatY || 1);
-      tex.anisotropy = 16;
-      tex.minFilter = THREE.LinearMipmapLinearFilter;
+      tex.anisotropy = 2;
+      tex.minFilter = THREE.LinearFilter;
       tex.magFilter = THREE.LinearFilter;
-      tex.generateMipmaps = true;
+      tex.generateMipmaps = false;
       if (isSRGB && THREE.SRGBColorSpace) {
         tex.colorSpace = THREE.SRGBColorSpace;
       }
@@ -28,56 +28,52 @@ window.PVO = window.PVO || {};
       return tex;
     }
 
-    // Детерминированный ГПСЧ для воспроизводимого рисунка камуфляжа и царапин
     let seed = 133742;
     function rand() {
       seed = (seed * 1664525 + 1013904223) >>> 0;
       return seed / 4294967296;
     }
 
-    // 1. 4K Тактический камуфляж + микроцарапины и заклёпки (Diffuse + Bump + Roughness)
+    // 1. Тактический камуфляж + царапины (Diffuse + Bump + Roughness)
     const paintDiffCanvas = document.createElement('canvas');
-    paintDiffCanvas.width = SIZE_4K;
-    paintDiffCanvas.height = SIZE_4K;
+    paintDiffCanvas.width = TEX_SIZE;
+    paintDiffCanvas.height = TEX_SIZE;
     const pCtx = paintDiffCanvas.getContext('2d');
 
     const paintBumpCanvas = document.createElement('canvas');
-    paintBumpCanvas.width = SIZE_4K;
-    paintBumpCanvas.height = SIZE_4K;
+    paintBumpCanvas.width = TEX_SIZE;
+    paintBumpCanvas.height = TEX_SIZE;
     const pbCtx = paintBumpCanvas.getContext('2d');
 
     const paintRoughCanvas = document.createElement('canvas');
-    paintRoughCanvas.width = SIZE_4K;
-    paintRoughCanvas.height = SIZE_4K;
+    paintRoughCanvas.width = TEX_SIZE;
+    paintRoughCanvas.height = TEX_SIZE;
     const prCtx = paintRoughCanvas.getContext('2d');
 
-    // Базовый оливково-хаки цвет
     pCtx.fillStyle = '#3f4a36';
-    pCtx.fillRect(0, 0, SIZE_4K, SIZE_4K);
+    pCtx.fillRect(0, 0, TEX_SIZE, TEX_SIZE);
     pbCtx.fillStyle = '#808080';
-    pbCtx.fillRect(0, 0, SIZE_4K, SIZE_4K);
+    pbCtx.fillRect(0, 0, TEX_SIZE, TEX_SIZE);
     prCtx.fillStyle = '#9e9e9e';
-    prCtx.fillRect(0, 0, SIZE_4K, SIZE_4K);
+    prCtx.fillRect(0, 0, TEX_SIZE, TEX_SIZE);
 
-    // Пятна многослойного камуфляжа
     const camoPalette = ['#2d3527', '#4e5940', '#232820', '#5a6149', '#353d2e'];
-    for (let i = 0; i < 240; i++) {
-      const cx = rand() * SIZE_4K;
-      const cy = rand() * SIZE_4K;
-      const rx = 140 + rand() * 380;
-      const ry = 90 + rand() * 260;
+    for (let i = 0; i < 36; i++) {
+      const cx = rand() * TEX_SIZE;
+      const cy = rand() * TEX_SIZE;
+      const rx = 14 + rand() * 34;
+      const ry = 10 + rand() * 24;
       const rot = rand() * Math.PI * 2;
       const col = camoPalette[Math.floor(rand() * camoPalette.length)];
 
-      // Рисуем с повторением на границах для бесшовности
-      for (let ox = -SIZE_4K; ox <= SIZE_4K; ox += SIZE_4K) {
-        for (let oy = -SIZE_4K; oy <= SIZE_4K; oy += SIZE_4K) {
-          if (cx + ox < -600 || cx + ox > SIZE_4K + 600 || cy + oy < -600 || cy + oy > SIZE_4K + 600) continue;
+      for (let ox = -TEX_SIZE; ox <= TEX_SIZE; ox += TEX_SIZE) {
+        for (let oy = -TEX_SIZE; oy <= TEX_SIZE; oy += TEX_SIZE) {
+          if (cx + ox < -50 || cx + ox > TEX_SIZE + 50 || cy + oy < -50 || cy + oy > TEX_SIZE + 50) continue;
           pCtx.save();
           pCtx.translate(cx + ox, cy + oy);
           pCtx.rotate(rot);
           pCtx.beginPath();
-          const pts = 9;
+          const pts = 7;
           for (let k = 0; k < pts; k++) {
             const a = (k / pts) * Math.PI * 2;
             const rMod = 0.72 + 0.45 * Math.sin(k * 2.3 + i);
@@ -94,7 +90,6 @@ window.PVO = window.PVO || {};
       }
     }
 
-    // Микрозерно краски через тайл 512x512
     const grainTile = document.createElement('canvas');
     grainTile.width = TILE;
     grainTile.height = TILE;
@@ -110,245 +105,239 @@ window.PVO = window.PVO || {};
     gCtx.putImageData(gImg, 0, 0);
     const grainPattern = pCtx.createPattern(grainTile, 'repeat');
     pCtx.fillStyle = grainPattern;
-    pCtx.fillRect(0, 0, SIZE_4K, SIZE_4K);
+    pCtx.fillRect(0, 0, TEX_SIZE, TEX_SIZE);
     pbCtx.fillStyle = grainPattern;
-    pbCtx.fillRect(0, 0, SIZE_4K, SIZE_4K);
+    pbCtx.fillRect(0, 0, TEX_SIZE, TEX_SIZE);
 
-    // Боевые потёртости, царапины до металла и грязевые брызги
-    for (let i = 0; i < 650; i++) {
-      const x1 = rand() * SIZE_4K;
-      const y1 = rand() * SIZE_4K;
-      const len = 18 + rand() * 140;
+    for (let i = 0; i < 72; i++) {
+      const x1 = rand() * TEX_SIZE;
+      const y1 = rand() * TEX_SIZE;
+      const len = 3 + rand() * 14;
       const ang = (rand() - 0.5) * 0.6;
       const x2 = x1 + Math.cos(ang) * len;
       const y2 = y1 + Math.sin(ang) * len;
 
       pCtx.strokeStyle = rand() > 0.35 ? 'rgba(135, 145, 138, 0.24)' : 'rgba(30, 34, 28, 0.32)';
-      pCtx.lineWidth = 1.2 + rand() * 2.4;
+      pCtx.lineWidth = 1.0 + rand() * 1.2;
       pCtx.beginPath();
       pCtx.moveTo(x1, y1);
       pCtx.lineTo(x2, y2);
       pCtx.stroke();
 
       pbCtx.strokeStyle = 'rgba(45, 45, 45, 0.55)';
-      pbCtx.lineWidth = 2.0;
+      pbCtx.lineWidth = 1.2;
       pbCtx.beginPath();
       pbCtx.moveTo(x1, y1);
       pbCtx.lineTo(x2, y2);
       pbCtx.stroke();
 
       prCtx.strokeStyle = 'rgba(70, 70, 70, 0.5)';
-      prCtx.lineWidth = 2.5;
+      prCtx.lineWidth = 1.4;
       prCtx.beginPath();
       prCtx.moveTo(x1, y1);
       prCtx.lineTo(x2, y2);
       prCtx.stroke();
     }
 
-    // Технологические швы и заклёпки
     pCtx.strokeStyle = 'rgba(20, 24, 18, 0.42)';
-    pCtx.lineWidth = 4;
+    pCtx.lineWidth = 1.5;
     pbCtx.strokeStyle = 'rgba(35, 35, 35, 0.75)';
-    pbCtx.lineWidth = 5;
-    for (let g = 512; g < SIZE_4K; g += 1024) {
+    pbCtx.lineWidth = 2.0;
+    for (let g = 32; g < TEX_SIZE; g += 64) {
       pCtx.beginPath();
       pCtx.moveTo(g, 0);
-      pCtx.lineTo(g, SIZE_4K);
+      pCtx.lineTo(g, TEX_SIZE);
       pCtx.stroke();
 
       pbCtx.beginPath();
       pbCtx.moveTo(g, 0);
-      pbCtx.lineTo(g, SIZE_4K);
+      pbCtx.lineTo(g, TEX_SIZE);
       pbCtx.stroke();
 
-      for (let r = 64; r < SIZE_4K; r += 128) {
+      for (let r = 8; r < TEX_SIZE; r += 16) {
         pbCtx.fillStyle = '#d4d4d4';
         pbCtx.beginPath();
-        pbCtx.arc(g - 18, r, 5, 0, Math.PI * 2);
-        pbCtx.arc(g + 18, r, 5, 0, Math.PI * 2);
+        pbCtx.arc(g - 2, r, 1.2, 0, Math.PI * 2);
+        pbCtx.arc(g + 2, r, 1.2, 0, Math.PI * 2);
         pbCtx.fill();
       }
     }
 
-    // 2. 4K Глубокий чёрный внедорожный протектор (Mud-Terrain)
+    // 2. Внедорожный протектор (Mud-Terrain)
     const tireDiffCanvas = document.createElement('canvas');
-    tireDiffCanvas.width = SIZE_4K;
-    tireDiffCanvas.height = SIZE_4K;
+    tireDiffCanvas.width = TEX_SIZE;
+    tireDiffCanvas.height = TEX_SIZE;
     const tdCtx = tireDiffCanvas.getContext('2d');
 
     const tireBumpCanvas = document.createElement('canvas');
-    tireBumpCanvas.width = SIZE_4K;
-    tireBumpCanvas.height = SIZE_4K;
+    tireBumpCanvas.width = TEX_SIZE;
+    tireBumpCanvas.height = TEX_SIZE;
     const tbCtx = tireBumpCanvas.getContext('2d');
 
     tdCtx.fillStyle = '#0d0f11';
-    tdCtx.fillRect(0, 0, SIZE_4K, SIZE_4K);
+    tdCtx.fillRect(0, 0, TEX_SIZE, TEX_SIZE);
     tbCtx.fillStyle = '#1e1e1e';
-    tbCtx.fillRect(0, 0, SIZE_4K, SIZE_4K);
+    tbCtx.fillRect(0, 0, TEX_SIZE, TEX_SIZE);
 
-    const rows = 32;
-    const rowH = SIZE_4K / rows;
+    const rows = 16;
+    const rowH = TEX_SIZE / rows;
     for (let r = 0; r < rows; r++) {
       const y = r * rowH;
       const stagger = (r % 2) * (rowH * 0.45);
 
-      // Левые и правые шашки протектора (ёлочка)
       [
-        { x: 180, w: 1550, skew: 190 },
-        { x: 2360, w: 1550, skew: -190 }
+        { x: 11, w: 97, skew: 12 },
+        { x: 148, w: 97, skew: -12 }
       ].forEach((side) => {
         tdCtx.fillStyle = '#181b1f';
         tbCtx.fillStyle = '#efefef';
 
         tdCtx.beginPath();
-        tdCtx.moveTo(side.x, y + 14 + stagger * 0.2);
-        tdCtx.lineTo(side.x + side.w, y + 14 + side.skew);
-        tdCtx.lineTo(side.x + side.w, y + rowH - 18 + side.skew);
-        tdCtx.lineTo(side.x, y + rowH - 18 + stagger * 0.2);
+        tdCtx.moveTo(side.x, y + 1 + stagger * 0.2);
+        tdCtx.lineTo(side.x + side.w, y + 1 + side.skew);
+        tdCtx.lineTo(side.x + side.w, y + rowH - 1.5 + side.skew);
+        tdCtx.lineTo(side.x, y + rowH - 1.5 + stagger * 0.2);
         tdCtx.closePath();
         tdCtx.fill();
 
         tbCtx.beginPath();
-        tbCtx.moveTo(side.x, y + 14 + stagger * 0.2);
-        tbCtx.lineTo(side.x + side.w, y + 14 + side.skew);
-        tbCtx.lineTo(side.x + side.w, y + rowH - 18 + side.skew);
-        tbCtx.lineTo(side.x, y + rowH - 18 + stagger * 0.2);
+        tbCtx.moveTo(side.x, y + 1 + stagger * 0.2);
+        tbCtx.lineTo(side.x + side.w, y + 1 + side.skew);
+        tbCtx.lineTo(side.x + side.w, y + rowH - 1.5 + side.skew);
+        tbCtx.lineTo(side.x, y + rowH - 1.5 + stagger * 0.2);
         tbCtx.closePath();
         tbCtx.fill();
 
-        // Ламели (тонкие прорези на шашках)
         tbCtx.strokeStyle = '#3a3a3a';
-        tbCtx.lineWidth = 6;
+        tbCtx.lineWidth = 1.2;
         tbCtx.beginPath();
-        tbCtx.moveTo(side.x + 120, y + rowH * 0.5);
-        tbCtx.lineTo(side.x + side.w - 120, y + rowH * 0.5 + side.skew * 0.85);
+        tbCtx.moveTo(side.x + 8, y + rowH * 0.5);
+        tbCtx.lineTo(side.x + side.w - 8, y + rowH * 0.5 + side.skew * 0.85);
         tbCtx.stroke();
       });
 
-      // Центральные грунтозацепы
-      const cx = r % 2 === 0 ? 1790 : 1960;
+      const cx = r % 2 === 0 ? 112 : 122;
       tdCtx.fillStyle = '#1a1d21';
-      tdCtx.fillRect(cx, y + 16, 340, rowH - 30);
+      tdCtx.fillRect(cx, y + 1, 21, rowH - 2);
       tbCtx.fillStyle = '#f5f5f5';
-      tbCtx.fillRect(cx, y + 16, 340, rowH - 30);
+      tbCtx.fillRect(cx, y + 1, 21, rowH - 2);
     }
 
-    // 3. 4K Воронёный металл / сатиновый чёрный сплав (для дисков, бамперов, пулемёта)
+    // 3. Воронёный металл / сатиновый чёрный сплав
     const metalDiffCanvas = document.createElement('canvas');
-    metalDiffCanvas.width = SIZE_4K;
-    metalDiffCanvas.height = SIZE_4K;
+    metalDiffCanvas.width = TEX_SIZE;
+    metalDiffCanvas.height = TEX_SIZE;
     const mdCtx = metalDiffCanvas.getContext('2d');
 
     const metalBumpCanvas = document.createElement('canvas');
-    metalBumpCanvas.width = SIZE_4K;
-    metalBumpCanvas.height = SIZE_4K;
+    metalBumpCanvas.width = TEX_SIZE;
+    metalBumpCanvas.height = TEX_SIZE;
     const mbCtx = metalBumpCanvas.getContext('2d');
 
     mdCtx.fillStyle = '#1f2327';
-    mdCtx.fillRect(0, 0, SIZE_4K, SIZE_4K);
+    mdCtx.fillRect(0, 0, TEX_SIZE, TEX_SIZE);
     mbCtx.fillStyle = '#808080';
-    mbCtx.fillRect(0, 0, SIZE_4K, SIZE_4K);
+    mbCtx.fillRect(0, 0, TEX_SIZE, TEX_SIZE);
 
-    // Направленная шлифовка металла
-    for (let i = 0; i < 3200; i++) {
-      const y = rand() * SIZE_4K;
-      const x = rand() * SIZE_4K;
-      const w = 80 + rand() * 520;
+    for (let i = 0; i < 240; i++) {
+      const y = rand() * TEX_SIZE;
+      const x = rand() * TEX_SIZE;
+      const w = 10 + rand() * 45;
       const bright = rand() > 0.5;
       mdCtx.fillStyle = bright ? 'rgba(255,255,255,0.03)' : 'rgba(0,0,0,0.06)';
-      mdCtx.fillRect(x, y, w, 2);
+      mdCtx.fillRect(x, y, w, 1);
       mbCtx.fillStyle = bright ? 'rgba(210,210,210,0.08)' : 'rgba(50,50,50,0.08)';
-      mbCtx.fillRect(x, y, w, 2);
+      mbCtx.fillRect(x, y, w, 1);
     }
 
-    // 4. 4K Защитное покрытие кузова (Raptor Liner + рифлёный алюминий)
+    // 4. Защитное покрытие кузова
     const bedDiffCanvas = document.createElement('canvas');
-    bedDiffCanvas.width = SIZE_4K;
-    bedDiffCanvas.height = SIZE_4K;
+    bedDiffCanvas.width = TEX_SIZE;
+    bedDiffCanvas.height = TEX_SIZE;
     const bdCtx = bedDiffCanvas.getContext('2d');
 
     const bedBumpCanvas = document.createElement('canvas');
-    bedBumpCanvas.width = SIZE_4K;
-    bedBumpCanvas.height = SIZE_4K;
+    bedBumpCanvas.width = TEX_SIZE;
+    bedBumpCanvas.height = TEX_SIZE;
     const bbCtx = bedBumpCanvas.getContext('2d');
 
     bdCtx.fillStyle = '#16181a';
-    bdCtx.fillRect(0, 0, SIZE_4K, SIZE_4K);
+    bdCtx.fillRect(0, 0, TEX_SIZE, TEX_SIZE);
     bbCtx.fillStyle = '#606060';
-    bbCtx.fillRect(0, 0, SIZE_4K, SIZE_4K);
+    bbCtx.fillRect(0, 0, TEX_SIZE, TEX_SIZE);
 
-    const step = 64;
-    for (let y = 0; y < SIZE_4K; y += step) {
-      for (let x = 0; x < SIZE_4K; x += step) {
+    const step = 16;
+    for (let y = 0; y < TEX_SIZE; y += step) {
+      for (let x = 0; x < TEX_SIZE; x += step) {
         const diag = ((x + y) / step) % 2 === 0;
         bdCtx.save();
         bdCtx.translate(x + step * 0.5, y + step * 0.5);
         bdCtx.rotate(diag ? Math.PI / 4 : -Math.PI / 4);
         bdCtx.fillStyle = '#24282c';
-        bdCtx.fillRect(-18, -5, 36, 10);
+        bdCtx.fillRect(-4.5, -1.25, 9, 2.5);
         bdCtx.restore();
 
         bbCtx.save();
         bbCtx.translate(x + step * 0.5, y + step * 0.5);
         bbCtx.rotate(diag ? Math.PI / 4 : -Math.PI / 4);
         bbCtx.fillStyle = '#e6e6e6';
-        bbCtx.fillRect(-18, -5, 36, 10);
+        bbCtx.fillRect(-4.5, -1.25, 9, 2.5);
         bbCtx.restore();
       }
     }
 
-    // 5. 4K Ткань Cordura и перфорированная кожа салона
+    // 5. Ткань салона
     const seatDiffCanvas = document.createElement('canvas');
-    seatDiffCanvas.width = SIZE_4K;
-    seatDiffCanvas.height = SIZE_4K;
+    seatDiffCanvas.width = TEX_SIZE;
+    seatDiffCanvas.height = TEX_SIZE;
     const sdCtx = seatDiffCanvas.getContext('2d');
 
     const seatBumpCanvas = document.createElement('canvas');
-    seatBumpCanvas.width = SIZE_4K;
-    seatBumpCanvas.height = SIZE_4K;
+    seatBumpCanvas.width = TEX_SIZE;
+    seatBumpCanvas.height = TEX_SIZE;
     const sbCtx = seatBumpCanvas.getContext('2d');
 
     sdCtx.fillStyle = '#25292b';
-    sdCtx.fillRect(0, 0, SIZE_4K, SIZE_4K);
+    sdCtx.fillRect(0, 0, TEX_SIZE, TEX_SIZE);
     sbCtx.fillStyle = '#757575';
-    sbCtx.fillRect(0, 0, SIZE_4K, SIZE_4K);
+    sbCtx.fillRect(0, 0, TEX_SIZE, TEX_SIZE);
 
     const weaveTile = document.createElement('canvas');
-    weaveTile.width = 64;
-    weaveTile.height = 64;
+    weaveTile.width = 16;
+    weaveTile.height = 16;
     const wCtx = weaveTile.getContext('2d');
     wCtx.fillStyle = '#2e3336';
-    wCtx.fillRect(0, 0, 30, 30);
-    wCtx.fillRect(32, 32, 30, 30);
+    wCtx.fillRect(0, 0, 7.5, 7.5);
+    wCtx.fillRect(8, 8, 7.5, 7.5);
     wCtx.fillStyle = '#1b1e20';
-    wCtx.fillRect(32, 0, 30, 30);
-    wCtx.fillRect(0, 32, 30, 30);
+    wCtx.fillRect(8, 0, 7.5, 7.5);
+    wCtx.fillRect(0, 8, 7.5, 7.5);
 
     const weavePat = sdCtx.createPattern(weaveTile, 'repeat');
     sdCtx.fillStyle = weavePat;
-    sdCtx.fillRect(0, 0, SIZE_4K, SIZE_4K);
+    sdCtx.fillRect(0, 0, TEX_SIZE, TEX_SIZE);
     sbCtx.fillStyle = weavePat;
-    sbCtx.fillRect(0, 0, SIZE_4K, SIZE_4K);
+    sbCtx.fillRect(0, 0, TEX_SIZE, TEX_SIZE);
 
-    // 6. 4K Армейские патронные ящики со штампами 12.7x108
+    // 6. Армейские ящики с маркировкой 12.7x108
     const crateDiffCanvas = document.createElement('canvas');
-    crateDiffCanvas.width = SIZE_4K;
-    crateDiffCanvas.height = SIZE_4K;
+    crateDiffCanvas.width = TEX_SIZE;
+    crateDiffCanvas.height = TEX_SIZE;
     const cdCtx = crateDiffCanvas.getContext('2d');
 
     cdCtx.fillStyle = '#474f35';
-    cdCtx.fillRect(0, 0, SIZE_4K, SIZE_4K);
+    cdCtx.fillRect(0, 0, TEX_SIZE, TEX_SIZE);
     cdCtx.strokeStyle = '#272c1d';
-    cdCtx.lineWidth = 28;
-    cdCtx.strokeRect(40, 40, SIZE_4K - 80, SIZE_4K - 80);
+    cdCtx.lineWidth = 3;
+    cdCtx.strokeRect(4, 4, TEX_SIZE - 8, TEX_SIZE - 8);
     cdCtx.fillStyle = '#d6cf9e';
-    cdCtx.font = 'bold 260px monospace';
+    cdCtx.font = 'bold 20px monospace';
     cdCtx.textAlign = 'center';
-    cdCtx.fillText('12.7 x 108 MM', SIZE_4K * 0.5, SIZE_4K * 0.44);
-    cdCtx.font = 'bold 170px monospace';
-    cdCtx.fillText('API-T / PVO-DEFENSE', SIZE_4K * 0.5, SIZE_4K * 0.62);
+    cdCtx.fillText('12.7 x 108 MM', TEX_SIZE * 0.5, TEX_SIZE * 0.44);
+    cdCtx.font = 'bold 13px monospace';
+    cdCtx.fillText('API-T / PVO-DEFENSE', TEX_SIZE * 0.5, TEX_SIZE * 0.62);
 
-    PVO._pickup4kTextures = {
+    PVO._pickupLightweightTextures = {
       paintDiff: configureTex(paintDiffCanvas, 0.55, 0.55, true),
       paintBump: configureTex(paintBumpCanvas, 0.55, 0.55, false),
       paintRough: configureTex(paintRoughCanvas, 0.55, 0.55, false),
@@ -363,7 +352,7 @@ window.PVO = window.PVO || {};
       crateDiff: configureTex(crateDiffCanvas, 1, 1, true)
     };
 
-    return PVO._pickup4kTextures;
+    return PVO._pickupLightweightTextures;
   }
 
   PVO.createPickupModel1 = function (options) {
@@ -374,7 +363,7 @@ window.PVO = window.PVO || {};
       pickupTextures: pTex = {}
     } = options || {};
 
-    const tex4k = getOrCreate4KPickupTextures();
+    const texLite = getOrCreateLightweightPickupTextures();
 
     // Безопасные хелперы размещения примитивов
     const addBox = options && options.addBox
@@ -552,7 +541,7 @@ window.PVO = window.PVO || {};
       const R = 0.43;
       const W = 0.29;
 
-      // 1. Чёрная внедорожная шина с 4K текстурой протектора
+      // 1. Чёрная внедорожная шина с текстурой протектора
       const tireGeo = new THREE.CylinderGeometry(R, R, W, 40, 1, true);
       tireGeo.rotateZ(Math.PI / 2);
       const tire = new THREE.Mesh(tireGeo, tireMat);
@@ -1093,33 +1082,33 @@ window.PVO = window.PVO || {};
       scene.add(pickupGroup);
     }
 
-    // ==================== МАТЕРИАЛЫ С 4K PBR-ТЕКСТУРАМИ ====================
+    // ==================== МАТЕРИАЛЫ С ЛЁГКИМИ PBR-ТЕКСТУРАМИ ====================
     const camoMat = new THREE.MeshStandardMaterial({
-      map: tex4k.paintDiff,
-      bumpMap: tex4k.paintBump,
+      map: texLite.paintDiff,
+      bumpMap: texLite.paintBump,
       bumpScale: 0.012,
-      roughnessMap: tex4k.paintRough,
+      roughnessMap: texLite.paintRough,
       roughness: 0.56,
       metalness: 0.28
     });
     const darkMetalMat = new THREE.MeshStandardMaterial({
-      map: tex4k.metalDiff,
-      bumpMap: tex4k.metalBump,
+      map: texLite.metalDiff,
+      bumpMap: texLite.metalBump,
       bumpScale: 0.008,
       color: 0x22262a,
       roughness: 0.34,
       metalness: 0.84
     });
     const chassisSteelMat = new THREE.MeshStandardMaterial({
-      map: tex4k.metalDiff,
+      map: texLite.metalDiff,
       color: 0x181b1e,
       roughness: 0.54,
       metalness: 0.72
     });
     // Чёрные кованые диски колёс
     const alloyRimMat = new THREE.MeshStandardMaterial({
-      map: tex4k.metalDiff,
-      bumpMap: tex4k.metalBump,
+      map: texLite.metalDiff,
+      bumpMap: texLite.metalBump,
       bumpScale: 0.006,
       color: 0x15181c,
       roughness: 0.32,
@@ -1147,8 +1136,8 @@ window.PVO = window.PVO || {};
     });
     // Глубокий чёрный цвет шин и расширителей
     const tireTreadMat = new THREE.MeshStandardMaterial({
-      map: tex4k.tireDiff,
-      bumpMap: tex4k.tireBump,
+      map: texLite.tireDiff,
+      bumpMap: texLite.tireBump,
       bumpScale: 0.032,
       color: 0x141619,
       roughness: 0.88,
@@ -1160,16 +1149,16 @@ window.PVO = window.PVO || {};
       metalness: 0.06
     });
     const interiorDarkMat = new THREE.MeshStandardMaterial({
-      map: tex4k.seatBump,
-      bumpMap: tex4k.seatBump,
+      map: texLite.seatBump,
+      bumpMap: texLite.seatBump,
       bumpScale: 0.006,
       color: 0x1b1e20,
       roughness: 0.82,
       metalness: 0.10
     });
     const seatFabricMat = new THREE.MeshStandardMaterial({
-      map: tex4k.seatDiff,
-      bumpMap: tex4k.seatBump,
+      map: texLite.seatDiff,
+      bumpMap: texLite.seatBump,
       bumpScale: 0.016,
       roughness: 0.90,
       metalness: 0.04
@@ -1190,15 +1179,15 @@ window.PVO = window.PVO || {};
           roughness: 0.25
         });
     const bedLinerMat = new THREE.MeshStandardMaterial({
-      map: tex4k.bedDiff,
-      bumpMap: tex4k.bedBump,
+      map: texLite.bedDiff,
+      bumpMap: texLite.bedBump,
       bumpScale: 0.022,
       roughness: 0.76,
       metalness: 0.26
     });
     const radiatorMeshMat = pTex.radiatorMeshTex
       ? new THREE.MeshStandardMaterial({ map: pTex.radiatorMeshTex, roughness: 0.65, metalness: 0.55 })
-      : new THREE.MeshStandardMaterial({ map: tex4k.bedDiff, color: 0x181a1c, roughness: 0.65, metalness: 0.6 });
+      : new THREE.MeshStandardMaterial({ map: texLite.bedDiff, color: 0x181a1c, roughness: 0.65, metalness: 0.6 });
     const glassMat = new THREE.MeshPhysicalMaterial({
       color: 0x243b45,
       roughness: 0.05,
@@ -1247,8 +1236,8 @@ window.PVO = window.PVO || {};
       ? new THREE.MeshStandardMaterial({ map: pTex.plateTex, roughness: 0.45, metalness: 0.35 })
       : new THREE.MeshStandardMaterial({ color: 0xd8dcd6, roughness: 0.45, metalness: 0.3 });
     const crateMat = new THREE.MeshStandardMaterial({
-      map: tex4k.crateDiff,
-      bumpMap: tex4k.paintBump,
+      map: texLite.crateDiff,
+      bumpMap: texLite.paintBump,
       bumpScale: 0.008,
       roughness: 0.78,
       metalness: 0.15
@@ -1743,7 +1732,7 @@ window.PVO = window.PVO || {};
     addCyl(pickupGroup, 0.018, 0.022, 0.08, 12, darkMetalMat, -0.89, 1.44, -1.58);
     addCyl(pickupGroup, 0.005, 0.011, 1.45, 10, darkMetalMat, -0.89, 2.16, -1.58, 0.05, 0, 0);
 
-    // ==================== 7. ЧЁРНАЯ ЗАПАСКА, 4K ЯЩИКИ И КАНИСТРЫ В КУЗОВЕ ====================
+    // ==================== 7. ЧЁРНАЯ ЗАПАСКА, ЯЩИКИ И КАНИСТРЫ В КУЗОВЕ ====================
     const spareWheel = createDetailedWheel(
       tireTreadMat,
       rubberMat,
@@ -1757,19 +1746,19 @@ window.PVO = window.PVO || {};
     spareWheel.rotation.set(0.0, Math.PI / 2, 0.20);
     pickupGroup.add(spareWheel);
 
-    // Армейские ящики со скруглёнными краями и 4K маркировкой 12.7x108
+    // Армейские ящики со скруглёнными краями и маркировкой 12.7x108
     addRoundedBox(pickupGroup, 0.54, 0.26, 0.34, 0.018, crateMat, -0.50, 0.99, 1.98, 0, 0.06, 0, 3);
     addRoundedBox(pickupGroup, 0.54, 0.26, 0.34, 0.018, crateMat, -0.48, 1.25, 1.96, 0, -0.04, 0, 3);
     addRoundedBox(pickupGroup, 0.52, 0.24, 0.32, 0.018, crateMat, 0.48, 0.98, 2.02, 0, -0.14, 0, 3);
 
     const jerryMat1 = new THREE.MeshStandardMaterial({
-      map: tex4k.paintBump,
+      map: texLite.paintBump,
       color: 0x3b4d2b,
       roughness: 0.52,
       metalness: 0.38
     });
     const jerryMat2 = new THREE.MeshStandardMaterial({
-      map: tex4k.paintBump,
+      map: texLite.paintBump,
       color: 0x7a2b24,
       roughness: 0.48,
       metalness: 0.38
