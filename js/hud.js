@@ -25,6 +25,7 @@ window.PVO = window.PVO || {};
   const panelAmmoSelection = document.getElementById('panel-ammo-selection');
   const panelSupport = document.getElementById('panel-support');
   const deathScreen = document.getElementById('death-screen');
+  const ammoEmptyScreen = document.getElementById('ammo-empty-screen');
   const btnPlay = document.getElementById('btn-play');
   const btnEndShift = document.getElementById('btn-end-shift');
   const controlsToggle = document.getElementById('controls-toggle');
@@ -96,6 +97,19 @@ window.PVO = window.PVO || {};
 
     hideDeathScreen() {
       deathScreen.style.display = 'none';
+    },
+
+    showAmmoEmptyScreen() {
+      overlay.style.display = 'none';
+      hud.style.display = 'none';
+      ammoEmptyScreen.style.display = 'flex';
+    },
+
+    hideAmmoEmptyScreen() {
+      ammoEmptyScreen.style.display = 'none';
+      overlay.style.display = 'flex';
+      PVO.ui.showMenuScreen('main');
+      PVO.ui.refreshLanguage();
     },
 
     showShiftEndNotification(kills, earnings) {
@@ -323,6 +337,7 @@ window.PVO = window.PVO || {};
         PVO.ui.showMenuScreen('ammo-selection');
       }));
       document.getElementById('touch-pause').addEventListener('click', () => PVO.ui.pauseGameplay());
+      document.getElementById('btn-ammo-empty-menu').addEventListener('click', () => PVO.ui.hideAmmoEmptyScreen());
       document.getElementById('touch-fire').addEventListener('pointerdown', event => {
         if (!PVO.state.playing || !PVO.state.onTurret) return;
         event.preventDefault();
@@ -430,8 +445,7 @@ window.PVO = window.PVO || {};
       document.getElementById('heat-fill').style.width = heatPct + '%';
       document.getElementById('ammo-count').textContent = PVO.t('ammoCount', {
         current: state.ammo,
-        max: state.maxAmmo,
-        reserve: state.reserveAmmo
+        total: state.ammo + state.reserveAmmo
       });
       const ammoType = PVO.AMMUNITION_BY_ID[state.ammoType];
       document.getElementById('ammo-type-icon').style.color = ammoType.iconColor;

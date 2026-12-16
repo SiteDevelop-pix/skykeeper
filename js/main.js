@@ -354,11 +354,26 @@
     });
   }
 
+  let ammoEmptyEndTimer = null;
+
+  function scheduleAmmoEmptyEnd() {
+    if (ammoEmptyEndTimer) return;
+    ammoEmptyEndTimer = window.setTimeout(() => {
+      ammoEmptyEndTimer = null;
+      if (state.missionStarted && state.ammo <= 0 && state.reserveAmmo <= 0 && state.freeAmmo <= 0) {
+        PVO.endMission('ammo-empty');
+      }
+    }, 1600);
+  }
+
   function fireShot() {
     if (!state.onTurret) return;
     if (state.ammo <= 0) {
       if (state.reserveAmmo > 0 && !state.reloading) startReload();
-      else if (state.reserveAmmo <= 0) state.firing = false;
+      else if (state.reserveAmmo <= 0) {
+        state.firing = false;
+        if (!ammoEmptyEndTimer) PVO.endMission('ammo-empty');
+      }
       return;
     }
     if (state.reloading || state.overheated) {
@@ -371,6 +386,7 @@
       state.ammo = 0;
       state.reserveAmmo = 0;
       state.firing = false;
+      PVO.endMission('ammo-empty');
       return;
     }
     state.ammo--;
@@ -434,6 +450,9 @@
       life: 2.6,
       isTracer
     });
+    if (state.ammo <= 0 && state.reserveAmmo <= 0 && state.freeAmmo <= 0) {
+      scheduleAmmoEmptyEnd();
+    }
   }
 
   function startReload() {
@@ -457,6 +476,8 @@
     PVO.ui.updateHealth(state.health);
 
     if (state.health <= 0) {
+      clearTimeout(ammoEmptyEndTimer);
+      ammoEmptyEndTimer = null;
       state.dead = true;
       state.missionStarted = false;
       state.playing = false;
@@ -523,6 +544,8 @@
   }
 
   PVO.startMission = function (difficulty, selectedAmmoId) {
+    clearTimeout(ammoEmptyEndTimer);
+    ammoEmptyEndTimer = null;
     const selectedDifficulty = difficultyPresets[difficulty] ? difficulty : 'medium';
     const ammoType = PVO.AMMUNITION_BY_ID[selectedAmmoId || PVO.profile.selectedAmmoType];
     if (!ammoType) return false;
@@ -545,6 +568,7 @@
     state.firing = false;
     state.zoomed = false;
     state.reloading = false;
+    state.freeAmmo = 0;
     state.reloadTimer = 0;
     state.fireTimer = 0;
     state.overheated = false;
@@ -565,8 +589,10 @@
     return true;
   }
 
-  PVO.endMission = function () {
+  PVO.endMission = function (reason) {
     if (!state.missionStarted || state.dead) return;
+    clearTimeout(ammoEmptyEndTimer);
+    ammoEmptyEndTimer = null;
     const shiftKills = state.kills;
     const shiftEarnings = state.shiftEarnings;
     state.missionStarted = false;
@@ -581,6 +607,11 @@
     if (PVO.ammunition) PVO.ammunition.flush();
     PVO.ui.showMenuScreen('main');
     PVO.ui.refreshLanguage();
+    if (reason === 'ammo-empty') {
+      PVO.ui.showAmmoEmptyScreen();
+      if (document.pointerLockElement === canvas) document.exitPointerLock();
+      return;
+    }
     PVO.ui.showShiftEndNotification(shiftKills, shiftEarnings);
   };
 

@@ -680,6 +680,17 @@ body.auth-pending #loading-screen.is-hidden { opacity: 1; visibility: visible; }
 @keyframes deathReveal { from { opacity: 0; transform: translateY(-12px); } to { opacity: 1; transform: translateY(0); } }
 @keyframes bloodDrip { 50% { transform: scaleY(.55); transform-origin: top; opacity: .65; } }
 
+#ammo-empty-screen {
+  position: fixed; inset: 0; z-index: 70; display: none; align-items: center; justify-content: center;
+  padding: 20px; background: #000; text-align: center;
+}
+.ammo-empty-content { width: min(680px, 90vw); padding: 24px; }
+.ammo-empty-icon { color: #95d5b2; font-size: 40px; opacity: .72; }
+.ammo-empty-content h1 {
+  margin: 18px 0 24px; color: #e9f5db; font: 700 clamp(24px, 5vw, 42px) 'Segoe UI', sans-serif;
+}
+.ammo-empty-content .menu-btn { min-width: 180px; }
+
 .shift-end-notification {
   position: fixed; top: 50%; left: 50%; z-index: 40; pointer-events: none;
   width: min(440px, calc(100vw - 32px)); display: flex; align-items: center; gap: 16px;
@@ -812,13 +823,14 @@ body.auth-pending #loading-screen.is-hidden { opacity: 1; visibility: visible; }
   .touch-control {
     position: absolute; display: grid; place-items: center; pointer-events: auto;
     touch-action: none; border: 1px solid rgba(183, 228, 199, .7);
-    color: #effff3; background: rgba(13, 35, 21, .82); box-shadow: 0 3px 12px rgba(0, 0, 0, .42);
+    color: #effff3; background: rgba(13, 35, 21, .56); box-shadow: 0 3px 12px rgba(0, 0, 0, .42);
   }
-  .touch-fire { right: 12px; bottom: 10px; width: 66px; height: 66px; gap: 2px; border-radius: 50%; border-color: #ff9a72; background: rgba(113, 42, 24, .86); font-size: 19px; }
+  .touch-control:active { background: rgba(13, 35, 21, .76); }
+  .touch-fire { right: 12px; bottom: 10px; width: 66px; height: 66px; gap: 2px; border-radius: 50%; border-color: #ff9a72; background: rgba(113, 42, 24, .62); font-size: 19px; }
   .touch-fire span { font-size: 8px; font-weight: 700; }
   .touch-reload { right: 86px; bottom: 17px; width: 48px; height: 48px; border-radius: 50%; font-size: 16px; }
   .touch-zoom { right: 142px; bottom: 17px; width: 48px; height: 48px; border-radius: 50%; font-size: 15px; }
-  .touch-zoom[aria-pressed="true"] { border-color: #ffd166; color: #ffd166; background: rgba(88, 66, 22, .9); }
+  .touch-zoom[aria-pressed="true"] { border-color: #ffd166; color: #ffd166; background: rgba(88, 66, 22, .65); }
   .touch-interact { left: 50%; bottom: 14px; width: 46px; height: 46px; transform: translateX(-50%); border-radius: 50%; font-size: 17px; }
   .touch-interact[hidden] { display: none !important; }
   #touch-controls .touch-control[hidden] { display: none !important; }
