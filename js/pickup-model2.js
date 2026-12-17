@@ -10,8 +10,9 @@ window.PVO = window.PVO || {};
     }
 
     const SIZE_4K = 4096; // Logical drawing space; stored canvases are 1024x1024.
-    const TEXTURE_SIZE = 1024;
+    const TEXTURE_SIZE = PVO.isTouchDevice ? 512 : 1024;
     const TEXTURE_SCALE = TEXTURE_SIZE / SIZE_4K;
+    const detailScale = PVO.isTouchDevice ? 0.25 : 1;
     const TILE = 128;
 
     function createTextureCanvas() {
@@ -28,7 +29,7 @@ window.PVO = window.PVO || {};
       tex.wrapS = THREE.RepeatWrapping;
       tex.wrapT = THREE.RepeatWrapping;
       tex.repeat.set(repeatX || 1, repeatY || 1);
-      tex.anisotropy = 4;
+      tex.anisotropy = PVO.isTouchDevice ? 1 : 4;
       tex.minFilter = THREE.LinearMipmapLinearFilter;
       tex.magFilter = THREE.LinearFilter;
       tex.generateMipmaps = true;
@@ -147,7 +148,7 @@ window.PVO = window.PVO || {};
     }
 
     // Фактура резины и мелкий шум на протекторе
-    for (let i = 0; i < 6500; i++) {
+    for (let i = 0; i < 6500 * detailScale; i++) {
       const rx = rand() * SIZE_4K;
       const ry = rand() * SIZE_4K;
       const rw = 6 + rand() * 26;
@@ -167,7 +168,7 @@ window.PVO = window.PVO || {};
     swbCtx.fillStyle = '#808080';
     swbCtx.fillRect(0, 0, SIZE_4K, SIZE_4K);
 
-    for (let i = 0; i < 3600; i++) {
+    for (let i = 0; i < 3600 * detailScale; i++) {
       const y = rand() * SIZE_4K;
       const x = rand() * SIZE_4K;
       const w = 140 + rand() * 780;
@@ -194,7 +195,7 @@ window.PVO = window.PVO || {};
       bbCtx.fillRect(x - 42, 0, 84, SIZE_4K);
     }
 
-    for (let i = 0; i < 12000; i++) {
+    for (let i = 0; i < 12000 * detailScale; i++) {
       const gx = rand() * SIZE_4K;
       const gy = rand() * SIZE_4K;
       const gs = 2 + rand() * 5;

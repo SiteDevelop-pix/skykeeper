@@ -92,7 +92,7 @@
     antialias: false,
     powerPreference: 'low-power'
   });
-  menuShowcaseRenderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.15));
+  menuShowcaseRenderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, PVO.isTouchDevice ? 0.9 : 1.15));
   menuShowcaseRenderer.outputColorSpace = THREE.SRGBColorSpace || menuShowcaseRenderer.outputEncoding;
   menuShowcaseRenderer.setClearColor(0x000000, 0);
 
@@ -243,6 +243,7 @@
   let menuShowcasePointerX = 0;
   const menuShowcaseRaycaster = new THREE.Raycaster();
   const menuShowcasePointer = new THREE.Vector2();
+  let lastMenuShowcaseRender = 0;
 
   function resizeMenuShowcase() {
     const rect = menuShowcaseCanvas.getBoundingClientRect();
@@ -1722,7 +1723,11 @@
       resizeMenuShowcase();
       if (menuShowcasePointerId === null) menuShowcaseVehicle.rotation.y += dt * 0.13;
       menuShowcasePlatform.rotation.y -= dt * 0.035;
-      menuShowcaseRenderer.render(menuShowcaseScene, menuShowcaseCamera);
+      const showcaseNow = performance.now();
+      if (!PVO.isTouchDevice || showcaseNow - lastMenuShowcaseRender >= 1000 / 30) {
+        menuShowcaseRenderer.render(menuShowcaseScene, menuShowcaseCamera);
+        lastMenuShowcaseRender = showcaseNow;
+      }
     }
   }
 

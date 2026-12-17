@@ -317,7 +317,7 @@ window.PVO = window.PVO || {};
       powerPreference: 'high-performance'
     });
     renderer.setSize(window.innerWidth, window.innerHeight);
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, PVO.isTouchDevice ? 1.25 : 2));
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, PVO.isTouchDevice ? 1 : 2));
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     if (THREE.SRGBColorSpace) renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -480,8 +480,8 @@ window.PVO = window.PVO || {};
         high: { pixelRatio: 2, shadows: true, shadowMapSize: 2048 }
       };
       const preset = presets[PVO.profile.settings.quality] || presets.high;
-      const pixelRatioCap = PVO.isTouchDevice ? 1.25 : preset.pixelRatio;
-      const shadowMapSize = PVO.isTouchDevice ? Math.min(preset.shadowMapSize, 1024) : preset.shadowMapSize;
+      const pixelRatioCap = PVO.isTouchDevice ? 1 : preset.pixelRatio;
+      const shadowMapSize = PVO.isTouchDevice ? Math.min(preset.shadowMapSize, 512) : preset.shadowMapSize;
       renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, preset.pixelRatio, pixelRatioCap));
       renderer.shadowMap.enabled = preset.shadows;
       if (sunLight.shadow.mapSize.x !== shadowMapSize) {

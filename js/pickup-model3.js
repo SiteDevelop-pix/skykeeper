@@ -6,11 +6,16 @@ window.PVO = window.PVO || {};
   PVO.createPickupModel3 = function (options) {
     const { scene, baseHeight = 0 } = options || {};
     const textureCache = PVO._pickupModel3Textures || (PVO._pickupModel3Textures = {});
+    const textureScale = PVO.isTouchDevice ? 0.5 : 1;
+    const detailScale = PVO.isTouchDevice ? 0.25 : 1;
 
     function mkCanvas(w, h) {
       const c = document.createElement('canvas');
-      c.width = w; c.height = h;
-      return { c, ctx: c.getContext('2d') };
+      c.width = Math.max(1, Math.round(w * textureScale));
+      c.height = Math.max(1, Math.round(h * textureScale));
+      const ctx = c.getContext('2d');
+      if (textureScale !== 1) ctx.scale(textureScale, textureScale);
+      return { c, ctx };
     }
 
     function markTextureSRGB(texture) {
@@ -26,7 +31,7 @@ window.PVO = window.PVO || {};
       d.fillRect(0, 0, 512, 512);
       r.fillStyle = '#383838';
       r.fillRect(0, 0, 512, 512);
-      for (let i = 0; i < 18000; i++) {
+      for (let i = 0; i < 18000 * detailScale; i++) {
         const x = Math.random() * 512;
         const y = Math.random() * 512;
         d.fillStyle = i % 2 === 0 ? 'rgba(255,255,255,0.045)' : 'rgba(18,24,32,0.045)';
@@ -196,7 +201,7 @@ window.PVO = window.PVO || {};
         });
       }
 
-      for (let i = 0; i < 4500; i++) {
+      for (let i = 0; i < 4500 * detailScale; i++) {
         const x = Math.random() * 1024;
         const y = 128 + Math.random() * 256;
         d.fillStyle = 'rgba(155, 145, 118, 0.14)';

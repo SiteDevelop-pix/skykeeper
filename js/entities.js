@@ -6,19 +6,23 @@ window.PVO = window.PVO || {};
   // ==================== ПРОЦЕДУРНЫЕ ТЕКСТУРЫ ДЛЯ ПИКАПА ====================
   function makeCanvasTex(w, h, drawFn, repeatX = 1, repeatY = 1) {
     const c = document.createElement('canvas');
-    c.width = w;
-    c.height = h;
+    const scale = PVO.isTouchDevice ? 0.5 : 1;
+    c.width = Math.max(1, Math.round(w * scale));
+    c.height = Math.max(1, Math.round(h * scale));
     const ctx = c.getContext('2d');
+    if (scale !== 1) ctx.scale(scale, scale);
     drawFn(ctx, w, h);
     const tex = new THREE.CanvasTexture(c);
     tex.wrapS = THREE.RepeatWrapping;
     tex.wrapT = THREE.RepeatWrapping;
     tex.repeat.set(repeatX, repeatY);
-    tex.anisotropy = 8;
+    tex.anisotropy = PVO.isTouchDevice ? 1 : 8;
     return tex;
   }
 
   function createPickupTextures(baseTextures) {
+    const detailScale = PVO.isTouchDevice ? 0.25 : 1;
+
     // 1. Покрытие кузова: военный камуфляж / олива с потёртостями, грязью и зерном краски
     const paintDiff = makeCanvasTex(512, 512, (ctx, w, h) => {
       if (baseTextures && baseTextures.camoDiff && baseTextures.camoDiff.image) {
@@ -42,7 +46,7 @@ window.PVO = window.PVO || {};
         });
       }
       // Мелкое зерно матовой краски и микроцарапины
-      for (let i = 0; i < 4500; i++) {
+      for (let i = 0; i < 4500 * detailScale; i++) {
         const x = Math.random() * w;
         const y = Math.random() * h;
         const v = Math.random() > 0.5 ? 255 : 0;
@@ -74,7 +78,7 @@ window.PVO = window.PVO || {};
     const paintBump = makeCanvasTex(256, 256, (ctx, w, h) => {
       ctx.fillStyle = '#808080';
       ctx.fillRect(0, 0, w, h);
-      for (let i = 0; i < 3000; i++) {
+      for (let i = 0; i < 3000 * detailScale; i++) {
         const g = 112 + Math.floor(Math.random() * 32);
         ctx.fillStyle = `rgb(${g},${g},${g})`;
         ctx.fillRect(Math.random() * w, Math.random() * h, 2, 2);
@@ -102,7 +106,7 @@ window.PVO = window.PVO || {};
         ctx.fillRect(136, y + rowH * 0.28, 48, rowH * 0.62);
       }
       // Текстура резины
-      for (let i = 0; i < 2000; i++) {
+      for (let i = 0; i < 2000 * detailScale; i++) {
         const v = 16 + Math.floor(Math.random() * 18);
         ctx.fillStyle = `rgba(${v},${v},${v},0.45)`;
         ctx.fillRect(Math.random() * w, Math.random() * h, 2, 2);
@@ -246,7 +250,7 @@ window.PVO = window.PVO || {};
         ctx.fillStyle = '#151718';
         ctx.fillRect(x + 15, 0, 3, h);
       }
-      for (let i = 0; i < 1800; i++) {
+      for (let i = 0; i < 1800 * detailScale; i++) {
         const g = 25 + Math.floor(Math.random() * 25);
         ctx.fillStyle = `rgba(${g},${g},${g},0.4)`;
         ctx.fillRect(Math.random() * w, Math.random() * h, 2, 2);

@@ -3,15 +3,63 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+  <meta http-equiv="Pragma" content="no-cache">
+  <meta http-equiv="Expires" content="0">
   <title>Sky Keeper — симулятор ПВО</title>
+  <!-- Bump this ID, version.json, and local asset ?v values on each release. -->
+  <meta name="app-build" content="20261217-1036">
   <meta name="application-name" content="Sky Keeper">
   <meta name="theme-color" content="#0b1710">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="Sky Keeper">
-  <link rel="icon" type="image/png" sizes="32x32" href="icon-32.png">
-  <link rel="apple-touch-icon" sizes="180x180" href="icon-180.png">
-  <link rel="manifest" href="manifest.json">
-  <link rel="stylesheet" href="css/style.css?v=18">
+  <script>
+    (() => {
+      const buildMeta = document.querySelector('meta[name="app-build"]');
+      const currentBuild = buildMeta && buildMeta.content;
+      if (!currentBuild) return;
+
+      let checkInProgress = false;
+      async function checkForUpdate() {
+        if (checkInProgress || !navigator.onLine) return;
+        checkInProgress = true;
+        try {
+          const response = await fetch(`version.json?check=${Date.now()}`, { cache: 'no-store' });
+          if (!response.ok) throw new Error(`Version check failed: HTTP ${response.status}`);
+          const latest = await response.json();
+          if (typeof latest.build !== 'string' || !latest.build) {
+            throw new Error('Version check returned an invalid build ID');
+          }
+          if (latest.build === currentBuild || (window.PVO && window.PVO.state && window.PVO.state.playing)) return;
+
+          const url = new URL(window.location.href);
+          if (url.searchParams.get('app-build') === latest.build) {
+            console.warn('A newer Sky Keeper build is available, but this page is still stale.');
+            return;
+          }
+          url.searchParams.set('app-build', latest.build);
+          window.location.replace(url.href);
+        } catch (error) {
+          console.warn('Unable to check for a newer Sky Keeper build:', error);
+        } finally {
+          checkInProgress = false;
+        }
+      }
+
+      checkForUpdate();
+      window.addEventListener('focus', checkForUpdate);
+      document.addEventListener('visibilitychange', () => {
+        if (!document.hidden) checkForUpdate();
+      });
+      window.setInterval(() => {
+        if (!document.hidden) checkForUpdate();
+      }, 5 * 60 * 1000);
+    })();
+  </script>
+  <link rel="icon" type="image/png" sizes="32x32" href="icon-32.png?v=20261217-1036">
+  <link rel="apple-touch-icon" sizes="180x180" href="icon-180.png?v=20261217-1036">
+  <link rel="manifest" href="manifest.json?v=20261217-1036">
+  <link rel="stylesheet" href="css/style.css?v=20261217-1036">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/7.3.1/css/all.min.css" integrity="sha512-QeR2VH+lsBE5LSAe1Q5EnTBbe7XTBubt8dG93Y7gidSgdMCr8nVqKcfKAMyN96SV8KDbZVTDXChatu5G2KQGzg==" crossorigin="anonymous" referrerpolicy="no-referrer">
 </head>
 <body class="auth-pending">
@@ -434,20 +482,20 @@
 <!-- Three.js + GLTFLoader + модули игры -->
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
-<script src="js/firebase-config.js"></script>
-<script src="js/config.js?v=10"></script>
-<script src="js/quests.js?v=2"></script>
-<script src="js/shop.js?v=7"></script>
-<script src="js/textures.js"></script>
-<script src="js/audio.js?v=2"></script>
-<script src="js/world.js?v=2"></script>
-<script src="js/machinegun-model.js"></script>
-<script src="js/pickup-model1.js"></script>
-<script src="js/pickup-model2.js"></script>
-<script src="js/pickup-model3.js?v=3"></script>
-<script src="js/entities.js?v=4"></script>
-<script src="js/hud.js?v=13"></script>
-<script src="js/main.js?v=10"></script>
-<script src="js/auth.js"></script>
+<script src="js/firebase-config.js?v=20261217-1036"></script>
+<script src="js/config.js?v=20261217-1036"></script>
+<script src="js/quests.js?v=20261217-1036"></script>
+<script src="js/shop.js?v=20261217-1036"></script>
+<script src="js/textures.js?v=20261217-1036"></script>
+<script src="js/audio.js?v=20261217-1036"></script>
+<script src="js/world.js?v=20261217-1036"></script>
+<script src="js/machinegun-model.js?v=20261217-1036"></script>
+<script src="js/pickup-model1.js?v=20261217-1036"></script>
+<script src="js/pickup-model2.js?v=20261217-1036"></script>
+<script src="js/pickup-model3.js?v=20261217-1036"></script>
+<script src="js/entities.js?v=20261217-1036"></script>
+<script src="js/hud.js?v=20261217-1036"></script>
+<script src="js/main.js?v=20261217-1036"></script>
+<script src="js/auth.js?v=20261217-1036"></script>
 </body>
 </html>
