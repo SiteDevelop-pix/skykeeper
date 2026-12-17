@@ -30,6 +30,7 @@
   };
   PVO.applyViewDistance();
   const turretCamLocalPos = new THREE.Vector3(0, 0.20, 0.36);
+  const zrkCamLocalPos = new THREE.Vector3(0, 0.12, 0.18);
 
   const difficultyPresets = {
     easy: { minSpeed: 12, maxSpeed: 17, attackChance: 0, deathChance: 0 },
@@ -84,6 +85,19 @@
     nextDroneId: 1
   };
   PVO.state = state;
+  const zrkMission = {
+    lockProgress: 0,
+    lockCandidate: null,
+    lockedTarget: null,
+    rangeTarget: null,
+    outOfRange: false,
+    freeRocketsRemaining: 0,
+    totalRockets: 0,
+    ammoOut: false,
+    reloadRequired: false,
+    reloadRemaining: 0
+  };
+  PVO.zrkMission = zrkMission;
 
   const menuShowcaseCanvas = document.getElementById('menu-pickup-canvas');
   const menuShowcaseRenderer = new THREE.WebGLRenderer({
@@ -143,8 +157,13 @@
 
   const menuShowcaseVehicle = new THREE.Group();
   menuShowcaseScene.add(menuShowcaseVehicle);
-  const menuPickupModel = PVO.createMenuPickupPreview();
-  menuShowcaseVehicle.add(menuPickupModel);
+  const initialShowcaseVehicleId = PVO.profile.selectedVehicle || 'standard';
+  const initialShowcaseWeaponId = PVO.getSelectedWeaponId ? PVO.getSelectedWeaponId() : 'machinegun';
+  const initialMenuPickupModel = PVO.createMenuPickupPreview(initialShowcaseVehicleId, initialShowcaseWeaponId);
+  const initialModelId = initialShowcaseVehicleId === 'armored' || initialShowcaseVehicleId === 'landtrek'
+    ? initialShowcaseVehicleId
+    : 'standard';
+  menuShowcaseVehicle.add(initialMenuPickupModel);
   function isWithinObjectTree(object, root) {
     for (let current = object; current; current = current.parent) {
       if (current === root) return true;
@@ -152,7 +171,7 @@
     return false;
   }
 
-  const menuPreviewModels = new Map([['standard', menuPickupModel]]);
+  const menuPreviewModels = new Map([[`${initialModelId}:${initialShowcaseWeaponId}`, initialMenuPickupModel]]);
   const menuPreviewMaterials = new Map();
   const menuPreviewTextures = new Map();
   function downsampleMenuTexture(texture) {
@@ -215,19 +234,21 @@
         : simplifyMaterial(object.material);
     });
   }
-  simplifyMenuPreviewModel(menuPickupModel);
+  simplifyMenuPreviewModel(initialMenuPickupModel);
 
-  PVO.setMenuShowcaseVehicle = function (vehicleId) {
+  PVO.setMenuShowcaseVehicle = function (vehicleId, selectedWeaponId) {
     const modelId = vehicleId === 'armored'
       ? 'armored'
       : vehicleId === 'landtrek'
         ? 'landtrek'
         : 'standard';
-    let model = menuPreviewModels.get(modelId);
+    const weaponId = selectedWeaponId || (PVO.getSelectedWeaponId ? PVO.getSelectedWeaponId() : 'machinegun');
+    const cacheKey = `${modelId}:${weaponId}`;
+    let model = menuPreviewModels.get(cacheKey);
     if (!model) {
-      model = PVO.createMenuPickupPreview(modelId);
+      model = PVO.createMenuPickupPreview(modelId, weaponId);
       simplifyMenuPreviewModel(model);
-      menuPreviewModels.set(modelId, model);
+      menuPreviewModels.set(cacheKey, model);
     }
     menuShowcaseVehicle.clear();
     menuShowcaseVehicle.add(model);
@@ -326,15 +347,17 @@
   }
 
   function attachCameraToTurret() {
-    if (camera.parent !== PVO.turretPitch) {
-      scene.remove(camera);
-      PVO.turretPitch.add(camera);
-    }
+    const zrkSight = PVO.isZRKSelected() && PVO.activeZRKLauncher
+      ? PVO.activeZRKLauncher.sightGroup
+      : null;
+    const cameraMount = zrkSight || PVO.turretPitch;
+    if (camera.parent !== cameraMount) cameraMount.add(camera);
     syncAimTargets();
-    camera.position.copy(turretCamLocalPos);
+    camera.position.copy(zrkSight ? zrkCamLocalPos : turretCamLocalPos);
     camera.rotation.set(0, 0, 0);
     state.onTurret = true;
   }
+  PVO.attachCameraToTurret = attachCameraToTurret;
 
   function detachCameraToWalk(spawnNearPickup = false) {
     const worldPos = new THREE.Vector3();
@@ -610,7 +633,10 @@
   }
 
   function fireShot() {
-    if (!state.onTurret) return;
+    if (!state.onTurret || PVO.isZRKSelected()) {
+      state.firing = false;
+      return;
+    }
     const barrelCount = Math.min(
       Array.isArray(PVO.barrelAssemblies) ? PVO.barrelAssemblies.length : 0,
       Array.isArray(PVO.muzzleFlashMeshes) ? PVO.muzzleFlashMeshes.length : 0,
@@ -709,6 +735,21 @@
   }
 
   function startReload() {
+    if (PVO.isZRKSelected()) {
+      const launcher = PVO.activeZRKLauncher;
+      const hasSpentTube = launcher && launcher.tubes.some(tube => !tube.loaded);
+      const availableRockets = zrkMission.freeRocketsRemaining +
+        Math.max(0, PVO.profile.zrkRocketStock || 0);
+      if (!state.missionStarted || !state.onTurret || !hasSpentTube ||
+          availableRockets <= 0 || zrkMission.reloadRemaining > 0) return;
+      zrkMission.reloadRemaining = 10;
+      zrkMission.reloadRequired = true;
+      zrkMission.lockProgress = 0;
+      zrkMission.lockCandidate = null;
+      zrkMission.lockedTarget = null;
+      sound.playReloadCool();
+      return;
+    }
     if (state.reloading) return;
     if (state.reserveAmmo <= 0 && state.heat < 10) return;
     if (state.ammo === state.maxAmmo && state.heat < 10) return;
@@ -798,7 +839,7 @@
     burnState.amount = 0;
   }
 
-  function awardKillDollars(amount) {
+  function awardKillDollars(amount, mode) {
     PVO.profile.dollars += amount;
     if (state.missionStarted) state.shiftEarnings += amount;
     PVO.profile.totalKills++;
@@ -811,10 +852,13 @@
 
   function registerDroneKill(drone) {
     state.kills++;
-    if (drone.mode === 'attack') PVO.quests.addProgress('attack', 1);
     PVO.ui.triggerHitmarker(true);
     sound.playHit(true);
-    awardKillDollars(drone.mode === 'attack' ? PVO.KILL_REWARDS.attack : PVO.KILL_REWARDS.standard);
+    if (drone.mode === 'attack') PVO.quests.addProgress('attack', 1, false);
+    awardKillDollars(
+      drone.mode === 'attack' ? PVO.KILL_REWARDS.attack : PVO.KILL_REWARDS.standard,
+      drone.mode === 'attack' ? 'attack' : 'standard'
+    );
   }
 
   function startWave(waveNum) {
@@ -826,6 +870,12 @@
   }
 
   function clearMissionEntities() {
+    if (PVO.activeZRKLauncher) PVO.activeZRKLauncher.resetAll(0);
+    zrkMission.lockProgress = 0;
+    zrkMission.lockCandidate = null;
+    zrkMission.lockedTarget = null;
+    zrkMission.reloadRequired = false;
+    zrkMission.reloadRemaining = 0;
     drones.forEach(drone => scene.remove(drone.mesh));
     drones.length = 0;
     bullets.forEach(bullet => scene.remove(bullet.mesh));
@@ -856,12 +906,18 @@
     clearTimeout(ammoEmptyEndTimer);
     ammoEmptyEndTimer = null;
     const selectedDifficulty = difficultyPresets[difficulty] ? difficulty : 'medium';
-    const ammoType = PVO.AMMUNITION_BY_ID[selectedAmmoId || PVO.profile.selectedAmmoType];
-    if (!ammoType) return false;
+    const zrkSelected = PVO.isZRKSelected();
+    const requestedAmmoType = PVO.AMMUNITION_BY_ID[selectedAmmoId || PVO.profile.selectedAmmoType];
+    const ammoType = zrkSelected
+      ? requestedAmmoType || PVO.AMMUNITION_BY_ID[PVO.profile.selectedAmmoType] || PVO.AMMUNITION_BY_ID['12-7x108']
+      : requestedAmmoType;
+    if (!zrkSelected && !ammoType) return false;
     const stockAmmo = Math.max(0, Math.floor(PVO.profile.ammoStock[ammoType.id] || 0));
-    const freeAmmo = ammoType.id === PVO.FREE_MISSION_AMMO.id ? PVO.FREE_MISSION_AMMO.count : 0;
+    const freeAmmo = !zrkSelected && ammoType.id === PVO.FREE_MISSION_AMMO.id
+      ? PVO.FREE_MISSION_AMMO.count
+      : 0;
     const availableAmmo = stockAmmo + freeAmmo;
-    if (availableAmmo <= 0) return false;
+    if (!zrkSelected && availableAmmo <= 0) return false;
     restorePickupAppearance();
     clearMissionEntities();
     detachCameraToWalk(true);
@@ -876,6 +932,17 @@
     pickupFireTimer = 0;
     state.shotCounter = 0;
     state.shiftEarnings = 0;
+    zrkMission.freeRocketsRemaining = zrkSelected ? PVO.ZRK_FREE_MISSION_ROCKETS : 0;
+    zrkMission.totalRockets = zrkMission.freeRocketsRemaining +
+      (zrkSelected ? Math.max(0, PVO.profile.zrkRocketStock || 0) : 0);
+    if (zrkSelected && PVO.activeZRKLauncher) {
+      PVO.activeZRKLauncher.resetAll(Math.min(2, zrkMission.totalRockets));
+    }
+    zrkMission.ammoOut = false;
+    zrkMission.outOfRange = false;
+    zrkMission.rangeTarget = null;
+    zrkMission.reloadRequired = false;
+    zrkMission.reloadRemaining = 0;
     state.missed = 0;
     state.waveCooldown = 0;
     state.firing = false;
@@ -890,12 +957,12 @@
     const hasBelt400 = !!PVO.profile.owned.belt400;
     const hasBelt300 = !!PVO.profile.owned.belt300;
     state.maxAmmo = hasBelt400 ? 400 : hasBelt300 ? 300 : 200;
-    const missionAmmo = availableAmmo;
+    const missionAmmo = zrkSelected ? 0 : availableAmmo;
     state.ammoType = ammoType.id;
     state.ammo = Math.min(missionAmmo, state.maxAmmo);
     state.reserveAmmo = Math.max(0, missionAmmo - state.ammo);
-    state.freeAmmo = freeAmmo;
-    PVO.profile.selectedAmmoType = ammoType.id;
+    state.freeAmmo = zrkSelected ? 0 : freeAmmo;
+    if (ammoType) PVO.profile.selectedAmmoType = ammoType.id;
     PVO.saveProfile();
     PVO.ui.updateHealth(state.health);
     startWave(1);
@@ -1036,7 +1103,6 @@
     keys.KeyW = keys.KeyS = keys.KeyA = keys.KeyD = false;
   };
 
-  // Input & Pointer Lock
   document.addEventListener('pointerlockchange', () => {
     const locked = (document.pointerLockElement === canvas);
     state.playing = locked;
@@ -1186,8 +1252,17 @@
 
   window.addEventListener('mousedown', (e) => {
     if (!state.playing || PVO.isTouchDevice) return;
-    if (e.button === 0 && state.onTurret) state.firing = true;
-    if (e.button === 2 && state.onTurret) state.zoomed = true;
+    if (e.button === 0 && state.onTurret) {
+      if (PVO.isZRKSelected()) {
+        e.preventDefault();
+        PVO.fireZRK();
+      } else {
+        state.firing = true;
+      }
+    }
+    if (e.button === 2 && state.onTurret) {
+      if (!PVO.isZRKSelected()) state.zoomed = true;
+    }
   });
 
   window.addEventListener('mouseup', (e) => {
@@ -1245,7 +1320,6 @@
     }
   });
 
-  // Main Loop
   const clock = new THREE.Clock();
   const tmpSeg = new THREE.Vector3();
   const tmpToCenter = new THREE.Vector3();
@@ -1256,6 +1330,11 @@
   const moveForward = new THREE.Vector3();
   const moveRight = new THREE.Vector3();
   const pickupCollisionCenter = new THREE.Vector3();
+  const zrkProjectedPosition = new THREE.Vector3();
+  const zrkCameraWorldPosition = new THREE.Vector3();
+  const zrkLeadOffset = new THREE.Vector3();
+  const zrkLeadPoint = new THREE.Vector3();
+  const zrkZeroVelocity = new THREE.Vector3();
 
   function segmentHitsSphere(p0, p1, center, radius, hitPoint) {
     tmpSeg.subVectors(p1, p0);
@@ -1285,6 +1364,206 @@
     return true;
   }
 
+  function updateZRKTargeting(dt) {
+    if (PVO.activeZRKLauncher && zrkMission.reloadRemaining <= 0 &&
+        zrkMission.reloadRequired && !zrkMission.ammoOut &&
+        PVO.activeZRKLauncher.tubes.some(tube => tube.loaded)) {
+      zrkMission.reloadRequired = false;
+    }
+    if (!PVO.isZRKSelected() || !state.missionStarted || !state.onTurret ||
+        zrkMission.ammoOut || zrkMission.reloadRequired || zrkMission.reloadRemaining > 0) {
+      zrkMission.lockProgress = 0;
+      zrkMission.lockCandidate = null;
+      zrkMission.lockedTarget = null;
+      zrkMission.rangeTarget = null;
+      zrkMission.outOfRange = false;
+      return;
+    }
+
+    camera.updateMatrixWorld(true);
+    camera.getWorldPosition(zrkCameraWorldPosition);
+    const sightBounds = document.querySelector('.zrk-reticle-square').getBoundingClientRect();
+    const lockHalfWidth = sightBounds.width / window.innerWidth;
+    const lockHalfHeight = sightBounds.height / window.innerHeight;
+    let bestTarget = null;
+    let bestDistanceSq = Infinity;
+    let bestOutOfRangeTarget = null;
+    let bestOutOfRangeDistanceSq = Infinity;
+    for (const drone of drones) {
+      if (!drone.alive || drone.dying) continue;
+      zrkProjectedPosition.copy(drone.pos).project(camera);
+      if (zrkProjectedPosition.z < -1 || zrkProjectedPosition.z > 1) continue;
+      if (Math.abs(zrkProjectedPosition.x) > lockHalfWidth ||
+          Math.abs(zrkProjectedPosition.y) > lockHalfHeight) continue;
+      const distanceSq = zrkProjectedPosition.x * zrkProjectedPosition.x +
+        zrkProjectedPosition.y * zrkProjectedPosition.y;
+      if (zrkCameraWorldPosition.distanceTo(drone.pos) > PVO.ZRK_MAX_LOCK_RANGE) {
+        if (distanceSq < bestOutOfRangeDistanceSq) {
+          bestOutOfRangeDistanceSq = distanceSq;
+          bestOutOfRangeTarget = drone;
+        }
+        continue;
+      }
+      if (distanceSq < bestDistanceSq) {
+        bestDistanceSq = distanceSq;
+        bestTarget = drone;
+      }
+    }
+
+    if (!bestTarget) {
+      zrkMission.lockCandidate = null;
+      zrkMission.lockProgress = 0;
+      zrkMission.lockedTarget = null;
+      zrkMission.rangeTarget = bestOutOfRangeTarget;
+      zrkMission.outOfRange = !!bestOutOfRangeTarget;
+      return;
+    }
+    zrkMission.rangeTarget = bestTarget;
+    zrkMission.outOfRange = false;
+    if (bestTarget === zrkMission.lockCandidate) {
+      zrkMission.lockProgress = Math.min(1, zrkMission.lockProgress + dt / 1.15);
+    } else {
+      zrkMission.lockCandidate = bestTarget;
+      zrkMission.lockProgress = 0;
+    }
+    zrkMission.lockedTarget = zrkMission.lockProgress >= 1 ? bestTarget : null;
+  }
+
+  function getZRKInterceptPoint(target, missile) {
+    const velocity = target.vel && target.vel.isVector3 ? target.vel : zrkZeroVelocity;
+    zrkLeadOffset.subVectors(target.pos, missile.pos);
+    const speed = Math.max(60, missile.speed || 0);
+    const a = velocity.lengthSq() - speed * speed;
+    const b = 2 * zrkLeadOffset.dot(velocity);
+    const c = zrkLeadOffset.lengthSq();
+    const discriminant = b * b - 4 * a * c;
+    let interceptTime = 0;
+
+    if (discriminant >= 0 && Math.abs(a) > 1e-6) {
+      const root = Math.sqrt(discriminant);
+      const firstRoot = (-b - root) / (2 * a);
+      const secondRoot = (-b + root) / (2 * a);
+      if (firstRoot > 0) interceptTime = firstRoot;
+      if (secondRoot > 0 && (!interceptTime || secondRoot < interceptTime)) {
+        interceptTime = secondRoot;
+      }
+    } else if (Math.abs(b) > 1e-6) {
+      interceptTime = -c / b;
+    }
+
+    if (!Number.isFinite(interceptTime) || interceptTime <= 0) {
+      interceptTime = Math.sqrt(c) / speed;
+    }
+    interceptTime = THREE.MathUtils.clamp(interceptTime, 0, 6);
+    return zrkLeadPoint.copy(target.pos).addScaledVector(velocity, interceptTime);
+  }
+
+  PVO.fireZRK = function () {
+    const launcher = PVO.activeZRKLauncher;
+    const target = zrkMission.lockedTarget;
+    const availableRockets = zrkMission.freeRocketsRemaining +
+      Math.max(0, PVO.profile.zrkRocketStock || 0);
+    if (!PVO.isZRKSelected() || !state.missionStarted || !state.playing ||
+        !state.onTurret || zrkMission.ammoOut || availableRockets <= 0 ||
+        zrkMission.reloadRequired || zrkMission.reloadRemaining > 0 ||
+        !target || !target.alive || target.dying || !launcher) return false;
+    camera.getWorldPosition(zrkCameraWorldPosition);
+    if (zrkCameraWorldPosition.distanceTo(target.pos) > PVO.ZRK_MAX_LOCK_RANGE) return false;
+
+    const tubeIndex = launcher.tubes.findIndex(tube => tube.loaded);
+    if (tubeIndex < 0) {
+      zrkMission.reloadRequired = true;
+      return false;
+    }
+
+    const roll = Math.random();
+    const outcome = roll < PVO.ZRK_HIT_CHANCE
+      ? 'hit'
+      : roll < PVO.ZRK_HIT_CHANCE + 0.1 ? 'miss' : 'ground';
+    const aimPoint = target.pos.clone();
+    if (outcome !== 'hit') {
+      const deviation = outcome === 'ground' ? 34 : 48;
+      aimPoint.x += (Math.random() - 0.5) * deviation;
+      aimPoint.z += (Math.random() - 0.5) * deviation;
+    }
+    if (outcome === 'ground') {
+      aimPoint.y = PVO.getTerrainHeight(aimPoint.x, aimPoint.z) + 1.2;
+    } else if (outcome === 'miss') {
+      aimPoint.y += (Math.random() - 0.5) * 24;
+    }
+    const fired = launcher.fireTube(tubeIndex, {
+      fxRoot: scene,
+      groundY: baseHeight,
+      maxFlightSeconds: 10,
+      turnRate: 3.0,
+      guidanceTarget: missile => outcome === 'hit' && target.alive && !target.dying
+        ? getZRKInterceptPoint(target, missile)
+        : aimPoint,
+      onMissile: missile => {
+        missile.arcadeOutcome = outcome;
+        missile.arcadeTarget = target;
+        missile.impactResolved = false;
+      },
+      onFire: () => sound.playZRKLaunch()
+    });
+    if (!fired) return false;
+
+    if (zrkMission.freeRocketsRemaining > 0) {
+      zrkMission.freeRocketsRemaining--;
+    } else {
+      PVO.profile.zrkRocketStock--;
+      PVO.saveProfile();
+    }
+    const remainingRockets = zrkMission.freeRocketsRemaining +
+      Math.max(0, PVO.profile.zrkRocketStock || 0);
+    zrkMission.ammoOut = remainingRockets <= 0;
+    sound.stopZRKLock();
+    state.shotCounter++;
+    state.shake = Math.min(0.18, state.shake + 0.07);
+    zrkMission.reloadRequired = zrkMission.ammoOut ||
+      !launcher.tubes.some(tube => tube.loaded);
+    zrkMission.lockProgress = 0;
+    zrkMission.lockCandidate = null;
+    zrkMission.lockedTarget = null;
+    zrkMission.rangeTarget = null;
+    zrkMission.outOfRange = false;
+    return true;
+  };
+
+  function updateZRKMissileImpacts() {
+    const launcher = PVO.activeZRKLauncher;
+    if (!launcher) return;
+    for (const missile of launcher.getActiveMissiles()) {
+      if (missile.impactResolved) continue;
+      const target = missile.arcadeTarget;
+      if (missile.arcadeOutcome === 'hit' && target && target.alive && !target.dying &&
+          segmentHitsSphere(missile.prevPos, missile.pos, target.pos, 3.6, bulletImpact)) {
+        missile.impactResolved = true;
+        target.hp = 0;
+        registerDroneKill(target);
+        spawnExplosion(bulletImpact, true);
+        spawnDroneDebris(target.pos, target.vel);
+        target.alive = false;
+        target.dying = false;
+        missile.age = missile.maxAge;
+        for (const otherMissile of launcher.getActiveMissiles()) {
+          if (otherMissile !== missile && otherMissile.arcadeTarget === target) {
+            otherMissile.impactResolved = true;
+            otherMissile.age = otherMissile.maxAge;
+          }
+        }
+        continue;
+      }
+
+      const groundHeight = PVO.getTerrainHeight(missile.pos.x, missile.pos.z);
+      if (missile.pos.y <= groundHeight + 0.35) {
+        missile.impactResolved = true;
+        spawnExplosion(missile.pos, true);
+        missile.age = missile.maxAge;
+      }
+    }
+  }
+
   function animate() {
     requestAnimationFrame(animate);
     const dt = Math.min(clock.getDelta(), 0.05);
@@ -1307,7 +1586,12 @@
     if (state.onTurret) {
       PVO.turretYaw.rotation.y = state.yaw + shakeX;
       PVO.turretPitch.rotation.x = state.pitch + shakeY;
-      camera.position.copy(turretCamLocalPos);
+      const zrkSight = PVO.isZRKSelected() && PVO.activeZRKLauncher
+        ? PVO.activeZRKLauncher.sightGroup
+        : null;
+      const cameraMount = zrkSight || PVO.turretPitch;
+      if (camera.parent !== cameraMount) cameraMount.add(camera);
+      camera.position.copy(zrkSight ? zrkCamLocalPos : turretCamLocalPos);
       camera.rotation.set(0, 0, 0);
     } else {
       if (state.playing) {
@@ -1369,12 +1653,36 @@
       const ba = PVO.barrelAssemblies[i];
       ba.recoil = THREE.MathUtils.lerp(ba.recoil, 0, dt * 22);
       ba.group.position.z = ba.recoil;
-      PVO.ammoBeltLinks[i].position.y = (state.onTurret && state.firing && state.ammo > 0 && !state.reloading && !state.overheated)
-        ? Math.sin(PVO.windUniform.value * 55 + i) * 0.012 : 0;
+      const beltLink = PVO.ammoBeltLinks[i];
+      if (beltLink) {
+        beltLink.position.y = (state.onTurret && state.firing && state.ammo > 0 && !state.reloading && !state.overheated)
+          ? Math.sin(PVO.windUniform.value * 55 + i) * 0.012 : 0;
+      }
     }
 
     if (state.playing) {
       PVO.ui.tickHitmarker(dt);
+      if (PVO.activeZRKLauncher && state.missionStarted) {
+        const wasReloadingZRK = zrkMission.reloadRemaining > 0;
+        if (wasReloadingZRK) {
+          zrkMission.reloadRemaining = Math.max(0, zrkMission.reloadRemaining - dt);
+        }
+        if (wasReloadingZRK && zrkMission.reloadRemaining === 0) {
+          const remainingRockets = zrkMission.freeRocketsRemaining +
+            Math.max(0, PVO.profile.zrkRocketStock || 0);
+          PVO.activeZRKLauncher.resetAll(Math.min(2, remainingRockets));
+          zrkMission.reloadRequired = false;
+        }
+        PVO.activeZRKLauncher.updateFX(dt, { groundY: baseHeight });
+        updateZRKTargeting(dt);
+        updateZRKMissileImpacts();
+        if (zrkMission.ammoOut && PVO.activeZRKLauncher.getActiveMissiles().length === 0) {
+          PVO.endMission('ammo-empty');
+          return;
+        }
+      } else {
+        updateZRKTargeting(dt);
+      }
 
       if (state.reloading) {
         state.reloadTimer -= dt;
@@ -1394,7 +1702,7 @@
       }
 
       state.fireTimer -= dt;
-      if (state.onTurret && state.firing && state.fireTimer <= 0) {
+      if (state.onTurret && state.firing && !PVO.isZRKSelected() && state.fireTimer <= 0) {
         fireShot();
         state.fireTimer = PVO.profile.owned.rapidFeed ? 0.075 : 0.092;
       }
@@ -1718,7 +2026,8 @@
     renderer.render(scene, camera);
     if (menuShowcaseCanvas.offsetParent !== null &&
         (PVO.ui.overlay.classList.contains('has-menu-showcase') ||
-          PVO.ui.overlay.classList.contains('has-garage-showcase')) &&
+        PVO.ui.overlay.classList.contains('has-garage-showcase') ||
+        PVO.ui.overlay.classList.contains('has-armament-showcase')) &&
         !document.body.classList.contains('auth-pending')) {
       resizeMenuShowcase();
       if (menuShowcasePointerId === null) menuShowcaseVehicle.rotation.y += dt * 0.13;

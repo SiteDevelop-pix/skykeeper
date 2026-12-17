@@ -1,0 +1,11 @@
+{
+  "appId": "com.skykeeper.com",
+  "appName": "sky-keeper",
+  "webDir": "www",
+  "plugins": {
+    "FirebaseAuthentication": {
+      "skipNativeAuth": true,
+      "providers": ["google.com"]
+    }
+  }
+}

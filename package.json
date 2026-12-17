@@ -1,0 +1,26 @@
+{
+  "name": "sky-keeper",
+  "version": "1.0.1",
+  "description": "Симулятор ПВО",
+  "homepage": "https://github.com/SiteDevelop-pix/skykeeper#readme",
+  "bugs": {
+    "url": "https://github.com/SiteDevelop-pix/skykeeper/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/SiteDevelop-pix/skykeeper.git"
+  },
+  "license": "ISC",
+  "author": "",
+  "type": "commonjs",
+  "main": "index.js",
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1"
+  },
+  "dependencies": {
+    "@capacitor-firebase/authentication": "^9.0.0",
+    "@capacitor/android": "^9.2.0",
+    "@capacitor/cli": "^9.2.0",
+    "@capacitor/core": "^9.2.0"
+  }
+}

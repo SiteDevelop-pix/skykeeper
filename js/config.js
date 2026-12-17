@@ -11,7 +11,10 @@ window.PVO = window.PVO || {};
     questState: null,
     selectedVehicle: 'standard',
     ownedVehicles: ['standard'],
+    selectedWeapon: 'machinegun',
+    ownedWeapons: ['machinegun'],
     ammoStock: {},
+    zrkRocketStock: 0,
     selectedAmmoType: '12-7x108',
     settings: {
       sensitivity: 1.0,
@@ -25,9 +28,9 @@ window.PVO = window.PVO || {};
     }
   };
 
-  function loadProfile() {
+  function loadProfile(storageKey = SAVE_KEY) {
     try {
-      const raw = localStorage.getItem(SAVE_KEY);
+      const raw = localStorage.getItem(storageKey);
       if (!raw) return JSON.parse(JSON.stringify(defaultProfile));
       const parsed = JSON.parse(raw);
       const settings = Object.assign({}, defaultProfile.settings, parsed.settings || {});
@@ -37,16 +40,22 @@ window.PVO = window.PVO || {};
           .filter(([, count]) => Number.isFinite(count) && count > 0)
           .map(([id, count]) => [id, Math.floor(count)]))
         : Object.assign({}, defaultProfile.ammoStock);
+      const savedZrkRocketStock = Number.isSafeInteger(parsed.zrkRocketStock) && parsed.zrkRocketStock > 0
+        ? parsed.zrkRocketStock
+        : 0;
       if (!['ru', 'ua', 'en'].includes(settings.language)) settings.language = defaultProfile.settings.language;
       if (!['easy', 'medium', 'hard', 'dangerous'].includes(settings.difficulty)) settings.difficulty = defaultProfile.settings.difficulty;
       return {
-        dollars: typeof parsed.dollars === 'number' ? parsed.dollars : 0,
-        totalKills: typeof parsed.totalKills === 'number' ? parsed.totalKills : 0,
+        dollars: Number.isSafeInteger(parsed.dollars) && parsed.dollars >= 0 ? parsed.dollars : 0,
+        totalKills: Number.isSafeInteger(parsed.totalKills) && parsed.totalKills >= 0 ? parsed.totalKills : 0,
         owned: parsed.owned && typeof parsed.owned === 'object' ? parsed.owned : {},
         questState: parsed.questState && typeof parsed.questState === 'object' ? parsed.questState : null,
         selectedVehicle: typeof parsed.selectedVehicle === 'string' ? parsed.selectedVehicle : 'standard',
         ownedVehicles: Array.isArray(parsed.ownedVehicles) ? parsed.ownedVehicles : ['standard'],
+        selectedWeapon: typeof parsed.selectedWeapon === 'string' ? parsed.selectedWeapon : 'machinegun',
+        ownedWeapons: Array.isArray(parsed.ownedWeapons) ? parsed.ownedWeapons : ['machinegun'],
         ammoStock: savedAmmoStock,
+        zrkRocketStock: savedZrkRocketStock,
         selectedAmmoType: typeof parsed.selectedAmmoType === 'string' ? parsed.selectedAmmoType : defaultProfile.selectedAmmoType,
         settings
       };
@@ -71,6 +80,33 @@ window.PVO = window.PVO || {};
       hangarKicker: 'АВТОПАРК ПВО',
       garagePrevious: 'Предыдущий автомобиль',
       garageNext: 'Следующий автомобиль',
+      armament: 'Вооружение',
+      armamentTitle: 'ВООРУЖЕНИЕ',
+      armamentKicker: 'СИСТЕМЫ ПВО',
+      armamentPrevious: 'Предыдущее вооружение',
+      armamentNext: 'Следующее вооружение',
+      armamentFree: 'Установлено бесплатно',
+      armamentSelect: 'Выбрать',
+      armamentSelected: 'Выбрать',
+      armamentBuy: 'Купить',
+      armamentNeedFunds: 'Недостаточно денег',
+      armamentUnavailable: 'Недоступно во время смены',
+      weaponMachinegunName: 'Пулемёт ДШК',
+      weaponMachinegunDescription: 'Надёжное штатное вооружение для точной очереди по воздушным целям.',
+      weaponZrkName: 'ЗРК-2М',
+      weaponZrkDescription: 'Компактная игровая ракетная установка без радара. Две ракеты запускаются по одной; цель нужно захватить в квадратном прицеле.',
+      zrkLockPercent: 'ЗАХВАТ {progress}%',
+      zrkAimAtTarget: 'НАВЕДИТЕ НА ЦЕЛЬ',
+      zrkOutOfRange: 'ЦЕЛЬ СЛИШКОМ ДАЛЕКО!',
+      zrkTargetDistance: '{distance} м',
+      zrkAmmoLabel: 'РАКЕТЫ',
+      zrkAmmoOut: 'РАКЕТЫ ЗАКОНЧИЛИСЬ',
+      zrkReloadCountdown: '{seconds}с',
+      zrkReloadPrompt: 'R — ПЕРЕЗАРЯДИТЬ',
+      zrkTouchReloadPrompt: 'НАЖМИТЕ ПЕРЕЗАРЯДКУ',
+      zrkLaunch: 'ПУСК',
+      zrkControlsHint: 'Держите цель внутри квадрата до зелёного захвата · ЛКМ — пуск · R — перезарядка.',
+      zrkTouchControlsHint: 'Держите цель в квадрате до зелёного захвата · нажмите «Пуск» или перезарядку.',
       shopUpgrades: 'Улучшения',
       shopConsumables: 'Расходники',
       shopVehicles: 'Авто',
@@ -108,6 +144,12 @@ window.PVO = window.PVO || {};
       ammoUnavailable: 'Нет в наличии',
       ammoNone: 'Боеприпасы закончились. Пополните запас в магазине.',
       ammoOutOfStock: 'Нет патронов',
+      consumableCategories: 'Категории расходников',
+      consumableCategoryAmmo: 'ПАТРОНЫ',
+      consumableCategoryZrk: 'РАКЕТЫ ЗРК',
+      zrkRocketName: 'Ракета ЗРК-2М',
+      zrkRocketQuantity: 'Количество ракет к покупке',
+      zrkRocketFreeNote: '2 ракеты выдаются бесплатно на каждую смену; купленные ракеты идут дополнительно.',
       profile: 'Профиль',
       settings: 'Настройки',
       supportProject: 'Поддержать проект',
@@ -260,6 +302,33 @@ window.PVO = window.PVO || {};
       hangarKicker: 'АВТОПАРК ППО',
       garagePrevious: 'Попередній автомобіль',
       garageNext: 'Наступний автомобіль',
+      armament: 'Озброєння',
+      armamentTitle: 'ОЗБРОЄННЯ',
+      armamentKicker: 'СИСТЕМИ ППО',
+      armamentPrevious: 'Попереднє озброєння',
+      armamentNext: 'Наступне озброєння',
+      armamentFree: 'Встановлено безкоштовно',
+      armamentSelect: 'Обрати',
+      armamentSelected: 'Обрати',
+      armamentBuy: 'Купити',
+      armamentNeedFunds: 'Недостатньо коштів',
+      armamentUnavailable: 'Недоступно під час зміни',
+      weaponMachinegunName: 'Кулемет ДШК',
+      weaponMachinegunDescription: 'Надійне штатне озброєння для точних черг по повітряних цілях.',
+      weaponZrkName: 'ЗРК-2М',
+      weaponZrkDescription: 'Компактна ігрова ракетна установка без радара. Дві ракети запускаються по одній; ціль потрібно захопити у квадратному прицілі.',
+      zrkLockPercent: 'ЗАХОПЛЕННЯ {progress}%',
+      zrkAimAtTarget: 'НАВЕДІТЬ НА ЦІЛЬ',
+      zrkOutOfRange: 'ЦІЛЬ ЗАНАДТО ДАЛЕКО!',
+      zrkTargetDistance: '{distance} м',
+      zrkAmmoLabel: 'РАКЕТИ',
+      zrkAmmoOut: 'РАКЕТИ ЗАКІНЧИЛИСЯ',
+      zrkReloadCountdown: '{seconds} с',
+      zrkReloadPrompt: 'R — ПЕРЕЗАРЯДИТИ',
+      zrkTouchReloadPrompt: 'НАТИСНІТЬ ПЕРЕЗАРЯДЖАННЯ',
+      zrkLaunch: 'ПУСК',
+      zrkControlsHint: 'Тримайте ціль у квадраті до зеленого захоплення · ЛКМ — пуск · R — перезаряджання.',
+      zrkTouchControlsHint: 'Тримайте ціль у квадраті до зеленого захоплення · натисніть «Пуск» або перезаряджання.',
       shopUpgrades: 'Поліпшення',
       shopConsumables: 'Витратні матеріали',
       shopVehicles: 'Авто',
@@ -297,6 +366,12 @@ window.PVO = window.PVO || {};
       ammoUnavailable: 'Немає в наявності',
       ammoNone: 'Боєприпаси закінчилися. Поповніть запас у магазині.',
       ammoOutOfStock: 'Немає набоїв',
+      consumableCategories: 'Категорії витратних матеріалів',
+      consumableCategoryAmmo: 'НАБОЇ',
+      consumableCategoryZrk: 'РАКЕТИ ЗРК',
+      zrkRocketName: 'Ракета ЗРК-2М',
+      zrkRocketQuantity: 'Кількість ракет до купівлі',
+      zrkRocketFreeNote: '2 ракети надаються безкоштовно на кожну зміну; придбані ракети додаються зверху.',
       profile: 'Профіль',
       settings: 'Налаштування',
       supportProject: 'Підтримати проєкт',
@@ -450,6 +525,33 @@ window.PVO = window.PVO || {};
       hangarKicker: 'AIR DEFENSE MOTOR POOL',
       garagePrevious: 'Previous vehicle',
       garageNext: 'Next vehicle',
+      armament: 'Armament',
+      armamentTitle: 'ARMAMENT',
+      armamentKicker: 'AIR DEFENSE SYSTEMS',
+      armamentPrevious: 'Previous weapon',
+      armamentNext: 'Next weapon',
+      armamentFree: 'Included',
+      armamentSelect: 'Equip',
+      armamentSelected: 'Equip',
+      armamentBuy: 'Purchase',
+      armamentNeedFunds: 'Not enough funds',
+      armamentUnavailable: 'Unavailable during a shift',
+      weaponMachinegunName: 'DShK machine gun',
+      weaponMachinegunDescription: 'Standard weapon for controlled bursts against airborne targets.',
+      weaponZrkName: 'ZRK-2M',
+      weaponZrkDescription: 'Compact arcade launcher without radar. Two rockets fire one at a time after a target locks inside the square sight.',
+      zrkLockPercent: 'LOCK {progress}%',
+      zrkAimAtTarget: 'AIM AT TARGET',
+      zrkOutOfRange: 'TARGET TOO FAR!',
+      zrkTargetDistance: '{distance} m',
+      zrkAmmoLabel: 'ROCKETS',
+      zrkAmmoOut: 'OUT OF ROCKETS',
+      zrkReloadCountdown: '{seconds}s',
+      zrkReloadPrompt: 'R — RELOAD',
+      zrkTouchReloadPrompt: 'TAP RELOAD',
+      zrkLaunch: 'LAUNCH',
+      zrkControlsHint: 'Hold target in the square until green · LMB launches · R reloads.',
+      zrkTouchControlsHint: 'Hold target in the square until green · tap Launch or Reload.',
       shopUpgrades: 'Upgrades',
       shopConsumables: 'Supplies',
       shopVehicles: 'Vehicles',
@@ -487,6 +589,12 @@ window.PVO = window.PVO || {};
       ammoUnavailable: 'Out of stock',
       ammoNone: 'No ammunition left. Restock in the shop.',
       ammoOutOfStock: 'Out of ammo',
+      consumableCategories: 'Consumable categories',
+      consumableCategoryAmmo: 'AMMUNITION',
+      consumableCategoryZrk: 'ZRK ROCKETS',
+      zrkRocketName: 'ZRK-2M rocket',
+      zrkRocketQuantity: 'Rocket quantity to buy',
+      zrkRocketFreeNote: '2 rockets are supplied free each shift; purchased rockets are extra.',
       profile: 'Profile',
       settings: 'Settings',
       supportProject: 'Support project',
@@ -671,7 +779,33 @@ window.PVO = window.PVO || {};
     } catch (e) {}
   };
 
+  PVO.activateProfileForUid = function (uid) {
+    if (!uid) return;
+    const scopedKey = `${SAVE_KEY}:${uid}`;
+    const scopedRaw = localStorage.getItem(scopedKey);
+    if (scopedRaw) {
+      PVO.profile = loadProfile(scopedKey);
+    } else {
+      localStorage.setItem(scopedKey, JSON.stringify(PVO.profile));
+    }
+    PVO.saveProfileForUid = function () {
+      try {
+        localStorage.setItem(scopedKey, JSON.stringify(PVO.profile));
+        localStorage.setItem(SAVE_KEY, JSON.stringify(PVO.profile));
+      } catch (e) {}
+    };
+    PVO.saveProfile = PVO.saveProfileForUid;
+  };
+
   PVO.KILL_REWARDS = { standard: 250, attack: 300 };
+  PVO.ZRK_FREE_MISSION_ROCKETS = 2;
+  PVO.ZRK_MAX_LOCK_RANGE = 450;
+  PVO.ZRK_HIT_CHANCE = 0.82;
+  PVO.ZRK_WEAPON_PRICE = 5000;
+
+  PVO.ZRK_ROCKET_PRICE = Math.ceil(
+    Math.max(PVO.KILL_REWARDS.standard, PVO.KILL_REWARDS.attack) * PVO.ZRK_HIT_CHANCE * 1.3 / 50
+  ) * 50;
   PVO.INVENTORY_ITEMS = [
     { id: 'belt300', icon: 'fa-boxes-stacked', nameKey: 'itemBeltName', descKey: 'itemBeltDesc', price: 2500 },
     { id: 'belt400', icon: 'fa-boxes-stacked', nameKey: 'itemBelt400Name', descKey: 'itemBelt400Desc', price: 4500 },
@@ -727,11 +861,13 @@ window.PVO = window.PVO || {};
   PVO.FREE_MISSION_AMMO = { id: '12-7x108', count: 200 };
   PVO.profile.ammoStock = Object.fromEntries(Object.entries(PVO.profile.ammoStock || {})
     .filter(([id, count]) => PVO.AMMUNITION_BY_ID[id] && Number.isSafeInteger(count) && count > 0));
+  PVO.profile.zrkRocketStock = Number.isSafeInteger(PVO.profile.zrkRocketStock) &&
+    PVO.profile.zrkRocketStock > 0 ? PVO.profile.zrkRocketStock : 0;
   if (!PVO.AMMUNITION_BY_ID[PVO.profile.selectedAmmoType]) {
     PVO.profile.selectedAmmoType = '12-7x108';
   }
 
-  PVO.DONORS = []; // Add { name: 'Display name' } entries in leaderboard order.
+  PVO.DONORS = [];
 
   PVO.createCurrencyCoin = function () {
     const coin = document.createElement('span');

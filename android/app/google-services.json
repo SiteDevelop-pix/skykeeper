@@ -1,0 +1,47 @@
+{
+  "project_info": {
+    "project_number": "939320813578",
+    "project_id": "skykeeper-15",
+    "storage_bucket": "skykeeper-15.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:939320813578:android:ce59890ef1ac7290b417f3",
+        "android_client_info": {
+          "package_name": "com.skykeeper.com"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "939320813578-sc1d56qpq586pgj0n14rp06n003g01ia.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.skykeeper.com",
+            "certificate_hash": "d3cb81a84835ea2420f1ca305b8ebb62ccbe4aaa"
+          }
+        },
+        {
+          "client_id": "939320813578-vfov1d98b3gdu2d9e7b1ljg7ee3drd9m.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAnkjYrWfAhJ-phuIPcntVGGNkaWxKuemo"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "939320813578-vfov1d98b3gdu2d9e7b1ljg7ee3drd9m.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

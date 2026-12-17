@@ -2,13 +2,13 @@
 <html lang="ru">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
   <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
   <meta http-equiv="Pragma" content="no-cache">
   <meta http-equiv="Expires" content="0">
   <title>Sky Keeper — симулятор ПВО</title>
-  <!-- Bump this ID, version.json, and local asset ?v values on each release. -->
-  <meta name="app-build" content="20261217-1111">
+  
+  <meta name="app-build" content="20261217-1649">
   <meta name="application-name" content="Sky Keeper">
   <meta name="theme-color" content="#0b1710">
   <meta name="apple-mobile-web-app-capable" content="yes">
@@ -56,10 +56,10 @@
       }, 5 * 60 * 1000);
     })();
   </script>
-  <link rel="icon" type="image/png" sizes="32x32" href="icon-32.png?v=20261217-1111">
-  <link rel="apple-touch-icon" sizes="180x180" href="icon-180.png?v=20261217-1111">
-  <link rel="manifest" href="manifest.json?v=20261217-1111">
-  <link rel="stylesheet" href="css/style.css?v=20261217-1111">
+  <link rel="icon" type="image/png" sizes="32x32" href="icon-32.png?v=20261217-1649">
+  <link rel="apple-touch-icon" sizes="180x180" href="icon-180.png?v=20261217-1649">
+  <link rel="manifest" href="manifest.json?v=20261217-1649">
+  <link rel="stylesheet" href="css/style.css?v=20261217-1649">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/7.3.1/css/all.min.css" integrity="sha512-QeR2VH+lsBE5LSAe1Q5EnTBbe7XTBubt8dG93Y7gidSgdMCr8nVqKcfKAMyN96SV8KDbZVTDXChatu5G2KQGzg==" crossorigin="anonymous" referrerpolicy="no-referrer">
 </head>
 <body class="auth-pending">
@@ -122,7 +122,7 @@
   </div>
 </div>
 
-<!-- ==================== IN-GAME HUD ==================== -->
+
 <div id="hud">
   <div id="compass-wrap">
     <canvas id="compass-canvas" width="440" height="48"></canvas>
@@ -141,6 +141,16 @@
 
   <div id="radar-wrap">
     <canvas id="radar-canvas" width="132" height="132"></canvas>
+  </div>
+
+  <div id="zrk-reticle" hidden aria-hidden="true">
+    <span id="zrk-lock-label" class="zrk-lock-label"></span>
+    <span class="zrk-reticle-square"></span>
+    <span id="zrk-target-distance" class="zrk-target-distance"></span>
+  </div>
+  <div id="zrk-ammo-count" class="zrk-ammo-count" hidden aria-live="polite">
+    <span class="zrk-ammo-label"><i class="fa-solid fa-rocket ui-icon" aria-hidden="true"></i><span data-i18n="zrkAmmoLabel">РАКЕТЫ</span></span>
+    <strong id="zrk-ammo-value">0/0</strong>
   </div>
 
   <div id="weapon-panel">
@@ -173,10 +183,12 @@
     <ul class="controls-desktop">
       <li data-i18n="controls1">Мышь — прицел · ЛКМ — огонь · ПКМ — зум</li>
       <li data-i18n="controls2">E / F — турель · WASD — ходьба · R — перезарядка · ESC — меню</li>
+      <li class="controls-zrk" data-i18n="zrkControlsHint" hidden>Держите цель внутри квадрата прицела до захвата · ЛКМ — пуск · R — перезарядка.</li>
     </ul>
     <ul class="controls-touch">
       <li data-i18n="touchControls1">Свайп — прицел · удерживать «Огонь» — стрелять</li>
       <li data-i18n="touchControls2">Стик — ходьба · E / F — турель · R — перезарядка</li>
+      <li class="controls-zrk" data-i18n="zrkTouchControlsHint" hidden>Держите цель в квадрате прицела · нажмите «Пуск» · R — перезарядка.</li>
     </ul>
   </div>
   <div id="touch-controls" aria-label="Touch controls">
@@ -204,7 +216,7 @@
   <div id="wave-banner"></div>
 </div>
 
-<!-- ==================== MAIN MENU OVERLAY ==================== -->
+
 <div id="overlay" class="has-menu-showcase">
   <div id="menu-topbar">
     <div class="currency-badge">
@@ -225,6 +237,7 @@
           <button id="btn-quests" class="menu-btn secondary"><i class="fa-solid fa-list-check" aria-hidden="true"></i><span data-i18n="quests">Квесты</span></button>
           <button id="btn-inventory" class="menu-btn secondary"><i class="fa-solid fa-shop" aria-hidden="true"></i><span data-i18n="inventory">Магазин</span></button>
           <button id="btn-garage" class="menu-btn secondary"><i class="fa-solid fa-warehouse" aria-hidden="true"></i><span data-i18n="hangar">Ангар</span></button>
+          <button id="btn-armament" class="menu-btn secondary"><i class="fa-solid fa-rocket" aria-hidden="true"></i><span data-i18n="armament">Вооружение</span></button>
           <button id="btn-profile" class="menu-btn secondary"><i class="fa-solid fa-user" aria-hidden="true"></i><span data-i18n="profile">Профиль</span></button>
           <button id="btn-settings" class="menu-btn secondary"><i class="fa-solid fa-gear" aria-hidden="true"></i><span data-i18n="settings">Настройки</span></button>
         </div>
@@ -238,7 +251,7 @@
     <div id="menu-build-version">beta 1.1</div>
   </div>
 
-  <div id="panel-difficulty" class="modal-panel fullscreen-panel difficulty-panel">
+  <div id="panel-difficulty" class="modal-panel fullscreen-panel difficulty-panel" hidden>
     <button id="btn-difficulty-back" class="menu-btn secondary screen-back"><i class="fa-solid fa-arrow-left" aria-hidden="true"></i><span data-i18n="back">Назад</span></button>
     <h2><i class="fa-solid fa-crosshairs heading-icon" aria-hidden="true"></i><span data-i18n="difficultyTitle">Сложность:</span></h2>
     <div class="difficulty-grid">
@@ -265,8 +278,8 @@
     </div>
   </div>
 
-  <!-- SETTINGS MODAL -->
-  <div id="panel-settings" class="modal-panel fullscreen-panel">
+  
+  <div id="panel-settings" class="modal-panel fullscreen-panel" hidden>
     <button id="btn-settings-back" class="menu-btn secondary screen-back"><i class="fa-solid fa-arrow-left" aria-hidden="true"></i><span data-i18n="back">Назад</span></button>
     <h2><i class="fa-solid fa-gear heading-icon" aria-hidden="true"></i><span data-i18n="settingsTitle">НАСТРОЙКИ</span></h2>
     <div class="setting-row">
@@ -311,8 +324,8 @@
     </div>
   </div>
 
-  <!-- SHOP MODAL -->
-  <div id="panel-inventory" class="modal-panel fullscreen-panel">
+  
+  <div id="panel-inventory" class="modal-panel fullscreen-panel" hidden>
     <button id="btn-inv-back" class="menu-btn secondary screen-back"><i class="fa-solid fa-arrow-left" aria-hidden="true"></i><span data-i18n="back">Назад</span></button>
     <h2><i class="fa-solid fa-shop heading-icon" aria-hidden="true"></i><span data-i18n="inventoryTitle">МАГАЗИН</span></h2>
     <div class="shop-tabs" role="tablist" aria-label="Магазин" data-i18n-aria-label="inventory">
@@ -327,11 +340,19 @@
       <div class="inv-grid" id="inv-list"></div>
     </section>
     <section id="shop-consumables" class="shop-tab-panel" role="tabpanel" aria-labelledby="shop-tab-consumables" hidden>
-      <div class="consumable-grid" id="consumable-list"></div>
+      <div class="shop-tabs consumable-category-tabs" role="tablist" aria-label="Категории расходников" data-i18n-aria-label="consumableCategories">
+        <button id="consumable-category-ammo" class="shop-tab consumable-category-tab active" type="button" role="tab" aria-selected="true" aria-controls="consumable-list" data-consumable-category="ammo">
+          <i class="fa-solid fa-bullseye" aria-hidden="true"></i><span data-i18n="consumableCategoryAmmo">ПАТРОНЫ</span>
+        </button>
+        <button id="consumable-category-zrk" class="shop-tab consumable-category-tab" type="button" role="tab" aria-selected="false" aria-controls="consumable-list" data-consumable-category="zrk">
+          <i class="fa-solid fa-rocket" aria-hidden="true"></i><span data-i18n="consumableCategoryZrk">РАКЕТЫ ЗРК</span>
+        </button>
+      </div>
+      <div class="consumable-grid" id="consumable-list" role="tabpanel" aria-labelledby="consumable-category-ammo"></div>
     </section>
   </div>
 
-  <section id="panel-garage" class="garage-panel" role="region" aria-labelledby="garage-vehicle-name">
+  <section id="panel-garage" class="garage-panel" role="region" aria-labelledby="garage-vehicle-name" hidden>
     <button id="btn-garage-back" class="menu-btn secondary screen-back garage-back">
       <i class="fa-solid fa-arrow-left" aria-hidden="true"></i><span data-i18n="back">Назад</span>
     </button>
@@ -358,24 +379,51 @@
     </div>
   </section>
 
-  <div id="panel-ammo-selection" class="modal-panel fullscreen-panel ammo-selection-panel">
+  <section id="panel-armament" class="garage-panel armament-panel" role="region" aria-labelledby="armament-name" hidden>
+    <button id="btn-armament-back" class="menu-btn secondary screen-back garage-back" type="button">
+      <i class="fa-solid fa-arrow-left" aria-hidden="true"></i><span data-i18n="back">Назад</span>
+    </button>
+    <div class="garage-layout">
+      <div class="garage-display">
+        <div id="armament-preview-host" class="garage-preview-host"></div>
+        <button id="btn-armament-prev" class="garage-arrow previous" type="button" data-i18n-aria-label="armamentPrevious" aria-label="Предыдущее вооружение">
+          <i class="fa-solid fa-chevron-left" aria-hidden="true"></i>
+        </button>
+        <button id="btn-armament-next" class="garage-arrow next" type="button" data-i18n-aria-label="armamentNext" aria-label="Следующее вооружение">
+          <i class="fa-solid fa-chevron-right" aria-hidden="true"></i>
+        </button>
+        <span id="armament-counter" class="garage-counter">1 / 2</span>
+      </div>
+      <aside class="garage-details">
+        <span class="garage-kicker" data-i18n="armamentKicker">СИСТЕМЫ ПВО</span>
+        <h2 id="armament-name"></h2>
+        <p id="armament-description" class="garage-description"></p>
+        <div class="garage-buy-box">
+          <span id="armament-price" class="garage-price"></span>
+          <button id="btn-armament-action" class="menu-btn primary garage-action" type="button"></button>
+        </div>
+      </aside>
+    </div>
+  </section>
+
+  <div id="panel-ammo-selection" class="modal-panel fullscreen-panel ammo-selection-panel" hidden>
     <button id="btn-ammo-back" class="menu-btn secondary screen-back"><i class="fa-solid fa-arrow-left" aria-hidden="true"></i><span data-i18n="back">Назад</span></button>
     <h2>
       <svg class="heading-icon ammo-logo" viewBox="0 0 24 24" aria-hidden="true">
         <path d="M12 2.2 8.5 5.8a4.8 4.8 0 0 0-1.4 3.4v1.4h9.8V9.2a4.8 4.8 0 0 0-1.4-3.4L12 2.2zM7.1 12l-1.2 7a2.5 2.5 0 0 0 2.5 2.9h7.2a2.5 2.5 0 0 0 2.5-2.9l-1.2-7H7.1z"/>
         <path d="M6.3 18.4h11.4" fill="none" stroke="currentColor" stroke-width="1.5"/>
       </svg>
-      <span data-i18n="ammoSelectionTitle">ВЫБОР БОЕПРИПАСОВ</span>
+      <span id="ammo-selection-title-label" data-i18n="ammoSelectionTitle">ВЫБОР БОЕПРИПАСОВ</span>
     </h2>
-    <p class="ammo-selection-hint" data-i18n="ammoSelectionHint">Выберите тип боеприпаса для смены</p>
+    <p id="ammo-selection-hint" class="ammo-selection-hint" data-i18n="ammoSelectionHint">Выберите тип боеприпаса для смены</p>
     <p id="ammo-empty-note" class="ammo-empty-note" data-i18n="ammoNone" hidden>Боеприпасы закончились. Пополните запас в магазине.</p>
     <div class="ammo-selection-list" id="ammo-selection-list"></div>
     <div class="ammo-selection-actions">
-      <button id="btn-ammo-shop" class="menu-btn primary" type="button"><i class="fa-solid fa-shop" aria-hidden="true"></i><span data-i18n="ammoOpenShop">К боеприпасам</span></button>
+      <button id="btn-ammo-shop" class="menu-btn primary" type="button"><i class="fa-solid fa-shop" aria-hidden="true"></i><span id="ammo-open-shop-label" data-i18n="ammoOpenShop">К боеприпасам</span></button>
     </div>
   </div>
 
-  <div id="panel-quests" class="modal-panel fullscreen-panel quests-panel">
+  <div id="panel-quests" class="modal-panel fullscreen-panel quests-panel" hidden>
     <button id="btn-quests-back" class="menu-btn secondary screen-back"><i class="fa-solid fa-arrow-left" aria-hidden="true"></i><span data-i18n="back">Назад</span></button>
     <h2><i class="fa-solid fa-list-check heading-icon" aria-hidden="true"></i><span data-i18n="quests">Квесты</span></h2>
     <div class="quest-tabs" role="tablist" aria-label="Квесты" data-i18n-aria-label="quests">
@@ -390,7 +438,7 @@
     <div id="quest-list" class="quest-list" role="tabpanel" aria-labelledby="quest-tab-daily"></div>
   </div>
 
-  <div id="panel-profile" class="modal-panel fullscreen-panel">
+  <div id="panel-profile" class="modal-panel fullscreen-panel" hidden>
     <button id="btn-profile-back" class="menu-btn secondary screen-back"><i class="fa-solid fa-arrow-left" aria-hidden="true"></i><span data-i18n="back">Назад</span></button>
     <h2><i class="fa-solid fa-user heading-icon" aria-hidden="true"></i><span data-i18n="profileTitle">ПРОФИЛЬ</span></h2>
     <section class="profile-account">
@@ -417,7 +465,7 @@
     </div>
   </div>
 
-  <div id="panel-support" class="modal-panel fullscreen-panel support-panel">
+  <div id="panel-support" class="modal-panel fullscreen-panel support-panel" hidden>
     <button id="btn-support-back" class="menu-btn secondary screen-back"><i class="fa-solid fa-arrow-left" aria-hidden="true"></i><span data-i18n="back">Назад</span></button>
     <h2><i class="fa-solid fa-heart heading-icon" aria-hidden="true"></i><span data-i18n="supportTitle">Поддержка проекта ↓</span></h2>
     <p class="support-copy" data-i18n="supportDescription">Проект полностью разрабатывается в одиночку. Чтобы помочь его развитию — улучшать игровые системы, добавлять воздушные цели и системы ПВО, повышать реалистичность и выпускать плановые обновления почти каждый день — вы можете пожертвовать любую комфортную сумму в банку:</p>
@@ -478,23 +526,25 @@
   </section>
 </div>
 
-<!-- Three.js + GLTFLoader + модули игры -->
+
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
-<script src="js/firebase-config.js?v=20261217-1111"></script>
-<script src="js/config.js?v=20261217-1111"></script>
-<script src="js/quests.js?v=20261217-1111"></script>
-<script src="js/shop.js?v=20261217-1111"></script>
-<script src="js/textures.js?v=20261217-1111"></script>
-<script src="js/audio.js?v=20261217-1111"></script>
-<script src="js/world.js?v=20261217-1111"></script>
-<script src="js/machinegun-model.js?v=20261217-1111"></script>
-<script src="js/pickup-model1.js?v=20261217-1111"></script>
-<script src="js/pickup-model2.js?v=20261217-1111"></script>
-<script src="js/pickup-model3.js?v=20261217-1111"></script>
-<script src="js/entities.js?v=20261217-1111"></script>
-<script src="js/hud.js?v=20261217-1111"></script>
-<script src="js/main.js?v=20261217-1111"></script>
-<script src="js/auth.js?v=20261217-1111"></script>
+<script src="js/firebase-config.js?v=20261217-1649"></script>
+<script src="js/config.js?v=20261217-1649"></script>
+<script src="js/armament.js?v=20261217-1649"></script>
+<script src="js/quests.js?v=20261217-1649"></script>
+<script src="js/shop.js?v=20261217-1649"></script>
+<script src="js/textures.js?v=20261217-1649"></script>
+<script src="js/audio.js?v=20261217-1649"></script>
+<script src="js/world.js?v=20261217-1649"></script>
+<script src="js/machinegun-model.js?v=20261217-1649"></script>
+<script src="js/zrk-launcher-model.js?v=20261217-1649"></script>
+<script src="js/pickup-model1.js?v=20261217-1649"></script>
+<script src="js/pickup-model2.js?v=20261217-1649"></script>
+<script src="js/pickup-model3.js?v=20261217-1649"></script>
+<script src="js/entities.js?v=20261217-1649"></script>
+<script src="js/hud.js?v=20261217-1649"></script>
+<script src="js/main.js?v=20261217-1649"></script>
+<script src="js/auth.js?v=20261217-1649"></script>
 </body>
 </html>

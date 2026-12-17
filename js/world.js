@@ -28,7 +28,6 @@ window.PVO = window.PVO || {};
     return ridge + hill * flatten + relief(x,z,dist);
   };
 
-  // ==================== ПРОЦЕДУРНЫЕ ТЕКСТУРЫ ОКРУЖЕНИЯ ====================
   function makeWorldTex(w, h, drawFn, repeatX = 1, repeatY = 1) {
     const c = document.createElement('canvas');
     c.width = w;
@@ -43,14 +42,12 @@ window.PVO = window.PVO || {};
     return tex;
   }
 
-  // Детализированные текстуры для дальних высоток (512x512)
   function createHighriseTextures() {
     function makeTowerFacade(baseCol, glassTop, glassBot, mullionCol, cols, rows, litChance) {
       return makeWorldTex(512, 512, (ctx, w, h) => {
         ctx.fillStyle = baseCol;
         ctx.fillRect(0, 0, w, h);
 
-        // Вертикальные пилястры / колонны
         const padX = Math.round(w * 0.04);
         const padY = Math.round(h * 0.04);
         const gridW = w - padX * 2;
@@ -66,7 +63,6 @@ window.PVO = window.PVO || {};
           ctx.fillRect(px + 2, 0, 2, h);
         }
 
-        // Горизонтальные перекрытия и секции окон
         for (let r = 0; r < rows; r++) {
           const sy = padY + r * cellH;
           ctx.fillStyle = mullionCol;
@@ -93,7 +89,6 @@ window.PVO = window.PVO || {};
             }
             ctx.fillRect(wx, wy, ww, wh);
 
-            // Диагональный блик на стекле
             ctx.fillStyle = 'rgba(255,255,255,0.22)';
             ctx.beginPath();
             ctx.moveTo(wx, wy + wh);
@@ -102,7 +97,6 @@ window.PVO = window.PVO || {};
             ctx.closePath();
             ctx.fill();
 
-            // Тонкий внутренний импост
             ctx.fillStyle = 'rgba(20, 28, 36, 0.35)';
             ctx.fillRect(wx + ww * 0.5 - 0.5, wy, 1, wh);
           }
@@ -120,7 +114,7 @@ window.PVO = window.PVO || {};
         ctx.beginPath(); ctx.moveTo(p, 0); ctx.lineTo(p, h); ctx.stroke();
         ctx.beginPath(); ctx.moveTo(0, p); ctx.lineTo(w, p); ctx.stroke();
       }
-      // Вентблоки и надстройки на крыше
+
       for (let i = 0; i < 18; i++) {
         const bx = 30 + rand() * (w - 110);
         const by = 30 + rand() * (h - 110);
@@ -144,10 +138,9 @@ window.PVO = window.PVO || {};
     };
   }
 
-  // Текстура полотна дороги с разметкой и обочинами (256x256)
   function createRoadTexture() {
     return makeWorldTex(256, 256, (ctx, w, h) => {
-      // Грунтово-гравийная обочина по краям
+
       ctx.fillStyle = '#756650';
       ctx.fillRect(0, 0, w, h);
       for (let i = 0; i < 650; i++) {
@@ -155,25 +148,21 @@ window.PVO = window.PVO || {};
         ctx.fillRect(rand() * w, rand() * h, 2 + rand() * 3, 2 + rand() * 3);
       }
 
-      // Асфальтовое полотно
       const roadLeft = Math.round(w * 0.14);
       const roadW = Math.round(w * 0.72);
       ctx.fillStyle = '#363a40';
       ctx.fillRect(roadLeft, 0, roadW, h);
 
-      // Зернистость асфальта
       for (let i = 0; i < 1400; i++) {
         const v = 42 + Math.floor(rand() * 32);
         ctx.fillStyle = `rgba(${v},${v},${v + 3},0.35)`;
         ctx.fillRect(roadLeft + rand() * roadW, rand() * h, 2, 2);
       }
 
-      // Краевые линии разметки
       ctx.fillStyle = 'rgba(232, 236, 240, 0.78)';
       ctx.fillRect(roadLeft + 6, 0, 4, h);
       ctx.fillRect(roadLeft + roadW - 10, 0, 4, h);
 
-      // Прерывистая осевая линия
       ctx.fillStyle = 'rgba(245, 214, 118, 0.85)';
       for (let y = 12; y < h; y += 64) {
         ctx.fillRect(w * 0.5 - 2.5, y, 5, 34);
@@ -182,7 +171,7 @@ window.PVO = window.PVO || {};
   }
 
   function createWorldTextures() {
-    // 1. Кора дерева (диффуз + рельеф)
+
     const barkDiff = makeWorldTex(256, 256, (ctx, w, h) => {
       ctx.fillStyle = '#3b2b1e';
       ctx.fillRect(0, 0, w, h);
@@ -210,7 +199,6 @@ window.PVO = window.PVO || {};
       }
     }, 1, 2);
 
-    // 2. Текстура хвои / листвы для крон и кустов
     const foliageDiff = makeWorldTex(256, 256, (ctx, w, h) => {
       ctx.fillStyle = '#364d26';
       ctx.fillRect(0, 0, w, h);
@@ -238,7 +226,6 @@ window.PVO = window.PVO || {};
       }
     }, 2, 2);
 
-    // 3. Текстура камня / валунов со мхом
     const rockDiff = makeWorldTex(256, 256, (ctx, w, h) => {
       ctx.fillStyle = '#5e5d58';
       ctx.fillRect(0, 0, w, h);
@@ -249,7 +236,7 @@ window.PVO = window.PVO || {};
         ctx.arc(rand() * w, rand() * h, 4 + rand() * 18, 0, Math.PI * 2);
         ctx.fill();
       }
-      // Пятна мха
+
       for (let i = 0; i < 40; i++) {
         ctx.fillStyle = 'rgba(72, 92, 48, 0.35)';
         ctx.beginPath();
@@ -258,7 +245,6 @@ window.PVO = window.PVO || {};
       }
     }, 1, 1);
 
-    // 4. Мешковина для мешков с песком
     const burlapDiff = makeWorldTex(256, 256, (ctx, w, h) => {
       ctx.fillStyle = '#8b7b5b';
       ctx.fillRect(0, 0, w, h);
@@ -289,7 +275,6 @@ window.PVO = window.PVO || {};
     return { barkDiff, barkBump, foliageDiff, foliageBump, rockDiff, burlapDiff, ...highriseTex, roadTex };
   }
 
-  // Бесшовный микрорельеф: короткая трава, солома и крошка грунта.
   function meadow(){
     const n=PVO.isTouchDevice?512:1024;
     return makeWorldTex(n,n,(ctx,w,h)=>{
@@ -336,7 +321,6 @@ window.PVO = window.PVO || {};
     PVO.renderer = renderer;
     PVO.scene = scene;
 
-    // ==================== 1. УЛУЧШЕННОЕ АТМОСФЕРНОЕ НЕБО (GLSL) ====================
     const sunDir = new THREE.Vector3(-280, 205, -240).normalize();
     const skyUniforms = {
       uSunDir: { value: sunDir },
@@ -392,7 +376,6 @@ window.PVO = window.PVO || {};
           vec3 sunD = normalize(uSunDir);
           float h = clamp(d.y, 0.0, 1.0);
 
-          // Градиент неба в ясный день
           vec3 zenithCol  = vec3(0.16, 0.40, 0.72);
           vec3 midSkyCol  = vec3(0.43, 0.69, 0.90);
           vec3 horizonCol = vec3(0.77, 0.85, 0.89);
@@ -401,7 +384,6 @@ window.PVO = window.PVO || {};
           vec3 col = mix(horizonCol, midSkyCol, smoothstep(0.0, 0.26, h));
           col = mix(col, zenithCol, smoothstep(0.20, 0.82, h));
 
-          // Тёплое свечение горизонта со стороны солнца
           float sunAzimuth = max(dot(normalize(vec3(d.x, 0.0, d.z)), normalize(vec3(sunD.x, 0.0, sunD.z))), 0.0);
           col += vec3(0.23, 0.10, 0.01) * pow(sunAzimuth, 3.0) * (1.0 - smoothstep(0.0, 0.32, h));
 
@@ -409,25 +391,21 @@ window.PVO = window.PVO || {};
             col = mix(horizonCol * 0.82, groundCol, smoothstep(0.0, 0.22, -d.y));
           }
 
-          // Солнце и рассеяние Ми
           float sunDot = max(dot(d, sunD), 0.0);
           float sunHalo = pow(sunDot, 6.0) * 0.32 + pow(sunDot, 36.0) * 0.48 + pow(sunDot, 220.0) * 0.65;
           float sunDisc = smoothstep(0.99984, 0.99994, sunDot);
           col += vec3(1.0, 0.66, 0.34) * sunHalo;
           col += vec3(1.0, 0.96, 0.84) * sunDisc * 1.6;
 
-          // Двухслойные облака: высокие перистые + объёмные кучевые с закатной подсветкой
           if (d.y > 0.015) {
             vec2 baseUV = d.xz / (d.y + 0.20);
 
-            // Слой 1: Высокие перистые облака
             vec2 cirrusUV = baseUV * 0.65 + vec2(uTime * 0.004, -uTime * 0.002);
             float cirrus = fbm(cirrusUV * vec2(1.8, 0.7));
             float cirrusMask = smoothstep(0.56, 0.82, cirrus) * smoothstep(0.04, 0.22, d.y);
             vec3 cirrusCol = mix(vec3(0.92, 0.84, 0.78), vec3(1.0, 0.78, 0.55), pow(sunDot, 2.0));
             col = mix(col, cirrusCol, cirrusMask * 0.34);
 
-            // Слой 2: Основные кучевые облака с тенью и золотым краем
             vec2 cloudUV = baseUV * 1.18 + vec2(uTime * 0.009, uTime * 0.003);
             float c = fbm(cloudUV);
             float cLitSample = fbm(cloudUV + sunD.xz * 0.08);
@@ -449,7 +427,6 @@ window.PVO = window.PVO || {};
     skyDome.renderOrder=100;
     scene.add(skyDome);
 
-    // ==================== 2. ОСВЕЩЕНИЕ ====================
     const hemiLight = new THREE.HemisphereLight(0xd5eaff, 0xa69a78, 1.14);
     scene.add(hemiLight);
 
@@ -468,7 +445,6 @@ window.PVO = window.PVO || {};
     sunLight.shadow.bias = -0.00045;
     scene.add(sunLight);
 
-    // Мягкий холодный контровой свет с противоположной от солнца стороны (подчёркивает объём пикапа)
     const rimLight = new THREE.DirectionalLight(0xa2c7ef, 0.30);
     rimLight.position.set(220, 90, 200);
     scene.add(rimLight);
@@ -495,10 +471,9 @@ window.PVO = window.PVO || {};
     };
     PVO.applyGraphicsSettings();
 
-    // ==================== 3. РЕЛЬЕФ С ВЕРШИННОЙ ОКРАСКОЙ (ДОРОГА, ПОЛЯНА, ХОЛМЫ) ====================
     const grid = PVO.isTouchDevice || PVO.profile.settings.quality==='low' ? 256 : 416;
     const terrainGeo = new THREE.PlaneGeometry(1800,1800,grid,grid);
-    // Сгущение сетки у центра без стыков между уровнями детализации.
+
     const stretch=v=>v*.105+805.5*Math.pow(v/900,5);
     terrainGeo.rotateX(-Math.PI / 2);
     const tPos = terrainGeo.attributes.position;
@@ -513,14 +488,13 @@ window.PVO = window.PVO || {};
       tPos.setY(i, y);
 
       const dist = Math.hypot(x, z);
-      // Грунтовая площадка под пикапом + полоса вдоль дороги без тёмных ямок/колей
+
       const padFactor = 1.0 - THREE.MathUtils.smoothstep(dist, 5.5, 13.5);
       const roadCurveX = Math.sin(z * 0.018) * 10.0;
       const roadDist = Math.abs(x - roadCurveX);
       const roadFactor = z > 3 ? (1.0 - THREE.MathUtils.smoothstep(roadDist, 2.2, 5.2)) * (1.0 - THREE.MathUtils.smoothstep(dist, 220, 320)) : 0;
       const dirtMix = Math.min(1.0, Math.max(padFactor * 0.92, roadFactor * 0.82));
 
-      // Базовый цвет травы меняется с высотой (низины темнее/сочнее, вершины суше)
       const elev = THREE.MathUtils.clamp((y + 10) / 30, 0, 1);
       const dry=.42*elev+.28+.18*Math.sin(x*.29+Math.sin(z*.4))*Math.cos(z*.32)+.12*Math.sin(.8*x+.7*z);
       const grassR=.072+.22*dry, grassG=.17+.18*dry, grassB=.041+.043*dry;
@@ -588,7 +562,6 @@ window.PVO = window.PVO || {};
 
     PVO.windUniform = { value: 0 };
 
-    // ==================== 4. НАПОЛНЕНИЕ МИРА ====================
     createRoadStrip(scene, wTex);
     createDistantHighrises(scene, wTex);
     createFiringPosition(scene, wTex, textures);
@@ -597,7 +570,6 @@ window.PVO = window.PVO || {};
     createForest(scene, wTex);
   };
 
-  // ==================== ПОЛОТНО ДОРОГИ ВДОЛЬ МАРШРУТА ====================
   function createRoadStrip(scene, wTex) {
     const segs = 120;
     const zStart = 8;
@@ -653,7 +625,6 @@ window.PVO = window.PVO || {};
     scene.add(mesh);
   }
 
-  // ==================== ДАЛЬНИЕ ВЫСОТКИ С ЧЁТКИМИ ТЕКСТУРАМИ ====================
   const highriseClearances = [];
   const highriseHitboxes = [];
   function isClearOfHighrises(x, z, pad = 6) {
@@ -809,7 +780,6 @@ window.PVO = window.PVO || {};
     });
   }
 
-  // ==================== УКРЕПЛЁННАЯ ПОЗИЦИЯ МВГ (МЕШКИ С ПЕСКОМ, ЯЩИКИ, МАЧТА) ====================
   function createFiringPosition(scene, wTex, textures) {
     const bagMat = new THREE.MeshStandardMaterial({
       map: wTex.burlapDiff,
@@ -819,7 +789,6 @@ window.PVO = window.PVO || {};
       metalness: 0.02
     });
 
-    // Полукруглый бруствер из мешков с песком на безопасной дистанции (r = 8.4 м, не мешает пикапу и обзору)
     const bagGeo = new THREE.BoxGeometry(0.72, 0.24, 0.38);
     const bags = [];
     const arcs = [
@@ -854,7 +823,6 @@ window.PVO = window.PVO || {};
     bagInst.instanceMatrix.needsUpdate = true;
     scene.add(bagInst);
 
-    // Боеприпасные ящики и бочка с топливом у правого бруствера
     const crateMat = new THREE.MeshStandardMaterial({
       map: textures.crateDiff,
       roughness: 0.85,
@@ -875,7 +843,6 @@ window.PVO = window.PVO || {};
       scene.add(m);
     });
 
-    // Пара металлических бочек (200 л)
     const drumMat = new THREE.MeshStandardMaterial({ color: 0x35452e, roughness: 0.55, metalness: 0.45 });
     const drumGeo = new THREE.CylinderGeometry(0.29, 0.29, 0.88, 16);
     [[5.9, -3.1], [6.55, -3.25]].forEach(([dx, dz]) => {
@@ -886,7 +853,6 @@ window.PVO = window.PVO || {};
       scene.add(drum);
     });
 
-    // Дальняя радиомачта / вышка связи на холме (для ощущения масштаба)
     const towerX = 165, towerZ = -195;
     const towerY = PVO.getTerrainHeight(towerX, towerZ);
     const towerGroup = new THREE.Group();
@@ -895,7 +861,7 @@ window.PVO = window.PVO || {};
     const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.85, 34, 4), towerMat);
     mast.position.y = 17;
     towerGroup.add(mast);
-    // Красный сигнальный огонь на вершине вышки
+
     const beacon = new THREE.Mesh(
       new THREE.SphereGeometry(0.42, 8, 8),
       new THREE.MeshBasicMaterial({ color: 0xff2a1a })
@@ -905,9 +871,8 @@ window.PVO = window.PVO || {};
     scene.add(towerGroup);
   }
 
-  // ==================== ТРАВА (3-ПЛОСКОСТНАЯ) И КУСТЫ С ТЕКСТУРОЙ ====================
   function createGrassAndBushes(scene, wTex) {
-    // 3 пересекающиеся плоскости под 60° — трава выглядит объёмно с любого ракурса
+
     const basePlane = new THREE.PlaneGeometry(1.18, 0.88, 1, 2);
     basePlane.translate(0, 0.44, 0);
     const planes = [0, Math.PI / 3, (2 * Math.PI) / 3].map((ang) => {
@@ -974,7 +939,7 @@ window.PVO = window.PVO || {};
       const r = 8 + Math.pow(rand(), 1.64) * 116;
       const a = rand() * Math.PI * 2;
       const x = Math.cos(a) * r, z = Math.sin(a) * r;
-      // Не сажаем высокую траву прямо на дороге и внутри высоток
+
       if (z > 4 && Math.abs(x - Math.sin(z * 0.018) * 10.0) < 4.3) continue;
       if (!isClearOfHighrises(x, z, 2)) continue;
       const y = PVO.getTerrainHeight(x, z);
@@ -994,7 +959,6 @@ window.PVO = window.PVO || {};
     grassMesh.receiveShadow=true;
     scene.add(grassMesh);
 
-    // Кусты с текстурой листвы и рельефом
     const bushGeo = new THREE.DodecahedronGeometry(1.15, 1);
     const bushMat = new THREE.MeshStandardMaterial({
       map: wTex.foliageDiff,
@@ -1031,8 +995,7 @@ window.PVO = window.PVO || {};
     scene.add(bushMesh);
   }
 
-  // ==================== КАМНИ И ВАЛУНЫ НА СКЛОНАХ ====================
-  // Общая геометрия одного вида, индивидуальный масштаб и цвет экземпляров.
+
   function batch(scene,geo,mat,items,shadow=true){
     if(!items.length)return;
     const mesh=new THREE.InstancedMesh(geo,mat,items.length);
@@ -1073,7 +1036,6 @@ window.PVO = window.PVO || {};
     groups.forEach((items,i)=>batch(scene,roughen(new THREE.IcosahedronGeometry(1,i),.17),mat,items,i!==0));
   }
 
-  // Лапы ели: перекрывающиеся мутовки с неровным, свисающим краем.
   function spruce(detail){
     const pos=[],uv=[],colors=[],idx=[];
     const layers=detail?10:6, n=detail?32:16;

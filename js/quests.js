@@ -233,7 +233,7 @@ window.PVO = window.PVO || {};
 
   PVO.quests = {
     render,
-    addProgress(type, amount) {
+    addProgress(type, amount, syncServer = true) {
       const metrics = PVO.profile.questState.metrics;
       if (!Object.prototype.hasOwnProperty.call(metrics, type) || !Number.isFinite(amount) || amount <= 0) return;
       metrics[type] += amount;

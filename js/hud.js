@@ -15,6 +15,7 @@ window.PVO = window.PVO || {};
   const touchReload = document.getElementById('touch-reload');
   const touchInteract = document.getElementById('touch-interact');
   const touchZoom = document.getElementById('touch-zoom');
+  const zrkCameraPosition = new THREE.Vector3();
 
   const overlay = document.getElementById('overlay');
   const hud = document.getElementById('hud');
@@ -30,6 +31,7 @@ window.PVO = window.PVO || {};
   const panelAmmoSelection = document.getElementById('panel-ammo-selection');
   const panelSupport = document.getElementById('panel-support');
   const panelGarage = document.getElementById('panel-garage');
+  const panelArmament = document.getElementById('panel-armament');
   const deathScreen = document.getElementById('death-screen');
   const shiftResultsScreen = document.getElementById('shift-results-screen');
   const btnPlay = document.getElementById('btn-play');
@@ -65,19 +67,48 @@ window.PVO = window.PVO || {};
     btnPlay,
 
     showMenuScreen(screen) {
+      [menuMain, panelSettings, panelInventory, panelQuests, panelProfile,
+       panelDifficulty, panelAmmoSelection, panelSupport, panelGarage,
+       panelArmament].forEach(element => {
+        if (element) element.style.display = 'none';
+        if (element) element.hidden = true;
+      });
+      overlay.dataset.activeScreen = screen;
       menuMain.style.display = screen === 'main' ? 'grid' : 'none';
+      menuMain.hidden = screen !== 'main';
       overlay.classList.toggle('has-menu-showcase', screen === 'main');
       overlay.classList.toggle('has-window-screen', screen !== 'main');
       overlay.classList.toggle('has-garage-showcase', screen === 'garage');
+      overlay.classList.toggle('has-armament-showcase', screen === 'armament');
       const panelDisplay = isMobilePanelLayout() ? 'flex' : 'block';
       panelSettings.style.display = screen === 'settings' ? panelDisplay : 'none';
+      panelSettings.hidden = screen !== 'settings';
       panelInventory.style.display = screen === 'inventory' ? panelDisplay : 'none';
+      panelInventory.hidden = screen !== 'inventory';
       panelGarage.style.display = screen === 'garage' ? 'grid' : 'none';
+      panelGarage.hidden = screen !== 'garage';
+      panelArmament.style.display = screen === 'armament' ? 'grid' : 'none';
+      panelArmament.hidden = screen !== 'armament';
       panelQuests.style.display = screen === 'quests' ? panelDisplay : 'none';
+      panelQuests.hidden = screen !== 'quests';
       panelProfile.style.display = screen === 'profile' ? (isCompactPhoneLandscape() ? 'grid' : 'block') : 'none';
+      panelProfile.hidden = screen !== 'profile';
       panelDifficulty.style.display = screen === 'difficulty' ? panelDisplay : 'none';
+      panelDifficulty.hidden = screen !== 'difficulty';
       panelAmmoSelection.style.display = screen === 'ammo-selection' ? panelDisplay : 'none';
+      panelAmmoSelection.hidden = screen !== 'ammo-selection';
       panelSupport.style.display = screen === 'support' ? (isCompactPhoneLandscape() ? 'grid' : 'block') : 'none';
+      panelSupport.hidden = screen !== 'support';
+      menuMain.hidden = screen !== 'main';
+      panelSettings.hidden = screen !== 'settings';
+      panelInventory.hidden = screen !== 'inventory';
+      panelGarage.hidden = screen !== 'garage';
+      panelArmament.hidden = screen !== 'armament';
+      panelQuests.hidden = screen !== 'quests';
+      panelProfile.hidden = screen !== 'profile';
+      panelDifficulty.hidden = screen !== 'difficulty';
+      panelAmmoSelection.hidden = screen !== 'ammo-selection';
+      panelSupport.hidden = screen !== 'support';
       if (screen === 'main') {
         if (PVO.setMenuShowcaseVehicle) {
           PVO.setMenuShowcaseVehicle(PVO.profile.selectedVehicle || 'standard');
@@ -88,6 +119,12 @@ window.PVO = window.PVO || {};
         PVO.shop.openGarage();
         if (PVO.mountMenuShowcase) {
           PVO.mountMenuShowcase(document.getElementById('garage-preview-host'));
+        }
+      }
+      if (screen === 'armament') {
+        PVO.armament.open();
+        if (PVO.mountMenuShowcase) {
+          PVO.mountMenuShowcase(document.getElementById('armament-preview-host'));
         }
       }
       if (screen === 'inventory') {
@@ -198,6 +235,7 @@ window.PVO = window.PVO || {};
       if (panelAmmoSelection.style.display !== 'none') PVO.shop.renderAmmoSelection();
       if (panelProfile.style.display !== 'none') PVO.ui.renderProfile();
       if (panelGarage.style.display === 'grid') PVO.shop.renderGarage();
+      if (panelArmament.style.display === 'grid') PVO.armament.render();
     },
 
     completeInitialLoad() {
@@ -250,7 +288,6 @@ window.PVO = window.PVO || {};
               PVO.profile.dollars -= item.price;
               PVO.profile.owned[item.id] = true;
               PVO.saveProfile();
-              PVO.quests.addProgress('purchases', 1);
               PVO.applyUpgrades();
               PVO.updateMoneyUI();
               PVO.ui.renderInventory();
@@ -364,6 +401,10 @@ window.PVO = window.PVO || {};
         touchFire.addEventListener('pointerdown', event => {
           if (!PVO.state.playing || !PVO.state.onTurret) return;
           event.preventDefault();
+          if (PVO.isZRKSelected()) {
+            if (PVO.fireZRK) PVO.fireZRK();
+            return;
+          }
           PVO.state.firing = true;
           event.currentTarget.setPointerCapture(event.pointerId);
         });
@@ -388,11 +429,13 @@ window.PVO = window.PVO || {};
       document.getElementById('btn-ammo-shop').addEventListener('click', () => {
         PVO.ui.showMenuScreen('inventory');
         PVO.shop.selectShopTab('consumables');
+        PVO.shop.selectConsumableCategory(PVO.isZRKSelected() ? 'zrk' : 'ammo');
       });
       document.getElementById('btn-settings').addEventListener('click', () => PVO.ui.showMenuScreen('settings'));
       document.getElementById('btn-quests').addEventListener('click', () => PVO.ui.showMenuScreen('quests'));
       document.getElementById('btn-inventory').addEventListener('click', () => PVO.ui.showMenuScreen('inventory'));
       document.getElementById('btn-garage').addEventListener('click', () => PVO.ui.showMenuScreen('garage'));
+      document.getElementById('btn-armament').addEventListener('click', () => PVO.ui.showMenuScreen('armament'));
       document.getElementById('btn-profile').addEventListener('click', () => PVO.ui.showMenuScreen('profile'));
       document.getElementById('btn-support').addEventListener('click', () => PVO.ui.showMenuScreen('support'));
       document.getElementById('btn-settings-back').addEventListener('click', () => PVO.ui.showMenuScreen('main'));
@@ -401,6 +444,7 @@ window.PVO = window.PVO || {};
         else PVO.ui.showMenuScreen('main');
       });
       document.getElementById('btn-garage-back').addEventListener('click', () => PVO.ui.showMenuScreen('main'));
+      document.getElementById('btn-armament-back').addEventListener('click', () => PVO.ui.showMenuScreen('main'));
       document.getElementById('btn-quests-back').addEventListener('click', () => PVO.ui.showMenuScreen('main'));
       document.getElementById('btn-profile-back').addEventListener('click', () => PVO.ui.showMenuScreen('main'));
       document.getElementById('btn-support-back').addEventListener('click', () => PVO.ui.showMenuScreen('main'));
@@ -413,6 +457,8 @@ window.PVO = window.PVO || {};
         PVO.ui.refreshLanguage();
       });
       PVO.applyLanguage();
+      PVO.armament.init();
+      PVO.ui.showMenuScreen('main');
     },
 
     showBanner(text) {
@@ -476,6 +522,82 @@ window.PVO = window.PVO || {};
         total: state.ammo + state.reserveAmmo
       });
       const ammoType = PVO.AMMUNITION_BY_ID[state.ammoType];
+      const zrkSelected = PVO.isZRKSelected();
+      const zrkActive = zrkSelected && state.missionStarted && state.onTurret;
+      const zrkLauncher = PVO.activeZRKLauncher;
+      const hasSpentZRKTube = zrkSelected && zrkLauncher &&
+        zrkLauncher.tubes.some(tube => !tube.loaded);
+      const zrkAmmoRemaining = PVO.zrkMission
+        ? PVO.zrkMission.freeRocketsRemaining + Math.max(0, PVO.profile.zrkRocketStock || 0)
+        : 0;
+      const weaponPanel = document.getElementById('weapon-panel');
+      const zrkReticle = document.getElementById('zrk-reticle');
+      const zrkAmmoCount = document.getElementById('zrk-ammo-count');
+      weaponPanel.hidden = zrkSelected;
+      zrkReticle.hidden = !zrkActive;
+      zrkAmmoCount.hidden = !zrkActive;
+      document.getElementById('controls-hint').classList.toggle('zrk-active', zrkSelected);
+      document.querySelectorAll('.controls-zrk').forEach(element => { element.hidden = !zrkSelected; });
+      if (touchFire) {
+        touchFire.hidden = !state.onTurret;
+        const fireLabel = PVO.t(zrkSelected ? 'zrkLaunch' : 'touchFire');
+        const fireText = touchFire.querySelector('span');
+        if (fireText && fireText.textContent !== fireLabel) fireText.textContent = fireLabel;
+        if (touchFire.getAttribute('aria-label') !== fireLabel) {
+          touchFire.setAttribute('aria-label', fireLabel);
+        }
+        touchFire.disabled = zrkSelected && (!zrkActive || !PVO.zrkMission ||
+          PVO.zrkMission.ammoOut || PVO.zrkMission.outOfRange ||
+          PVO.zrkMission.reloadRequired || PVO.zrkMission.reloadRemaining > 0 ||
+          !PVO.zrkMission.lockedTarget);
+      }
+      if (touchReload) {
+        touchReload.hidden = !state.onTurret ||
+          (zrkSelected && (!hasSpentZRKTube || zrkAmmoRemaining <= 0));
+      }
+      if (zrkActive && PVO.zrkMission) {
+        const zrk = PVO.zrkMission;
+        if (state.playing && zrk.lockCandidate && zrk.lockProgress > 0 && !zrk.outOfRange &&
+            !zrk.reloadRequired && zrk.reloadRemaining <= 0 && !zrk.ammoOut) {
+          PVO.sound.playZRKLock();
+        } else {
+          PVO.sound.stopZRKLock();
+        }
+        const progress = Math.round(zrk.lockProgress * 100);
+        const lockRatio = Math.max(0, Math.min(1, zrk.lockProgress));
+        const lockColor = [239, 75, 75].map((red, index) =>
+          Math.round(red + ([113, 218, 112][index] - red) * lockRatio));
+        zrkReticle.style.color = `rgb(${lockColor.join(',')})`;
+        const lockLabel = zrk.ammoOut
+          ? PVO.t('zrkAmmoOut')
+          : zrk.reloadRemaining > 0
+          ? PVO.t('zrkReloadCountdown', { seconds: Math.ceil(zrk.reloadRemaining) })
+          : zrk.reloadRequired
+            ? PVO.t(PVO.isTouchDevice ? 'zrkTouchReloadPrompt' : 'zrkReloadPrompt')
+            : zrk.outOfRange
+              ? PVO.t('zrkOutOfRange')
+            : zrk.lockCandidate
+              ? PVO.t('zrkLockPercent', { progress })
+              : PVO.t('zrkAimAtTarget');
+        const lockLabelElement = document.getElementById('zrk-lock-label');
+        if (lockLabelElement.textContent !== lockLabel) lockLabelElement.textContent = lockLabel;
+        const target = zrk.lockedTarget || zrk.lockCandidate || zrk.rangeTarget;
+        const distanceLabel = document.getElementById('zrk-target-distance');
+        if (target) {
+          PVO.camera.getWorldPosition(zrkCameraPosition);
+          const distance = Math.round(zrkCameraPosition.distanceTo(target.pos));
+          const distanceText = PVO.t('zrkTargetDistance', { distance });
+          if (distanceLabel.textContent !== distanceText) distanceLabel.textContent = distanceText;
+        } else {
+          if (distanceLabel.textContent) distanceLabel.textContent = '';
+        }
+        const ammoCountLabel = `${zrkAmmoRemaining.toLocaleString()}/${zrk.totalRockets.toLocaleString()}`;
+        const ammoValue = document.getElementById('zrk-ammo-value');
+        if (ammoValue.textContent !== ammoCountLabel) {
+          ammoValue.textContent = ammoCountLabel;
+        }
+      }
+      else PVO.sound.stopZRKLock();
       document.getElementById('ammo-type-icon').style.color = ammoType.iconColor;
       document.getElementById('ammo-type-label').textContent = ammoType.caliber +
         (ammoType.tracer ? ` · ${PVO.t('ammoTracer')}` : '');
@@ -495,8 +617,6 @@ window.PVO = window.PVO || {};
         interactPrompt.style.display = 'none';
       }
       if (touchInteract) touchInteract.hidden = !state.onTurret && distToTurret > 5.2;
-      if (touchFire) touchFire.hidden = !state.onTurret;
-      if (touchReload) touchReload.hidden = !state.onTurret;
       if (touchZoom) {
         touchZoom.hidden = !state.onTurret;
         touchZoom.setAttribute('aria-pressed', state.zoomed ? 'true' : 'false');

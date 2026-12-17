@@ -28,6 +28,7 @@
   margin: 0; padding: 0; box-sizing: border-box; user-select: none;
   scrollbar-width: thin; scrollbar-color: #3f4440 #161817;
 }
+[hidden] { display: none !important; }
 *::-webkit-scrollbar { width: 8px; height: 8px; }
 *::-webkit-scrollbar-track { background: #161817; }
 *::-webkit-scrollbar-thumb { border: 2px solid #161817; border-radius: 6px; background: #3f4440; }
@@ -42,7 +43,20 @@ html, body {
 }
 #game-canvas { display: block; width: 100vw; height: 100vh; height: 100dvh; }
 
-/* ==================== LOADING SCREEN ==================== */
+#hud,
+#overlay,
+.loading-screen,
+#auth-screen,
+#orientation-screen,
+#death-screen,
+#shift-results-screen {
+  padding-left: env(safe-area-inset-left, 0);
+  padding-right: env(safe-area-inset-right, 0);
+  padding-top: env(safe-area-inset-top, 0);
+  padding-bottom: env(safe-area-inset-bottom, 0);
+}
+
+
 .loading-screen {
   position: fixed; inset: 0; z-index: 50;
   display: grid; place-items: center; padding: 18px;
@@ -104,7 +118,7 @@ html, body {
   letter-spacing: 0.08em; text-transform: uppercase;
 }
 
-/* ==================== HUD ==================== */
+
 #hud {
   position: fixed; inset: 0; pointer-events: none;
   display: none;
@@ -207,6 +221,46 @@ body.auth-pending #loading-screen.is-hidden { opacity: 1; visibility: visible; }
   height: 14px; letter-spacing: 0.03em;
 }
 
+#zrk-reticle {
+  position: absolute; z-index: 1; top: 50%; left: 50%;
+  width: 64px; height: 64px; transform: translate(-50%, -50%);
+  pointer-events: none; color: #ef4b4b; transition: color .08s linear;
+}
+#zrk-reticle[hidden] { display: none; }
+.zrk-lock-label {
+  position: absolute; top: -31px; left: 50%; transform: translateX(-50%);
+  color: currentColor; font: 700 11px var(--font-mono); letter-spacing: .08em;
+  white-space: nowrap; text-shadow: 0 1px 5px #000;
+}
+.zrk-reticle-square {
+  position: absolute; top: 50%; left: 50%; width: 72px; height: 72px;
+  transform: translate(-50%, -50%); border: 3px solid currentColor;
+  box-shadow: 0 0 5px rgba(0, 0, 0, .8);
+}
+.zrk-target-distance {
+  position: absolute; top: calc(50% + 47px); left: 50%; transform: translateX(-50%);
+  color: currentColor; font: 700 11px var(--font-mono);
+  white-space: nowrap; text-shadow: 0 1px 5px #000;
+}
+.zrk-ammo-count {
+  position: absolute; z-index: 2; right: 20px; bottom: 20px;
+  display: grid; justify-items: end; gap: 3px; min-width: 118px;
+  padding: 8px 12px;
+  border-right: 2px solid var(--accent-olive); border-radius: 2px;
+  background: var(--bg-hud); color: var(--text-main);
+  text-shadow: 0 1px 2px rgba(0, 0, 0, .7); pointer-events: none;
+  font-variant-numeric: tabular-nums;
+}
+.zrk-ammo-label {
+  display: flex; align-items: center; gap: 5px;
+  color: var(--text-muted); font-size: 10px; letter-spacing: .05em;
+}
+.zrk-ammo-label .ui-icon { margin: 0; color: var(--accent-olive-hover); }
+.zrk-ammo-count strong {
+  color: var(--text-main); font: 700 21px var(--font-mono);
+}
+#zrk-ammo-count[hidden] { display: none; }
+
 #controls-hint {
   position: absolute; bottom: 70px; left: 18px;
   font-size: 12px; color: var(--text-muted);
@@ -225,6 +279,8 @@ body.auth-pending #loading-screen.is-hidden { opacity: 1; visibility: visible; }
 .controls-desktop, .controls-touch { display: grid; gap: 3px; padding-left: 17px; }
 .controls-touch { display: none; }
 .controls-desktop li, .controls-touch li { line-height: 1.35; }
+#controls-hint.zrk-active .controls-desktop li:not(.controls-zrk),
+#controls-hint.zrk-active .controls-touch li:not(.controls-zrk) { display: none; }
 
 #controls-toggle {
   position: absolute; bottom: 20px; left: 18px; z-index: 2;
@@ -302,7 +358,7 @@ body.auth-pending #loading-screen.is-hidden { opacity: 1; visibility: visible; }
   opacity: 0; transition: opacity 0.15s ease-out;
 }
 
-/* ==================== MAIN MENU & MODALS ==================== */
+
 #overlay {
   position: fixed; inset: 0;
   background: radial-gradient(circle at center, rgba(22, 24, 23, 0.72), rgba(11, 12, 12, 0.92));
@@ -520,7 +576,12 @@ body.auth-pending #loading-screen.is-hidden { opacity: 1; visibility: visible; }
 #btn-garage-back:hover,
 #btn-garage-back:active,
 #btn-garage-back:focus,
-#btn-garage-back:focus-visible {
+#btn-garage-back:focus-visible,
+#btn-armament-back,
+#btn-armament-back:hover,
+#btn-armament-back:active,
+#btn-armament-back:focus,
+#btn-armament-back:focus-visible {
   background: transparent;
   border: 0;
   border-radius: 0;
@@ -539,7 +600,7 @@ body.auth-pending #loading-screen.is-hidden { opacity: 1; visibility: visible; }
   color: var(--text-muted); font-size: 11px; letter-spacing: 0.12em;
   font-weight: 700; text-transform: uppercase;
 }
-#garage-vehicle-name {
+#garage-vehicle-name, #armament-name {
   margin: 14px 0 12px; padding: 0; border: 0;
   color: var(--text-main); font-size: clamp(25px, 3.2vw, 40px);
   font-weight: 800; line-height: 1.12; letter-spacing: 0.02em;
@@ -618,7 +679,7 @@ body.auth-pending #loading-screen.is-hidden { opacity: 1; visibility: visible; }
   line-height: 1.6;
 }
 
-/* Sub-panels (Settings & Inventory) */
+
 .modal-panel {
   display: none;
   max-width: 580px; width: 100%;
@@ -891,6 +952,8 @@ body.auth-pending #loading-screen.is-hidden { opacity: 1; visibility: visible; }
 .shop-tab:hover { background: var(--bg-card-hover); color: var(--text-main); }
 .shop-tab.active { color: #141615; background: var(--text-main); }
 .shop-tab-panel[hidden] { display: none; }
+.consumable-category-tabs { margin: 0 0 10px; }
+.consumable-info .consumable-note { display: block; color: var(--accent-sand); font-size: 10px; }
 
 .vehicle-grid {
   display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px;
@@ -976,6 +1039,7 @@ body.auth-pending #loading-screen.is-hidden { opacity: 1; visibility: visible; }
 .ammo-selection-actions .menu-btn { padding: 10px 14px; font-size: 11px; }
 
 .fullscreen-panel {
+  display: none;
   flex: 1 1 auto; width: 100%; height: 100%;
   max-width: none; max-height: none; overflow: auto;
   padding: 78px clamp(22px, 5vw, 68px) 34px;
@@ -1156,12 +1220,12 @@ body.auth-pending #loading-screen.is-hidden { opacity: 1; visibility: visible; }
   #panel-ammo-selection.fullscreen-panel .ammo-selection-list {
     grid-template-columns: 1fr; max-height: min(52dvh, 470px);
   }
-  #panel-garage { width: 100%; height: 100%; min-height: 0; border: 0; border-radius: 0; }
+  #panel-garage, #panel-armament { width: 100%; height: 100%; min-height: 0; border: 0; border-radius: 0; }
   .garage-layout { grid-template-columns: 1fr; grid-template-rows: minmax(210px, 43dvh) minmax(0, 1fr); gap: 0; }
   .garage-back { top: 10px; left: 10px; padding: 8px 11px; font-size: 9px; }
   .garage-details { overflow-y: auto; padding: 18px 22px 16px; }
   .garage-kicker { font-size: 9px; letter-spacing: 0.1em; }
-  #garage-vehicle-name { margin: 8px 0; font-size: 24px; }
+  #garage-vehicle-name, #armament-name { margin: 8px 0; font-size: 24px; }
   .garage-description { font-size: 12px; line-height: 1.5; }
   .garage-buy-box { gap: 8px; padding-top: 16px; }
   .garage-price { font-size: 24px; }
@@ -1236,7 +1300,7 @@ body.auth-pending #loading-screen.is-hidden { opacity: 1; visibility: visible; }
   #overlay.has-menu-showcase #menu-build-version { left: 8px; bottom: 4px; font-size: 8px; }
 }
 
-@media (max-width: 900px) and (pointer: coarse) and (orientation: portrait) {
+@media (max-width: 1024px) and (pointer: coarse) and (orientation: portrait) {
   #orientation-screen { display: grid; }
 }
 
@@ -1265,9 +1329,16 @@ body.auth-pending #loading-screen.is-hidden { opacity: 1; visibility: visible; }
   .support-panel.fullscreen-panel,
   .ammo-selection-panel.fullscreen-panel { max-height: none; }
   .screen-back { top: 8px; left: 10px; padding: 7px 10px; font-size: 10px; }
-  #panel-garage { width: 100%; height: 100%; min-height: 0; border: 0; border-radius: 0; }
+  #panel-garage, #panel-armament { width: 100%; height: 100%; min-height: 0; border: 0; border-radius: 0; }
   .garage-layout { grid-template-columns: minmax(0, 1.2fr) minmax(280px, .8fr); gap: 18px; }
   .garage-details { padding-top: 72px; padding-bottom: 18px; }
+  #zrk-reticle { width: 76px; height: 76px; }
+  .zrk-lock-label { top: -27px; font-size: 10px; }
+  .zrk-reticle-square { width: 56px; height: 56px; border-width: 2.5px; }
+  .zrk-target-distance { top: calc(50% + 37px); font-size: 10px; }
+  .zrk-ammo-count { right: 12px; bottom: 90px; min-width: 96px; padding: 6px 8px; }
+  .zrk-ammo-label { font-size: 9px; }
+  .zrk-ammo-count strong { font-size: 17px; }
   .garage-description { font-size: 12px; line-height: 1.45; }
   .garage-price { font-size: 23px; }
   .garage-action { min-height: 38px; }
@@ -1340,16 +1411,16 @@ body.auth-pending #loading-screen.is-hidden { opacity: 1; visibility: visible; }
   .controls-caption { margin-bottom: 3px; font-size: 9px; letter-spacing: 0.04em; }
   .controls-desktop { display: none; }
   .controls-touch { display: grid; }
-  #controls-toggle { bottom: 12px; left: 112px; width: 34px; height: 34px; font-size: 13px; }
+  #controls-toggle { bottom: 12px; left: 112px; width: 44px; height: 44px; font-size: 14px; }
   #touch-controls { display: contents; }
   #touch-joystick {
-    position: absolute; left: 9px; bottom: 10px; width: 94px; height: 94px;
+    position: absolute; left: 8px; bottom: 8px; width: 108px; height: 108px;
     display: grid; place-items: center; pointer-events: auto; touch-action: none;
     border: 1px solid rgba(230, 227, 218, .22); border-radius: 50%;
     background: rgba(20, 22, 21, .52);
   }
   #touch-joystick-knob {
-    width: 38px; height: 38px; border: 1px solid rgba(230, 227, 218, .45);
+    width: 42px; height: 42px; border: 1px solid rgba(230, 227, 218, .45);
     border-radius: 50%; background: rgba(230, 227, 218, .22);
     box-shadow: 0 2px 6px rgba(0, 0, 0, .35); transform: translate(0, 0);
   }
@@ -1360,19 +1431,20 @@ body.auth-pending #loading-screen.is-hidden { opacity: 1; visibility: visible; }
     box-shadow: 0 2px 8px rgba(0, 0, 0, .35);
   }
   .touch-control:active { background: rgba(42, 47, 43, .85); }
+  .touch-control:disabled { opacity: .42; }
   .touch-fire {
-    right: 12px; bottom: 10px; width: 66px; height: 66px; gap: 2px;
+    right: 10px; bottom: 8px; width: 72px; height: 72px; gap: 2px;
     border-radius: 50%; border-color: rgba(196, 69, 61, .65);
     background: rgba(122, 39, 35, .68); font-size: 19px;
   }
   .touch-fire span { font-size: 8px; font-weight: 700; }
-  .touch-reload { right: 86px; bottom: 17px; width: 48px; height: 48px; border-radius: 50%; font-size: 16px; }
-  .touch-zoom { right: 142px; bottom: 17px; width: 48px; height: 48px; border-radius: 50%; font-size: 15px; }
+  .touch-reload { right: 90px; bottom: 18px; width: 52px; height: 52px; border-radius: 50%; font-size: 17px; }
+  .touch-zoom { right: 150px; bottom: 18px; width: 52px; height: 52px; border-radius: 50%; font-size: 16px; }
   .touch-zoom[aria-pressed="true"] { border-color: var(--accent-sand); color: var(--accent-sand); background: rgba(74, 58, 26, .72); }
-  .touch-interact { left: 50%; bottom: 14px; width: 46px; height: 46px; transform: translateX(-50%); border-radius: 50%; font-size: 17px; }
+  .touch-interact { left: 50%; bottom: 12px; width: 52px; height: 52px; transform: translateX(-50%); border-radius: 50%; font-size: 18px; }
   .touch-interact[hidden] { display: none !important; }
   #touch-controls .touch-control[hidden] { display: none !important; }
-  .touch-pause { top: 83px; right: 14px; width: 38px; height: 34px; border-radius: 4px; font-size: 14px; }
+  .touch-pause { top: 82px; right: 10px; width: 44px; height: 44px; border-radius: 6px; font-size: 15px; }
   .loading-card { width: min(440px, 90vw); padding: 16px 18px; }
   .loading-visual { width: min(164px, 48vw); margin-bottom: 13px; }
   .loading-card h1 { margin: 0 0 8px; font-size: 28px; letter-spacing: 0.05em; }
@@ -1432,7 +1504,7 @@ body.auth-pending #loading-screen.is-hidden { opacity: 1; visibility: visible; }
   #overlay.has-menu-showcase #btn-support { min-height: 26px; margin-top: 3px; padding: 3px 5px; font-size: 8px; }
 }
 
-@media (max-width: 900px) and (pointer: coarse) {
+@media (max-width: 1024px) and (pointer: coarse) {
   #overlay.has-window-screen { overflow: hidden; padding: 0; }
   #overlay.has-window-screen .fullscreen-panel {
     width: 100%; height: 100%; min-height: 0; max-height: none;
@@ -1545,17 +1617,17 @@ body.auth-pending #loading-screen.is-hidden { opacity: 1; visibility: visible; }
   #panel-support .support-actions { gap: 6px; }
   #panel-support .support-actions .menu-btn { min-height: 32px; padding: 6px 8px; font-size: 9px; }
 
-  #panel-garage { width: 100%; height: 100%; min-height: 0; border: 0; border-radius: 0; }
-  #panel-garage .garage-details { min-height: 0; overflow-y: auto; padding: 12px 16px 10px; }
-  #panel-garage .garage-kicker { font-size: 8px; letter-spacing: 0.08em; }
-  #panel-garage #garage-vehicle-name { margin: 6px 0; font-size: 20px; }
-  #panel-garage .garage-description { font-size: 10px; line-height: 1.35; }
-  #panel-garage .garage-buy-box { gap: 6px; padding-top: 10px; }
-  #panel-garage .garage-price { font-size: 20px; }
-  #panel-garage .garage-action { min-height: 34px; font-size: 10px; }
+  #panel-garage, #panel-armament { width: 100%; height: 100%; min-height: 0; border: 0; border-radius: 0; }
+  #panel-garage .garage-details, #panel-armament .garage-details { min-height: 0; overflow-y: auto; padding: 12px 16px 10px; }
+  #panel-garage .garage-kicker, #panel-armament .garage-kicker { font-size: 8px; letter-spacing: 0.08em; }
+  #panel-garage #garage-vehicle-name, #panel-armament #armament-name { margin: 6px 0; font-size: 20px; }
+  #panel-garage .garage-description, #panel-armament .garage-description { font-size: 10px; line-height: 1.35; }
+  #panel-garage .garage-buy-box, #panel-armament .garage-buy-box { gap: 6px; padding-top: 10px; }
+  #panel-garage .garage-price, #panel-armament .garage-price { font-size: 20px; }
+  #panel-garage .garage-action, #panel-armament .garage-action { min-height: 34px; font-size: 10px; }
 }
 
-@media (max-width: 900px) and (max-height: 700px) and (pointer: coarse) and (orientation: landscape) {
+@media (max-width: 1024px) and (max-height: 700px) and (pointer: coarse) and (orientation: landscape) {
   #overlay.has-window-screen .fullscreen-panel { padding: 30px 8px 6px; }
   #overlay.has-window-screen .fullscreen-panel h2 { margin-bottom: 4px; padding-bottom: 4px; }
   #panel-quests > .quest-tabs { gap: 4px; margin-bottom: 4px; }
@@ -1569,10 +1641,12 @@ body.auth-pending #loading-screen.is-hidden { opacity: 1; visibility: visible; }
 }
 
 @media (max-width: 680px) and (pointer: coarse) {
-  #panel-garage .garage-layout { grid-template-rows: minmax(110px, 30dvh) minmax(0, 1fr); }
+  #panel-garage .garage-layout, #panel-armament .garage-layout {
+    grid-template-rows: minmax(110px, 30dvh) minmax(0, 1fr);
+  }
 }
 
-@media (max-width: 900px) and (pointer: coarse) {
+@media (max-width: 1024px) and (pointer: coarse) {
   #shift-results-screen { overflow-y: auto; padding: 10px; }
   .shift-results-card {
     width: min(460px, 100%); max-height: calc(100dvh - 20px); overflow-y: auto;
@@ -1593,4 +1667,55 @@ body.auth-pending #loading-screen.is-hidden { opacity: 1; visibility: visible; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; scroll-behavior: auto !important; }
   .currency-coin, .currency-coin::after, .loading-radar::before { animation: none !important; }
+}
+
+@media (pointer: coarse) and (orientation: landscape) {
+  #overlay.has-window-screen {
+    position: fixed;
+    inset: 0;
+    width: 100vw;
+    height: 100dvh;
+    overflow: hidden;
+  }
+
+  #overlay.has-window-screen .fullscreen-panel {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    min-height: 0;
+    max-height: none;
+    overflow-y: auto;
+  }
+
+  #overlay.has-window-screen #panel-difficulty {
+    flex-direction: column;
+    padding:
+      calc(42px + env(safe-area-inset-top, 0px))
+      calc(12px + env(safe-area-inset-right, 0px))
+      calc(8px + env(safe-area-inset-bottom, 0px))
+      calc(12px + env(safe-area-inset-left, 0px));
+  }
+
+  #overlay.has-window-screen #panel-difficulty h2 {
+    flex: 0 0 auto;
+    width: 100%;
+    margin: 0 0 6px;
+  }
+
+  #overlay.has-window-screen #panel-difficulty .difficulty-grid {
+    flex: 1 1 auto;
+    min-height: 0;
+    max-height: none;
+    width: 100%;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-auto-rows: minmax(72px, 1fr);
+    gap: 8px;
+    overflow: hidden;
+  }
+
+  #overlay.has-window-screen #panel-difficulty .difficulty-card {
+    min-height: 0;
+    height: 100%;
+  }
 }

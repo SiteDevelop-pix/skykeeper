@@ -3,7 +3,6 @@ window.PVO = window.PVO || {};
 (function (PVO) {
   'use strict';
 
-  // ==================== ПРОЦЕДУРНЫЕ ТЕКСТУРЫ ДЛЯ ПИКАПА ====================
   function makeCanvasTex(w, h, drawFn, repeatX = 1, repeatY = 1) {
     const c = document.createElement('canvas');
     const scale = PVO.isTouchDevice ? 0.5 : 1;
@@ -23,7 +22,6 @@ window.PVO = window.PVO || {};
   function createPickupTextures(baseTextures) {
     const detailScale = PVO.isTouchDevice ? 0.25 : 1;
 
-    // 1. Покрытие кузова: военный камуфляж / олива с потёртостями, грязью и зерном краски
     const paintDiff = makeCanvasTex(512, 512, (ctx, w, h) => {
       if (baseTextures && baseTextures.camoDiff && baseTextures.camoDiff.image) {
         ctx.drawImage(baseTextures.camoDiff.image, 0, 0, w, h);
@@ -45,7 +43,7 @@ window.PVO = window.PVO || {};
           ctx.fill();
         });
       }
-      // Мелкое зерно матовой краски и микроцарапины
+
       for (let i = 0; i < 4500 * detailScale; i++) {
         const x = Math.random() * w;
         const y = Math.random() * h;
@@ -63,7 +61,7 @@ window.PVO = window.PVO || {};
         ctx.lineTo(x + (Math.random() - 0.5) * 45, y + (Math.random() - 0.5) * 14);
         ctx.stroke();
       }
-      // Лёгкое запыление и брызги грязи
+
       for (let i = 0; i < 160; i++) {
         const x = Math.random() * w;
         const y = Math.random() * h;
@@ -85,27 +83,26 @@ window.PVO = window.PVO || {};
       }
     }, 2, 2);
 
-    // 2. Протектор внедорожной шины M/T (диффуз + рельеф)
     const tireTreadDiff = makeCanvasTex(256, 512, (ctx, w, h) => {
       ctx.fillStyle = '#181a1b';
       ctx.fillRect(0, 0, w, h);
-      // Грязь в канавках протектора
+
       ctx.fillStyle = '#2d2822';
       ctx.fillRect(0, 0, w, h);
-      // Блоки протектора (ёлочка + боковые грунтозацепы)
+
       ctx.fillStyle = '#141617';
       const rows = 16;
       const rowH = h / rows;
       for (let i = 0; i < rows; i++) {
         const y = i * rowH;
-        // Левый и правый плечевые блоки
+
         ctx.fillRect(6, y + 3, 56, rowH * 0.68);
         ctx.fillRect(w - 62, y + rowH * 0.22, 56, rowH * 0.68);
-        // Центральные шашки
+
         ctx.fillRect(72, y + 4, 48, rowH * 0.62);
         ctx.fillRect(136, y + rowH * 0.28, 48, rowH * 0.62);
       }
-      // Текстура резины
+
       for (let i = 0; i < 2000 * detailScale; i++) {
         const v = 16 + Math.floor(Math.random() * 18);
         ctx.fillStyle = `rgba(${v},${v},${v},0.45)`;
@@ -128,18 +125,17 @@ window.PVO = window.PVO || {};
       }
     }, 1, 2);
 
-    // 3. Ткань сидений (тактическая прострочка / Cordura)
     const seatFabricDiff = makeCanvasTex(256, 256, (ctx, w, h) => {
       ctx.fillStyle = '#2c3029';
       ctx.fillRect(0, 0, w, h);
-      // Тканевое переплетение
+
       ctx.fillStyle = 'rgba(255,255,255,0.035)';
       for (let y = 0; y < h; y += 4) {
         for (let x = (y % 8 === 0 ? 0 : 2); x < w; x += 4) {
           ctx.fillRect(x, y, 2, 2);
         }
       }
-      // Горизонтальная прострочка валиков
+
       ctx.strokeStyle = 'rgba(12, 14, 12, 0.55)';
       ctx.lineWidth = 3;
       for (let y = 24; y < h; y += 36) {
@@ -169,7 +165,6 @@ window.PVO = window.PVO || {};
       }
     }, 1, 1);
 
-    // 4. Приборная панель (спидометр, тахометр, датчики)
     const dashGaugeTex = makeCanvasTex(512, 192, (ctx, w, h) => {
       ctx.fillStyle = '#0c0f11';
       ctx.fillRect(0, 0, w, h);
@@ -200,7 +195,6 @@ window.PVO = window.PVO || {};
           ctx.stroke();
         }
 
-        // Стрелка
         ctx.strokeStyle = '#ff5a36';
         ctx.lineWidth = 3;
         ctx.beginPath();
@@ -222,7 +216,6 @@ window.PVO = window.PVO || {};
       drawDial(118, 96, 72, 'RPM x1000', Math.PI * 1.05);
       drawDial(394, 96, 72, 'KM/H', Math.PI * 0.85);
 
-      // Центральный БК экран
       ctx.fillStyle = '#13241c';
       ctx.fillRect(212, 34, 88, 124);
       ctx.strokeStyle = '#2d4f3d';
@@ -240,7 +233,6 @@ window.PVO = window.PVO || {};
       ctx.fillText('PTO RDY', 256, 144);
     });
 
-    // 5. Рифлёный пол кузова (антискользящее покрытие)
     const bedLinerDiff = makeCanvasTex(256, 256, (ctx, w, h) => {
       ctx.fillStyle = '#202325';
       ctx.fillRect(0, 0, w, h);
@@ -266,7 +258,6 @@ window.PVO = window.PVO || {};
       }
     }, 3, 3);
 
-    // 6. Сетка радиатора (соты)
     const radiatorMeshTex = makeCanvasTex(256, 128, (ctx, w, h) => {
       ctx.fillStyle = '#0d0f10';
       ctx.fillRect(0, 0, w, h);
@@ -286,11 +277,10 @@ window.PVO = window.PVO || {};
       }
     }, 2, 1);
 
-    // 7. Оптика передних фар (линза + отражатель + поворотник)
     const headlightTex = makeCanvasTex(256, 128, (ctx, w, h) => {
       ctx.fillStyle = '#1d2226';
       ctx.fillRect(0, 0, w, h);
-      // Основной рефлектор
+
       const grad = ctx.createRadialGradient(104, 64, 8, 104, 64, 60);
       grad.addColorStop(0, '#ffffff');
       grad.addColorStop(0.35, '#fff0c8');
@@ -301,7 +291,6 @@ window.PVO = window.PVO || {};
       ctx.arc(104, 64, 56, 0, Math.PI * 2);
       ctx.fill();
 
-      // Поворотник сбоку
       const amb = ctx.createRadialGradient(212, 64, 6, 212, 64, 34);
       amb.addColorStop(0, '#ffcb52');
       amb.addColorStop(0.7, '#d97b16');
@@ -309,7 +298,6 @@ window.PVO = window.PVO || {};
       ctx.fillStyle = amb;
       ctx.fillRect(178, 22, 62, 84);
 
-      // Рифление стекла фары
       ctx.strokeStyle = 'rgba(255,255,255,0.16)';
       ctx.lineWidth = 2;
       for (let x = 12; x < w; x += 12) {
@@ -323,20 +311,19 @@ window.PVO = window.PVO || {};
       ctx.strokeRect(3, 3, w - 6, h - 6);
     });
 
-    // 8. Задний фонарь (стоп + поворотник + задний ход)
     const taillightTex = makeCanvasTex(128, 256, (ctx, w, h) => {
       ctx.fillStyle = '#181818';
       ctx.fillRect(0, 0, w, h);
-      // Верх: красный стоп/габарит
+
       ctx.fillStyle = '#a81814';
       ctx.fillRect(10, 10, w - 20, 110);
-      // Середина: оранжевый поворотник
+
       ctx.fillStyle = '#cf7a12';
       ctx.fillRect(10, 126, w - 20, 58);
-      // Низ: белый задний ход
+
       ctx.fillStyle = '#cfd6da';
       ctx.fillRect(10, 190, w - 20, 56);
-      // Решётчатый рефлектор
+
       ctx.strokeStyle = 'rgba(0,0,0,0.22)';
       ctx.lineWidth = 2;
       for (let y = 16; y < h - 10; y += 10) {
@@ -347,7 +334,6 @@ window.PVO = window.PVO || {};
       }
     });
 
-    // 9. Военный номерной знак
     const plateTex = makeCanvasTex(256, 64, (ctx, w, h) => {
       ctx.fillStyle = '#141715';
       ctx.fillRect(0, 0, w, h);
@@ -378,7 +364,6 @@ window.PVO = window.PVO || {};
     };
   }
 
-  // ==================== ВСПОМОГАТЕЛЬНЫЕ ФУНКЦИИ ГЕОМЕТРИИ ====================
   function addBox(parent, w, h, d, mat, x, y, z, rx = 0, ry = 0, rz = 0) {
     const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
     m.position.set(x, y, z);
@@ -409,10 +394,11 @@ window.PVO = window.PVO || {};
     const vehicleModels = new Map();
 
     PVO.applySelectedVehicle = function () {
-      if (PVO.camera) PVO.scene.remove(PVO.camera);
       if (PVO.pickupGroup) scene.remove(PVO.pickupGroup);
       const vehicleId = PVO.profile.selectedVehicle || 'standard';
-      let vehicle = vehicleModels.get(vehicleId);
+      const weaponId = PVO.getSelectedWeaponId ? PVO.getSelectedWeaponId() : 'machinegun';
+      const modelKey = `${vehicleId}:${weaponId}`;
+      let vehicle = vehicleModels.get(modelKey);
       if (!vehicle) {
         const factory = vehicleId === 'armored'
           ? PVO.createPickupModel2
@@ -427,41 +413,56 @@ window.PVO = window.PVO || {};
           addBox,
           addCyl
         });
-        const machineGun = PVO.createMachineGunModel({
-          pickupGroup: pickupModel.group,
-          materials: pickupModel.materials,
-          textures,
-          addBox
-        });
-        pickupModel.attachMachineGun(machineGun);
-        vehicle = { pickupModel, machineGun };
-        vehicleModels.set(vehicleId, vehicle);
+        const weapon = weaponId === 'zrk2m'
+          ? PVO.createZRKLauncherModel({
+            pickupGroup: pickupModel.group,
+            materials: pickupModel.materials,
+            textures,
+            addBox,
+            addCyl,
+            variant: 'compact'
+          })
+          : PVO.createMachineGunModel({
+            pickupGroup: pickupModel.group,
+            materials: pickupModel.materials,
+            textures,
+            addBox
+          });
+        pickupModel.attachMachineGun(weapon);
+        vehicle = { pickupModel, weapon };
+        vehicleModels.set(modelKey, vehicle);
       } else {
         scene.add(vehicle.pickupModel.group);
       }
 
       const pickupGroup = vehicle.pickupModel.group;
-      const machineGun = vehicle.machineGun;
+      const weaponModel = vehicle.weapon;
       PVO.activePickupModel = vehicle.pickupModel;
       PVO.pickupGroup = pickupGroup;
-      PVO.turretBase = machineGun.turretBase;
-      PVO.turretYaw = machineGun.turretYaw;
-      PVO.turretPitch = machineGun.turretPitch;
-      PVO.gunGroup = machineGun.gunGroup;
-      PVO.barrelAssemblies = machineGun.barrelAssemblies;
-      PVO.muzzleFlashMeshes = machineGun.muzzleFlashMeshes;
-      PVO.muzzleLocalPositions = machineGun.muzzleLocalPositions;
-      PVO.ammoBeltLinks = machineGun.ammoBeltLinks;
-      PVO.muzzleLight = machineGun.muzzleLight;
-      PVO.brassMat = machineGun.brassMat;
+      PVO.activeWeaponId = weaponId;
+      PVO.activeZRKLauncher = weaponId === 'zrk2m' ? weaponModel : null;
+      PVO.turretBase = weaponModel.turretBase;
+      PVO.turretYaw = weaponModel.turretYaw;
+      PVO.turretPitch = weaponModel.turretPitch;
+      PVO.gunGroup = weaponModel.gunGroup;
+      PVO.barrelAssemblies = weaponModel.barrelAssemblies;
+      PVO.muzzleFlashMeshes = weaponModel.muzzleFlashMeshes;
+      PVO.muzzleLocalPositions = weaponModel.muzzleLocalPositions;
+      PVO.ammoBeltLinks = weaponModel.ammoBeltLinks;
+      PVO.muzzleLight = weaponModel.muzzleLight;
+      PVO.brassMat = weaponModel.brassMat;
       if (PVO.camera && PVO.state && PVO.state.onTurret) {
-        PVO.turretPitch.add(PVO.camera);
-        PVO.camera.position.set(0, 0.20, 0.36);
-        PVO.camera.rotation.set(0, 0, 0);
+        if (PVO.attachCameraToTurret) {
+          PVO.attachCameraToTurret();
+        } else {
+          PVO.turretPitch.add(PVO.camera);
+          PVO.camera.position.set(0, 0.20, 0.36);
+          PVO.camera.rotation.set(0, 0, 0);
+        }
       }
     };
 
-    PVO.createMenuPickupPreview = function (vehicleId) {
+    PVO.createMenuPickupPreview = function (vehicleId, selectedWeaponId) {
       const factory = vehicleId === 'armored'
         ? PVO.createPickupModel2
         : vehicleId === 'landtrek'
@@ -474,13 +475,23 @@ window.PVO = window.PVO || {};
         addBox,
         addCyl
       });
-      const machineGun = PVO.createMachineGunModel({
-        pickupGroup: pickupModel.group,
-        materials: pickupModel.materials,
-        textures,
-        addBox
-      });
-      pickupModel.attachMachineGun(machineGun);
+      const weaponId = selectedWeaponId || (PVO.getSelectedWeaponId ? PVO.getSelectedWeaponId() : 'machinegun');
+      const weapon = weaponId === 'zrk2m'
+        ? PVO.createZRKLauncherModel({
+          pickupGroup: pickupModel.group,
+          materials: pickupModel.materials,
+          textures,
+          addBox,
+          addCyl,
+          variant: 'compact'
+        })
+        : PVO.createMachineGunModel({
+            pickupGroup: pickupModel.group,
+            materials: pickupModel.materials,
+            textures,
+            addBox
+          });
+      pickupModel.attachMachineGun(weapon);
       return pickupModel.group;
     };
 

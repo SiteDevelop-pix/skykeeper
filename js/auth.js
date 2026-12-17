@@ -25,6 +25,42 @@ window.PVO = window.PVO || {};
   let auth = null;
   let authReady = false;
   let creatingAccount = false;
+  let profileUnsubscribe = null;
+  let profileDoc = null;
+  let profileSaveTimer = null;
+
+  function isNativeApp() {
+    return !!(
+      window.Capacitor &&
+      typeof window.Capacitor.isNativePlatform === 'function' &&
+      window.Capacitor.isNativePlatform()
+    );
+  }
+
+  function getNativeFirebaseAuthentication() {
+    return window.Capacitor &&
+      window.Capacitor.Plugins &&
+      window.Capacitor.Plugins.FirebaseAuthentication;
+  }
+
+  function applyServerProfile(serverProfile) {
+    if (!serverProfile || typeof serverProfile !== 'object') return;
+    const serverKeys = [
+      'dollars', 'totalKills', 'owned', 'questState', 'selectedVehicle',
+      'ownedVehicles', 'selectedWeapon', 'ownedWeapons', 'ammoStock',
+      'zrkRocketStock', 'selectedAmmoType'
+    ];
+    serverKeys.forEach(key => {
+      if (Object.prototype.hasOwnProperty.call(serverProfile, key) &&
+          serverProfile[key] !== undefined) {
+        PVO.profile[key] = serverProfile[key];
+      }
+    });
+    PVO.saveProfile();
+    if (PVO.updateMoneyUI) PVO.updateMoneyUI();
+  }
+
+  PVO.applyServerProfile = applyServerProfile;
 
   function translate(key) {
     return typeof PVO.t === 'function' ? PVO.t(key) : key;
@@ -113,13 +149,96 @@ window.PVO = window.PVO || {};
     }
   }
 
-  function handleAuthState(user) {
+  function mergeProfiles(serverProfile, localProfile) {
+    if (!serverProfile || typeof serverProfile !== 'object') return localProfile;
+    const merged = JSON.parse(JSON.stringify(serverProfile));
+    merged.dollars = Math.max(
+      Number.isSafeInteger(serverProfile.dollars) ? serverProfile.dollars : 0,
+      Number.isSafeInteger(localProfile.dollars) ? localProfile.dollars : 0
+    );
+    merged.totalKills = Math.max(
+      Number.isSafeInteger(serverProfile.totalKills) ? serverProfile.totalKills : 0,
+      Number.isSafeInteger(localProfile.totalKills) ? localProfile.totalKills : 0
+    );
+    merged.owned = Object.assign({}, localProfile.owned || {}, serverProfile.owned || {});
+    merged.ownedVehicles = Array.from(new Set([
+      ...(Array.isArray(localProfile.ownedVehicles) ? localProfile.ownedVehicles : []),
+      ...(Array.isArray(serverProfile.ownedVehicles) ? serverProfile.ownedVehicles : [])
+    ]));
+    merged.ownedWeapons = Array.from(new Set([
+      ...(Array.isArray(localProfile.ownedWeapons) ? localProfile.ownedWeapons : []),
+      ...(Array.isArray(serverProfile.ownedWeapons) ? serverProfile.ownedWeapons : [])
+    ]));
+    merged.ammoStock = Object.assign({}, localProfile.ammoStock || {}, serverProfile.ammoStock || {});
+    Object.keys(merged.ammoStock).forEach(key => {
+      merged.ammoStock[key] = Math.max(
+        Number.isSafeInteger(localProfile.ammoStock && localProfile.ammoStock[key])
+          ? localProfile.ammoStock[key] : 0,
+        Number.isSafeInteger(serverProfile.ammoStock && serverProfile.ammoStock[key])
+          ? serverProfile.ammoStock[key] : 0
+      );
+    });
+    merged.zrkRocketStock = Math.max(
+      Number.isSafeInteger(serverProfile.zrkRocketStock) ? serverProfile.zrkRocketStock : 0,
+      Number.isSafeInteger(localProfile.zrkRocketStock) ? localProfile.zrkRocketStock : 0
+    );
+    return merged;
+  }
+
+  function queueServerProfileSave() {
+    if (!profileDoc) return;
+    if (profileSaveTimer) window.clearTimeout(profileSaveTimer);
+    profileSaveTimer = window.setTimeout(() => {
+      profileDoc.set({
+        profile: PVO.profile,
+        updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+      }, { merge: true }).catch(error => {
+        console.error('Could not save Sky Keeper profile to Firestore:', error);
+      });
+    }, 500);
+  }
+
+  async function syncServerProfile(uid) {
+    if (!firebase.firestore) return;
+    profileDoc = firebase.firestore().collection('profiles').doc(uid);
+    const localProfile = JSON.parse(JSON.stringify(PVO.profile));
+    try {
+      const snapshot = await profileDoc.get();
+      let profileToUse = localProfile;
+      if (snapshot.exists) {
+        const serverProfile = snapshot.data() && snapshot.data().profile;
+        profileToUse = mergeProfiles(serverProfile, localProfile);
+      }
+      PVO.profile = profileToUse;
+      PVO.saveProfile();
+      await profileDoc.set({
+        profile: PVO.profile,
+        updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+      }, { merge: true });
+      const localSaveProfile = PVO.saveProfile;
+      PVO.saveProfile = function () {
+        localSaveProfile();
+        queueServerProfileSave();
+      };
+      if (PVO.updateMoneyUI) PVO.updateMoneyUI();
+    } catch (error) {
+      console.error('Could not synchronize Sky Keeper profile:', error);
+    }
+  }
+
+  async function handleAuthState(user) {
     authReady = true;
     setAuthControlsDisabled(false);
     clearAuthError();
+    if (profileUnsubscribe) {
+      profileUnsubscribe();
+      profileUnsubscribe = null;
+    }
     if (user) {
       hideAuthScreen();
       renderProfile();
+      if (PVO.activateProfileForUid) PVO.activateProfileForUid(user.uid);
+      await syncServerProfile(user.uid);
     } else {
       revealAuthScreen();
     }
@@ -170,6 +289,7 @@ window.PVO = window.PVO || {};
     try {
       await loadScript('https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js');
       await loadScript('https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js');
+      await loadScript('https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js');
 
       if (!window.firebase || !firebase.auth) {
         throw new Error('Firebase Auth SDK is unavailable');
@@ -235,7 +355,21 @@ window.PVO = window.PVO || {};
 
     setAuthControlsDisabled(true);
     try {
-      await auth.signInWithPopup(new firebase.auth.GoogleAuthProvider());
+      if (isNativeApp()) {
+        const FirebaseAuthentication = getNativeFirebaseAuthentication();
+        if (!FirebaseAuthentication) {
+          throw new Error('NATIVE_GOOGLE_PLUGIN_NOT_AVAILABLE');
+        }
+        const result = await FirebaseAuthentication.signInWithGoogle({ skipNativeAuth: true });
+        const idToken = result && result.credential && result.credential.idToken;
+        if (!idToken) throw new Error('GOOGLE_ID_TOKEN_MISSING');
+        const credential = firebase.auth.GoogleAuthProvider.credential(idToken);
+        await auth.signInWithCredential(credential);
+        return;
+      }
+      const provider = new firebase.auth.GoogleAuthProvider();
+      provider.setCustomParameters({ prompt: 'select_account' });
+      await auth.signInWithPopup(provider);
     } catch (error) {
       console.error('Firebase Google authentication failed:', error);
       showAuthErrorKey(authErrorKey(error));
@@ -285,6 +419,12 @@ window.PVO = window.PVO || {};
     if (!auth) return;
     profileSignOut.disabled = true;
     try {
+      if (isNativeApp()) {
+        const FirebaseAuthentication = getNativeFirebaseAuthentication();
+        if (FirebaseAuthentication) {
+          await FirebaseAuthentication.signOut();
+        }
+      }
       await auth.signOut();
       showProfileFeedback('', false);
     } catch (error) {

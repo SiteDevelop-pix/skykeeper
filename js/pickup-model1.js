@@ -3,7 +3,6 @@ window.PVO = window.PVO || {};
 (function (PVO) {
   'use strict';
 
-  // Лёгкие процедурные PBR-текстуры (без тяжёлых 4096x4096 холстов и лишних mipmap-проходов)
   function getOrCreateLightweightPickupTextures() {
     if (PVO._pickupLightweightTextures) {
       return PVO._pickupLightweightTextures;
@@ -34,7 +33,6 @@ window.PVO = window.PVO || {};
       return seed / 4294967296;
     }
 
-    // 1. Тактический камуфляж + царапины (Diffuse + Bump + Roughness)
     const paintDiffCanvas = document.createElement('canvas');
     paintDiffCanvas.width = TEX_SIZE;
     paintDiffCanvas.height = TEX_SIZE;
@@ -163,7 +161,6 @@ window.PVO = window.PVO || {};
       }
     }
 
-    // 2. Внедорожный протектор (Mud-Terrain)
     const tireDiffCanvas = document.createElement('canvas');
     tireDiffCanvas.width = TEX_SIZE;
     tireDiffCanvas.height = TEX_SIZE;
@@ -223,7 +220,6 @@ window.PVO = window.PVO || {};
       tbCtx.fillRect(cx, y + 1, 21, rowH - 2);
     }
 
-    // 3. Воронёный металл / сатиновый чёрный сплав
     const metalDiffCanvas = document.createElement('canvas');
     metalDiffCanvas.width = TEX_SIZE;
     metalDiffCanvas.height = TEX_SIZE;
@@ -250,7 +246,6 @@ window.PVO = window.PVO || {};
       mbCtx.fillRect(x, y, w, 1);
     }
 
-    // 4. Защитное покрытие кузова
     const bedDiffCanvas = document.createElement('canvas');
     bedDiffCanvas.width = TEX_SIZE;
     bedDiffCanvas.height = TEX_SIZE;
@@ -286,7 +281,6 @@ window.PVO = window.PVO || {};
       }
     }
 
-    // 5. Ткань салона
     const seatDiffCanvas = document.createElement('canvas');
     seatDiffCanvas.width = TEX_SIZE;
     seatDiffCanvas.height = TEX_SIZE;
@@ -319,7 +313,6 @@ window.PVO = window.PVO || {};
     sbCtx.fillStyle = weavePat;
     sbCtx.fillRect(0, 0, TEX_SIZE, TEX_SIZE);
 
-    // 6. Армейские ящики с маркировкой 12.7x108
     const crateDiffCanvas = document.createElement('canvas');
     crateDiffCanvas.width = TEX_SIZE;
     crateDiffCanvas.height = TEX_SIZE;
@@ -365,7 +358,6 @@ window.PVO = window.PVO || {};
 
     const texLite = getOrCreateLightweightPickupTextures();
 
-    // Безопасные хелперы размещения примитивов
     const addBox = options && options.addBox
       ? options.addBox
       : function (parent, w, h, d, mat, x, y, z, rx, ry, rz) {
@@ -390,7 +382,6 @@ window.PVO = window.PVO || {};
           return mesh;
         };
 
-    // Скруглённый параллелепипед со снятыми фасками по всем 12 рёбрам
     function addRoundedBox(parent, w, h, d, radius, mat, x, y, z, rx, ry, rz, bevelSegs) {
       const r = Math.min(radius, w * 0.42, h * 0.42, d * 0.42);
       const iw = Math.max(0.002, w - 2 * r);
@@ -424,7 +415,6 @@ window.PVO = window.PVO || {};
       return mesh;
     }
 
-    // Изогнутая металлическая труба по 3D-сплайну с закруглёнными торцами
     function addBentTube(parent, pts, radius, mat, tubularSegs, capEnds) {
       const curve = new THREE.CatmullRomCurve3(pts);
       const geo = new THREE.TubeGeometry(curve, tubularSegs || 28, radius, 12, false);
@@ -444,7 +434,6 @@ window.PVO = window.PVO || {};
       return mesh;
     }
 
-    // Скульптурная панель кузова (крыло или борт) с полукруглой аркой, плавной поясной линией и толстыми фасками
     function createSculptedSidePanel(cfg) {
       const {
         zStart,
@@ -476,7 +465,6 @@ window.PVO = window.PVO || {};
         shape.lineTo(aLeft, yBottom);
       }
 
-      // Плавная полукруглая колёсная арка (36 шагов)
       const steps = 36;
       for (let i = 0; i <= steps; i++) {
         const ang = Math.PI - (i / steps) * Math.PI;
@@ -496,7 +484,6 @@ window.PVO = window.PVO || {};
       shape.lineTo(zEnd, yTopRear - rearR);
       shape.quadraticCurveTo(zEnd, yTopRear, zEnd - rearR, yTopRear);
 
-      // Плавная изогнутая верхняя линия крыла/борта
       const zMid = (zStart + zEnd) * 0.5;
       const yTopMid = (yTopFront + yTopRear) * 0.5 + 0.014;
       shape.quadraticCurveTo(zMid, yTopMid, zStart + frontR, yTopFront);
@@ -527,7 +514,6 @@ window.PVO = window.PVO || {};
       return mesh;
     }
 
-    // Детализированное ЧЁРНОЕ внедорожное колесо с матовой резиной, сатиновым чёрным диском и тормозами
     function createDetailedWheel(
       tireMat,
       sidewallMat,
@@ -541,7 +527,6 @@ window.PVO = window.PVO || {};
       const R = 0.43;
       const W = 0.29;
 
-      // 1. Чёрная внедорожная шина с текстурой протектора
       const tireGeo = new THREE.CylinderGeometry(R, R, W, 40, 1, true);
       tireGeo.rotateZ(Math.PI / 2);
       const tire = new THREE.Mesh(tireGeo, tireMat);
@@ -549,7 +534,6 @@ window.PVO = window.PVO || {};
       tire.receiveShadow = true;
       g.add(tire);
 
-      // 2. Округлые чёрные боковины шины + силовые рёбра жёсткости
       const sidewallTor = new THREE.TorusGeometry(R * 0.78, 0.098, 18, 40);
       sidewallTor.rotateY(Math.PI / 2);
       [-W * 0.25, W * 0.25].forEach((xOff) => {
@@ -560,7 +544,6 @@ window.PVO = window.PVO || {};
         g.add(sw);
       });
 
-      // 3. Боковые плечевые грунтозацепы (шахматный порядок)
       const lugCount = 24;
       for (let i = 0; i < lugCount; i++) {
         const ang = (i / lugCount) * Math.PI * 2;
@@ -582,21 +565,18 @@ window.PVO = window.PVO || {};
         );
       }
 
-      // 4. Чёрный кованый диск (обод + чёрный бэдлок + 6 сдвоенных спиц + ступица + чёрные гайки)
       const rimRadius = R * 0.57;
       const barrelGeo = new THREE.CylinderGeometry(rimRadius, rimRadius, W * 0.88, 32, 1, true);
       barrelGeo.rotateZ(Math.PI / 2);
       const barrel = new THREE.Mesh(barrelGeo, blackRimMat);
       g.add(barrel);
 
-      // Чёрный кант бэдлока по краю диска
       const lipGeo = new THREE.TorusGeometry(rimRadius, 0.020, 12, 36);
       lipGeo.rotateY(Math.PI / 2);
       const outerLip = new THREE.Mesh(lipGeo, darkBoltMat);
       outerLip.position.x = W * 0.44;
       g.add(outerLip);
 
-      // Болты по окружности бэдлока
       const beadBoltGeo = new THREE.CylinderGeometry(0.007, 0.007, 0.016, 6);
       beadBoltGeo.rotateZ(Math.PI / 2);
       for (let b = 0; b < 12; b++) {
@@ -610,7 +590,6 @@ window.PVO = window.PVO || {};
         g.add(bBolt);
       }
 
-      // Вентилируемый тормозной диск и суппорт внутри чёрного колеса
       const brakeGeo = new THREE.CylinderGeometry(rimRadius * 0.80, rimRadius * 0.80, 0.024, 28);
       brakeGeo.rotateZ(Math.PI / 2);
       const brakeDisc = new THREE.Mesh(brakeGeo, brakeDiscMat);
@@ -619,7 +598,6 @@ window.PVO = window.PVO || {};
 
       addRoundedBox(g, 0.062, 0.115, 0.074, 0.012, caliperMat, -0.02, rimRadius * 0.56, 0.05, 0, 0, 0, 2);
 
-      // 6 чёрных сдвоенных спиц диска
       const spokeCount = 6;
       for (let i = 0; i < spokeCount; i++) {
         const ang = (i / spokeCount) * Math.PI * 2;
@@ -640,7 +618,6 @@ window.PVO = window.PVO || {};
         );
       }
 
-      // Центральная чёрная ступица и 6 чёрных колёсных гаек
       const hubGeo = new THREE.CylinderGeometry(0.068, 0.084, 0.09, 20);
       hubGeo.rotateZ(Math.PI / 2);
       const hub = new THREE.Mesh(hubGeo, blackRimMat);
@@ -695,7 +672,6 @@ window.PVO = window.PVO || {};
       addBox(seatGroup, 0.035, 0.045, 0.44, frameMat, -0.17, 0.022, 0);
       addBox(seatGroup, 0.035, 0.045, 0.44, frameMat, 0.17, 0.022, 0);
 
-      // Закруглённая подушка сиденья с анатомической боковой поддержкой
       addRoundedBox(seatGroup, 0.44, 0.088, 0.44, 0.024, bolsterMat, 0, 0.085, 0.01, 0, 0, 0, 3);
       addRoundedBox(seatGroup, 0.31, 0.048, 0.40, 0.016, fabricMat, 0, 0.115, 0.01, 0, 0, 0, 3);
       addRoundedBox(seatGroup, 0.072, 0.11, 0.43, 0.022, bolsterMat, -0.20, 0.115, 0.01, 0, 0, 0, 3);
@@ -711,7 +687,6 @@ window.PVO = window.PVO || {};
       addRoundedBox(backGroup, 0.072, 0.48, 0.10, 0.022, bolsterMat, -0.195, 0.25, -0.015, 0, 0, 0, 3);
       addRoundedBox(backGroup, 0.072, 0.48, 0.10, 0.022, bolsterMat, 0.195, 0.25, -0.015, 0, 0, 0, 3);
 
-      // Закруглённый подголовник
       addCyl(backGroup, 0.009, 0.009, 0.12, 10, frameMat, -0.09, 0.53, 0);
       addCyl(backGroup, 0.009, 0.009, 0.12, 10, frameMat, 0.09, 0.53, 0);
       addRoundedBox(backGroup, 0.25, 0.15, 0.078, 0.026, bolsterMat, 0, 0.62, -0.008, 0, 0, 0, 3);
@@ -720,7 +695,6 @@ window.PVO = window.PVO || {};
       return seatGroup;
     }
 
-    // Дверь со сглаженной штампованной панелью, округлыми зеркалами и трапециевидным стеклом
     function createDetailedDoor(outerMat, innerMat, trimMat, glassMat, handleMat, mirrorGlassMat, sideSign) {
       const door = new THREE.Group();
       const w = 0.074;
@@ -729,27 +703,21 @@ window.PVO = window.PVO || {};
       const zBack = 0.63;
       const d = zBack - zFront;
 
-      // Скруглённая наружная филёнка двери с объёмной фаской
       addRoundedBox(door, w, hLower, d, 0.022, outerMat, 0, hLower * 0.5, 0, 0, 0, 0, 4);
 
-      // Аэродинамическая выштамповка и нижний защитный молдинг
       addRoundedBox(door, 0.016, 0.056, d * 0.94, 0.006, trimMat, sideSign * (w * 0.52), 0.18, 0, 0, 0, 0, 2);
       addRoundedBox(door, 0.012, 0.024, d * 0.92, 0.005, outerMat, sideSign * (w * 0.54), 0.52, 0, 0, 0, 0, 2);
 
-      // Внутренняя карта двери и мягкий подлокотник
       addRoundedBox(door, 0.022, hLower * 0.88, d * 0.90, 0.008, innerMat, -sideSign * (w * 0.48), hLower * 0.5, 0, 0, 0, 0, 2);
       addRoundedBox(door, 0.056, 0.058, d * 0.54, 0.018, innerMat, -sideSign * (w * 0.68), 0.44, 0.04, 0, 0, 0, 3);
       addRoundedBox(door, 0.034, 0.12, d * 0.44, 0.010, trimMat, -sideSign * (w * 0.58), 0.18, -0.08, 0, 0, 0, 2);
       addRoundedBox(door, 0.022, 0.032, 0.13, 0.008, handleMat, -sideSign * (w * 0.62), 0.56, 0.24, 0, 0, 0, 2);
 
-      // Наружная скруглённая ручка двери
       addRoundedBox(door, 0.018, 0.068, 0.19, 0.007, trimMat, sideSign * (w * 0.50), 0.57, 0.36, 0, 0, 0, 2);
       addRoundedBox(door, 0.028, 0.028, 0.15, 0.009, handleMat, sideSign * (w * 0.64), 0.57, 0.36, 0, 0, 0, 3);
 
-      // Уплотнитель подоконной линии
       addRoundedBox(door, w * 1.04, 0.026, d * 0.96, 0.008, trimMat, 0, hLower, 0, 0, 0, 0, 2);
 
-      // Верхняя скруглённая рамка окна
       const yTop = 1.32;
       const zFrontTop = -0.28;
       const dz = zFrontTop - zFront;
@@ -776,7 +744,6 @@ window.PVO = window.PVO || {};
       const topLen = zBack - zFrontTop;
       addRoundedBox(door, w * 0.72, 0.046, topLen, 0.014, outerMat, 0, yTop - 0.018, (zFrontTop + zBack) * 0.5, 0, 0, 0, 3);
 
-      // Боковое стекло
       const glassShape = new THREE.Shape();
       glassShape.moveTo(zFront + 0.035, hLower + 0.01);
       glassShape.lineTo(zBack - 0.045, hLower + 0.01);
@@ -790,7 +757,6 @@ window.PVO = window.PVO || {};
       const pane = new THREE.Mesh(glassGeo, glassMat);
       door.add(pane);
 
-      // Обтекаемое боковое зеркало заднего вида
       addRoundedBox(door, 0.034, 0.11, 0.11, 0.010, trimMat, sideSign * (w * 0.35), hLower + 0.06, zFront + 0.09, 0, 0, 0, 2);
       addBentTube(
         door,
@@ -816,7 +782,6 @@ window.PVO = window.PVO || {};
       const h = 0.34;
       const t = 0.062;
 
-      // Скруглённая рамка решётки радиатора (ExtrudeGeometry со скруглёнными углами)
       const outerShape = new THREE.Shape();
       const hw = w * 0.5;
       const hh = h * 0.5;
@@ -879,7 +844,7 @@ window.PVO = window.PVO || {};
 
     function createPickupCollisionSystem(pickupGrp, turretYawGrp) {
       const raycastMat = new THREE.MeshBasicMaterial({
-        visible: false // Не отрисовывается WebGLRenderer, но корректно перехватывается THREE.Raycaster
+        visible: false
       });
 
       const localBoxes = [
@@ -949,7 +914,6 @@ window.PVO = window.PVO || {};
         });
       });
 
-      // Коллайдер щитка и ствола турели (привязан к поворотной люльке)
       if (turretYawGrp) {
         const gunColMesh = new THREE.Mesh(new THREE.BoxGeometry(0.74, 0.52, 1.85), raycastMat);
         gunColMesh.position.set(0, 0.22, -0.55);
@@ -976,7 +940,6 @@ window.PVO = window.PVO || {};
         }
       }
 
-      // Точная проверка столкновения сферы с OBB-коллайдерами пикапа при любом повороте
       function checkSphere(worldCenter, radius) {
         pickupGrp.updateMatrixWorld(true);
         tmpLocal.copy(worldCenter);
@@ -1002,7 +965,7 @@ window.PVO = window.PVO || {};
             if (dist > 1e-6) {
               tmpNormal.copy(tmpDelta).divideScalar(dist);
             } else {
-              // Центр сферы внутри бокса — выталкиваем по ближайшей грани
+
               const dxMin = Math.abs(tmpLocal.x - c.localMin.x);
               const dxMax = Math.abs(c.localMax.x - tmpLocal.x);
               const dyMin = Math.abs(tmpLocal.y - c.localMin.y);
@@ -1050,7 +1013,6 @@ window.PVO = window.PVO || {};
         return { hit: false, part: null };
       }
 
-      // Выталкивание позиции объекта из коллайдеров пикапа (скользящая коллизия)
       function resolveSphere(worldPosition, radius) {
         const res = checkSphere(worldPosition, radius);
         if (res.hit) {
@@ -1082,7 +1044,6 @@ window.PVO = window.PVO || {};
       scene.add(pickupGroup);
     }
 
-    // ==================== МАТЕРИАЛЫ С ЛЁГКИМИ PBR-ТЕКСТУРАМИ ====================
     const camoMat = new THREE.MeshStandardMaterial({
       map: texLite.paintDiff,
       bumpMap: texLite.paintBump,
@@ -1105,7 +1066,7 @@ window.PVO = window.PVO || {};
       roughness: 0.54,
       metalness: 0.72
     });
-    // Чёрные кованые диски колёс
+
     const alloyRimMat = new THREE.MeshStandardMaterial({
       map: texLite.metalDiff,
       bumpMap: texLite.metalBump,
@@ -1134,7 +1095,7 @@ window.PVO = window.PVO || {};
       roughness: 0.42,
       metalness: 0.55
     });
-    // Глубокий чёрный цвет шин и расширителей
+
     const tireTreadMat = new THREE.MeshStandardMaterial({
       map: texLite.tireDiff,
       bumpMap: texLite.tireBump,
@@ -1243,14 +1204,12 @@ window.PVO = window.PVO || {};
       metalness: 0.15
     });
 
-    // ==================== 1. РАМА, МОСТЫ, ПОДВЕСКА И ВЫХЛОП ====================
     addRoundedBox(pickupGroup, 0.09, 0.13, 4.90, 0.015, chassisSteelMat, -0.40, 0.52, -0.22, 0, 0, 0, 2);
     addRoundedBox(pickupGroup, 0.09, 0.13, 4.90, 0.015, chassisSteelMat, 0.40, 0.52, -0.22, 0, 0, 0, 2);
     [-2.45, -1.55, -0.35, 0.85, 2.05].forEach((zCross) => {
       addRoundedBox(pickupGroup, 0.76, 0.10, 0.09, 0.012, chassisSteelMat, 0, 0.52, zCross, 0, 0, 0, 2);
     });
 
-    // Передний и задний мосты + карданный вал + дифференциалы
     addCyl(pickupGroup, 0.048, 0.048, 1.66, 16, chassisSteelMat, 0, 0.43, -1.78, 0, 0, Math.PI / 2);
     addCyl(pickupGroup, 0.052, 0.052, 1.66, 16, chassisSteelMat, 0, 0.43, 1.42, 0, 0, Math.PI / 2);
     addCyl(pickupGroup, 0.036, 0.036, 3.16, 14, chassisSteelMat, 0, 0.47, -0.18, Math.PI / 2, 0, 0);
@@ -1262,7 +1221,6 @@ window.PVO = window.PVO || {};
     rearDiff.position.set(0, 0.43, 1.42);
     pickupGroup.add(rearDiff);
 
-    // Рессоры задней подвески (изогнутые дуги)
     [-0.56, 0.56].forEach((lx) => {
       addBentTube(
         pickupGroup,
@@ -1278,7 +1236,6 @@ window.PVO = window.PVO || {};
       );
     });
 
-    // Амортизаторы у колёс
     [
       [-0.58, -1.78],
       [0.58, -1.78],
@@ -1289,11 +1246,9 @@ window.PVO = window.PVO || {};
       addCyl(pickupGroup, 0.042, 0.042, 0.18, 12, chassisSteelMat, sx, 0.65, sz);
     });
 
-    // Топливный бак под днищем и закруглённая защита картера
     addRoundedBox(pickupGroup, 0.46, 0.22, 0.88, 0.045, chassisSteelMat, -0.22, 0.48, 0.36, 0, 0, 0, 3);
     addRoundedBox(pickupGroup, 0.88, 0.036, 0.68, 0.012, darkMetalMat, 0, 0.48, -2.38, -0.36, 0, 0, 3);
 
-    // Изогнутый выхлопной тракт и глушитель
     addCyl(pickupGroup, 0.068, 0.068, 0.62, 16, chassisSteelMat, 0.24, 0.42, 0.55, Math.PI / 2, 0, 0);
     addBentTube(
       pickupGroup,
@@ -1309,7 +1264,6 @@ window.PVO = window.PVO || {};
       false
     );
 
-    // Силовые трубчатые пороги-подножки под дверями
     [-0.93, 0.93].forEach((rx) => {
       const sign = rx < 0 ? -1 : 1;
       addBentTube(
@@ -1328,7 +1282,6 @@ window.PVO = window.PVO || {};
       addRoundedBox(pickupGroup, 0.11, 0.024, 1.06, 0.008, bedLinerMat, rx, 0.575, -0.83, 0, 0, 0, 2);
     });
 
-    // ==================== 2. ЧЁРНЫЕ КОЛЁСА, СКРУГЛЁННЫЕ АРКИ И БРЫЗГОВИКИ ====================
     const wheelSpecs = [
       { x: -0.86, y: 0.43, z: -1.78, left: true },
       { x: 0.86, y: 0.43, z: -1.78, left: false },
@@ -1351,7 +1304,6 @@ window.PVO = window.PVO || {};
 
       const sideSign = left ? -1 : 1;
 
-      // Широкий объёмный чёрный расширитель колёсной арки (32 сегмента)
       const flare = new THREE.Mesh(new THREE.TorusGeometry(0.515, 0.052, 14, 32, Math.PI), rubberMat);
       flare.rotation.y = Math.PI / 2;
       flare.scale.set(1.0, 1.0, 1.18);
@@ -1359,21 +1311,17 @@ window.PVO = window.PVO || {};
       flare.castShadow = true;
       pickupGroup.add(flare);
 
-      // Внутренний чёрный подкрылок
       const linerGeo = new THREE.CylinderGeometry(0.50, 0.50, 0.36, 24, 1, true, 0, Math.PI);
       linerGeo.rotateZ(Math.PI / 2);
       const liner = new THREE.Mesh(linerGeo, rubberMat);
       liner.position.set(sideSign * 0.75, y + 0.02, z);
       pickupGroup.add(liner);
 
-      // Закруглённый брызговик
       addRoundedBox(pickupGroup, 0.28, 0.28, 0.020, 0.008, rubberMat, sideSign * 0.85, 0.34, z + 0.50, 0, 0, 0, 2);
     });
 
-    // ==================== 3. КУЗОВ ПИКАПА СО СКРУГЛЁННЫМИ БОРТАМИ ====================
     addRoundedBox(pickupGroup, 1.72, 0.07, 2.46, 0.015, bedLinerMat, 0, 0.83, 1.14, 0, 0, 0, 2);
 
-    // Скульптурные боковины кузова с плавной поясной линией и толстыми фасками
     const leftBedSide = createSculptedSidePanel({
       zStart: -0.10,
       zEnd: 2.38,
@@ -1410,23 +1358,18 @@ window.PVO = window.PVO || {};
     rightBedSide.position.x = 0.895;
     pickupGroup.add(rightBedSide);
 
-    // Лючок топливного бака слева на борту
     addRoundedBox(pickupGroup, 0.016, 0.14, 0.16, 0.006, darkMetalMat, -0.942, 1.24, 0.58, 0, 0, 0, 2);
 
-    // Внутренние стенки кузова и колёсные ниши
     addRoundedBox(pickupGroup, 0.028, 0.56, 2.40, 0.008, bedLinerMat, -0.848, 1.15, 1.14, 0, 0, 0, 2);
     addRoundedBox(pickupGroup, 0.028, 0.56, 2.40, 0.008, bedLinerMat, 0.848, 1.15, 1.14, 0, 0, 0, 2);
     addRoundedBox(pickupGroup, 0.24, 0.24, 0.94, 0.035, bedLinerMat, -0.74, 0.98, 1.42, 0, 0, 0, 3);
     addRoundedBox(pickupGroup, 0.24, 0.24, 0.94, 0.035, bedLinerMat, 0.74, 0.98, 1.42, 0, 0, 0, 3);
 
-    // Передняя стенка кузова
     addRoundedBox(pickupGroup, 1.76, 0.62, 0.06, 0.015, camoMat, 0, 1.13, -0.07, 0, 0, 0, 2);
 
-    // Скруглённые защитные накладки на верхние кромки бортов
     addRoundedBox(pickupGroup, 0.112, 0.036, 2.50, 0.014, rubberMat, -0.895, 1.452, 1.14, 0, 0, 0, 3);
     addRoundedBox(pickupGroup, 0.112, 0.036, 2.50, 0.014, rubberMat, 0.895, 1.452, 1.14, 0, 0, 0, 3);
 
-    // Скруглённый задний откидной борт с выштамповкой и фонарями
     addRoundedBox(pickupGroup, 1.76, 0.66, 0.080, 0.022, camoMat, 0, 1.11, 2.35, 0, 0, 0, 4);
     addRoundedBox(pickupGroup, 1.78, 0.036, 0.092, 0.014, rubberMat, 0, 1.452, 2.35, 0, 0, 0, 3);
     addRoundedBox(pickupGroup, 0.24, 0.058, 0.028, 0.010, rubberMat, 0, 1.32, 2.392, 0, 0, 0, 2);
@@ -1441,12 +1384,10 @@ window.PVO = window.PVO || {};
       pickupGroup.add(tl);
     });
 
-    // Скруглённый силовой задний бампер со ступенькой и фаркопом
     addRoundedBox(pickupGroup, 1.94, 0.16, 0.18, 0.036, darkMetalMat, 0, 0.66, 2.46, 0, 0, 0, 4);
     addRoundedBox(pickupGroup, 0.74, 0.028, 0.14, 0.008, bedLinerMat, 0, 0.748, 2.46, 0, 0, 0, 2);
     addRoundedBox(pickupGroup, 0.09, 0.09, 0.12, 0.015, chassisSteelMat, 0, 0.58, 2.53, 0, 0, 0, 2);
 
-    // ==================== 4. ИНТЕРЬЕР КАБИНЫ ====================
     addBox(pickupGroup, 1.72, 0.06, 1.38, interiorDarkMat, 0, 0.74, -0.84);
     addBox(pickupGroup, 1.72, 0.70, 0.06, interiorDarkMat, 0, 1.09, -1.52);
     addRoundedBox(pickupGroup, 1.78, 0.72, 0.065, 0.018, camoMat, 0, 1.08, -0.17, 0, 0, 0, 3);
@@ -1472,7 +1413,6 @@ window.PVO = window.PVO || {};
     addCyl(pickupGroup, 0.020, 0.018, 0.036, 14, interiorDarkMat, 0.06, 1.11, -1.04);
     addRoundedBox(pickupGroup, 0.026, 0.026, 0.22, 0.008, rubberMat, -0.06, 1.02, -0.82, 0.35, 0, 0, 2);
 
-    // Скруглённое торпедо и козырёк панели приборов
     addRoundedBox(pickupGroup, 1.70, 0.30, 0.34, 0.032, interiorDarkMat, 0, 1.24, -1.36, 0, 0, 0, 3);
     addRoundedBox(pickupGroup, 1.70, 0.050, 0.36, 0.018, interiorDarkMat, 0, 1.40, -1.37, 0.05, 0, 0, 3);
     addRoundedBox(pickupGroup, 0.44, 0.18, 0.14, 0.028, interiorDarkMat, -0.44, 1.38, -1.26, 0, 0, 0, 3);
@@ -1494,11 +1434,9 @@ window.PVO = window.PVO || {};
     steeringWheel.rotation.x = 0.36;
     pickupGroup.add(steeringWheel);
 
-    // ==================== 5. ОБТЕКАЕМАЯ КАБИНА, СТОЙКИ, КРЫША И ДВЕРИ ====================
     addRoundedBox(pickupGroup, 0.13, 0.12, 1.36, 0.028, camoMat, -0.87, 0.68, -0.84, 0, 0, 0, 3);
     addRoundedBox(pickupGroup, 0.13, 0.12, 1.36, 0.028, camoMat, 0.87, 0.68, -0.84, 0, 0, 0, 3);
 
-    // Аэродинамическая крыша с куполообразным профилем и плавными фасками (ExtrudeGeometry)
     const roofGroup = new THREE.Group();
     roofGroup.position.set(0, 2.09, -0.66);
     pickupGroup.add(roofGroup);
@@ -1526,7 +1464,7 @@ window.PVO = window.PVO || {};
     roofGroup.add(roofMesh);
 
     addRoundedBox(roofGroup, 1.50, 0.022, 0.92, 0.008, interiorDarkMat, 0, -0.035, 0, 0, 0, 0, 2);
-    // Аэродинамические рейлинги на крыше
+
     [-0.64, 0.64].forEach((rx) => {
       addBentTube(
         roofGroup,
@@ -1543,7 +1481,6 @@ window.PVO = window.PVO || {};
       );
     });
 
-    // Стойки А и B/C со скруглённым сечением
     const wsY0 = 1.44,
       wsZ0 = -1.52;
     const wsY1 = 2.08,
@@ -1593,8 +1530,7 @@ window.PVO = window.PVO || {};
     rightDoor.position.set(0.875, 0.74, -0.86);
     pickupGroup.add(rightDoor);
 
-    // ==================== 6. ОБТЕКАЕМЫЙ КАПОТ, КРЫЛЬЯ, РАДИАТОР И СИЛОВОЙ БАМПЕР ====================
-    // Передние скульптурные крылья со скруглением к носовой части
+
     const leftFender = createSculptedSidePanel({
       zStart: -2.67,
       zEnd: -1.50,
@@ -1631,7 +1567,6 @@ window.PVO = window.PVO || {};
     rightFender.position.x = 0.892;
     pickupGroup.add(rightFender);
 
-    // Аэродинамический выпуклый капот (ExtrudeGeometry с плавной кривой Безье и глубокими фасками)
     const hoodShape = new THREE.Shape();
     hoodShape.moveTo(-2.66, 1.28);
     hoodShape.quadraticCurveTo(-2.67, 1.34, -2.56, 1.36);
@@ -1654,21 +1589,17 @@ window.PVO = window.PVO || {};
     hoodMesh.receiveShadow = true;
     pickupGroup.add(hoodMesh);
 
-    // Скруглённая выштамповка (Power Dome) и воздухозаборник интеркулера на капоте
     addRoundedBox(pickupGroup, 0.94, 0.044, 0.98, 0.020, camoMat, 0, 1.432, -2.07, 0.068, 0, 0, 4);
     addRoundedBox(pickupGroup, 0.46, 0.046, 0.25, 0.018, darkMetalMat, 0, 1.462, -2.14, 0.068, 0, 0, 4);
     addRoundedBox(pickupGroup, 0.40, 0.026, 0.02, 0.006, rubberMat, 0, 1.458, -2.265, 0, 0, 0, 2);
 
-    // Моторный отсек и передняя панель
     addBox(pickupGroup, 1.56, 0.52, 1.08, chassisSteelMat, 0, 1.08, -2.08);
     addRoundedBox(pickupGroup, 1.78, 0.54, 0.08, 0.022, camoMat, 0, 1.08, -2.64, 0, 0, 0, 3);
 
-    // Решётка радиатора
     const grille = createRadiatorGrille(darkMetalMat, radiatorMeshMat, chassisSteelMat, chromeMat);
     grille.position.set(0, 1.15, -2.688);
     pickupGroup.add(grille);
 
-    // Скруглённые блок-фары
     [-0.71, 0.71].forEach((hx) => {
       addRoundedBox(pickupGroup, 0.29, 0.165, 0.056, 0.020, darkMetalMat, hx, 1.17, -2.675, 0, 0, 0, 3);
       const hlPlane = new THREE.Mesh(new THREE.PlaneGeometry(0.25, 0.13), headlightMat);
@@ -1677,10 +1608,9 @@ window.PVO = window.PVO || {};
       pickupGroup.add(hlPlane);
     });
 
-    // Скруглённый силовой бампер с лебёдкой и цельногнутым кенгурятником
     addRoundedBox(pickupGroup, 1.94, 0.185, 0.23, 0.042, darkMetalMat, 0, 0.72, -2.78, 0, 0, 0, 4);
     addRoundedBox(pickupGroup, 1.86, 0.032, 0.16, 0.010, chassisSteelMat, 0, 0.822, -2.77, 0, 0, 0, 2);
-    // Лебёдка по центру бампера
+
     addCyl(pickupGroup, 0.045, 0.045, 0.24, 16, chassisSteelMat, 0, 0.76, -2.86, 0, 0, Math.PI / 2);
     addRoundedBox(pickupGroup, 0.18, 0.055, 0.03, 0.008, chromeMat, 0, 0.76, -2.90, 0, 0, 0, 2);
 
@@ -1689,7 +1619,6 @@ window.PVO = window.PVO || {};
     frontPlate.position.set(0, 0.67, -2.898);
     pickupGroup.add(frontPlate);
 
-    // Цельногнутая трубчатая дуга кенгурятника (TubeGeometry)
     addBentTube(
       pickupGroup,
       [
@@ -1712,7 +1641,6 @@ window.PVO = window.PVO || {};
       addCyl(pickupGroup, 0.048, 0.048, 0.04, 16, headlightMat, bx * 1.32, 0.72, -2.885, Math.PI / 2, 0, 0);
     });
 
-    // Плавно изогнутый тактический шноркель вдоль правой стойки А
     addBentTube(
       pickupGroup,
       [
@@ -1728,11 +1656,9 @@ window.PVO = window.PVO || {};
     );
     addRoundedBox(pickupGroup, 0.098, 0.092, 0.135, 0.022, rubberMat, 0.92, 2.13, -1.14, 0, 0, 0, 3);
 
-    // Радиоантенна с пружинным основанием
     addCyl(pickupGroup, 0.018, 0.022, 0.08, 12, darkMetalMat, -0.89, 1.44, -1.58);
     addCyl(pickupGroup, 0.005, 0.011, 1.45, 10, darkMetalMat, -0.89, 2.16, -1.58, 0.05, 0, 0);
 
-    // ==================== 7. ЧЁРНАЯ ЗАПАСКА, ЯЩИКИ И КАНИСТРЫ В КУЗОВЕ ====================
     const spareWheel = createDetailedWheel(
       tireTreadMat,
       rubberMat,
@@ -1746,7 +1672,6 @@ window.PVO = window.PVO || {};
     spareWheel.rotation.set(0.0, Math.PI / 2, 0.20);
     pickupGroup.add(spareWheel);
 
-    // Армейские ящики со скруглёнными краями и маркировкой 12.7x108
     addRoundedBox(pickupGroup, 0.54, 0.26, 0.34, 0.018, crateMat, -0.50, 0.99, 1.98, 0, 0.06, 0, 3);
     addRoundedBox(pickupGroup, 0.54, 0.26, 0.34, 0.018, crateMat, -0.48, 1.25, 1.96, 0, -0.04, 0, 3);
     addRoundedBox(pickupGroup, 0.52, 0.24, 0.32, 0.018, crateMat, 0.48, 0.98, 2.02, 0, -0.14, 0, 3);
@@ -1769,7 +1694,6 @@ window.PVO = window.PVO || {};
       addRoundedBox(pickupGroup, 0.055, 0.06, 0.055, 0.010, darkMetalMat, jx, 1.34, 0.14, 0, 0, 0, 2);
     });
 
-    // ==================== 8. ЦЕЛЬНОГНУТАЯ ДУГА БЕЗОПАСНОСТИ (ROLLBAR) ====================
     addBentTube(
       pickupGroup,
       [
@@ -1805,7 +1729,6 @@ window.PVO = window.PVO || {};
       addBox(pickupGroup, 0.018, 0.68, 0.018, darkMetalMat, x, 1.81, -0.04);
     }
 
-    // Скруглённые светодиодные прожекторы на дуге
     [-0.48, 0.48].forEach((lx) => {
       addRoundedBox(pickupGroup, 0.17, 0.085, 0.075, 0.018, darkMetalMat, lx, 2.22, -0.05, 0, 0, 0, 3);
       const pod = new THREE.Mesh(new THREE.PlaneGeometry(0.14, 0.06), headlightMat);
@@ -1814,7 +1737,6 @@ window.PVO = window.PVO || {};
       pickupGroup.add(pod);
     });
 
-    // ==================== 9. ПОДКЛЮЧЕНИЕ ОТДЕЛЬНОЙ МОДЕЛИ ПУЛЕМЁТА ====================
     const model = {
       group: pickupGroup,
       materials: {

@@ -53,7 +53,6 @@ window.PVO = window.PVO || {};
       const { c, ctx } = mkCanvas(256, 256);
       ctx.clearRect(0, 0, 256, 256);
 
-      // Щит Peugeot
       ctx.beginPath();
       ctx.moveTo(42, 26);
       ctx.lineTo(214, 26);
@@ -73,13 +72,11 @@ window.PVO = window.PVO || {};
       ctx.strokeStyle = '#e5edf6';
       ctx.stroke();
 
-      // Надпись PEUGEOT сверху
       ctx.fillStyle = '#e8eff7';
       ctx.font = 'bold 24px sans-serif';
       ctx.textAlign = 'center';
       ctx.fillText('PEUGEOT', 128, 66);
 
-      // Стилизованный силуэт льва
       ctx.fillStyle = '#eef4fb';
       ctx.beginPath();
       ctx.moveTo(128, 86);
@@ -113,12 +110,10 @@ window.PVO = window.PVO || {};
       ctx.fillStyle = '#f2f5f8';
       ctx.fillRect(0, 0, 512, 112);
 
-      // Чёрная рамка
       ctx.strokeStyle = '#181c22';
       ctx.lineWidth = 10;
       ctx.strokeRect(5, 5, 502, 102);
 
-      // Синяя левая полоса EU-формата
       ctx.fillStyle = '#1d4ed8';
       ctx.fillRect(10, 10, 56, 92);
       ctx.fillStyle = '#facc15';
@@ -425,9 +420,8 @@ window.PVO = window.PVO || {};
       return tex;
     }
 
-    // =========================================================================
-    // 3. МАТЕРИАЛЫ
-    // =========================================================================
+
+
     const flakeTex = textureCache.flake || (textureCache.flake = createMetallicFlakeTextures());
     const paintMat = new THREE.MeshPhysicalMaterial({
       map: flakeTex.map,
@@ -519,7 +513,6 @@ window.PVO = window.PVO || {};
       side: THREE.DoubleSide
     });
 
-    // Салон
     const interiorMat = new THREE.MeshStandardMaterial({ color: 0x22262c, roughness: 0.84, metalness: 0.06 });
     const dashSoftMat = new THREE.MeshStandardMaterial({ color: 0x1a1e24, roughness: 0.72, metalness: 0.08, side: THREE.DoubleSide });
     const seatFabricMat = new THREE.MeshStandardMaterial({ color: 0x2c3138, roughness: 0.90, metalness: 0.03 });
@@ -580,7 +573,6 @@ window.PVO = window.PVO || {};
       metalness: 0.04
     });
 
-    // --- Материалы оптики (передние фары и задние фонари) ---
     const headHousingMat = new THREE.MeshPhysicalMaterial({
       color: 0x12161d,
       metalness: 0.55,
@@ -687,9 +679,8 @@ window.PVO = window.PVO || {};
     const brakeDiscMat = new THREE.MeshStandardMaterial({ color: 0xa2aab4, metalness: 0.86, roughness: 0.32 });
     const caliperMat = new THREE.MeshStandardMaterial({ color: 0x565e68, metalness: 0.62, roughness: 0.38 });
 
-    // =========================================================================
-    // 4. ОКРУЖЕНИЕ (Степной грунт, трава, лесополоса на горизонте)
-    // =========================================================================
+
+
     const truckRoot = new THREE.Group();
     truckRoot.name = 'pickup_landtrek';
     truckRoot.position.set(0, baseHeight, 0);
@@ -791,7 +782,6 @@ window.PVO = window.PVO || {};
       return z;
     }
 
-    // Единая функция передней маски (согласованная с передней кромкой капота!)
     function frontTopY(u) {
       const edgeMask = 1 - Math.pow(Math.abs(u), 2.4);
       return beltlineY(2.50) + (1 - u * u) * 0.048 - 0.042 * edgeMask;
@@ -850,9 +840,8 @@ window.PVO = window.PVO || {};
       return mesh;
     }
 
-    // -------------------------------------------------------------------------
-    // 5.1 БОКОВИНЫ КУЗОВА И АРКИ
-    // -------------------------------------------------------------------------
+
+
     function buildSculptedBodySide(sideSign) {
       const xs = [];
       const segments = [
@@ -928,9 +917,8 @@ window.PVO = window.PVO || {};
     buildSculptedBodySide(1);
     buildSculptedBodySide(-1);
 
-    // -------------------------------------------------------------------------
-    // 5.2 КАПОТ, ПЕРЕДНИЙ БАМПЕР, РЕШЁТКА, ЛИНЗОВАННЫЕ ФАРЫ И ДХО-«КЛЫКИ»
-    // -------------------------------------------------------------------------
+
+
     const hoodGrid = [];
     const hRows = 22, hCols = 28;
     for (let r = 0; r <= hRows; r++) {
@@ -955,7 +943,6 @@ window.PVO = window.PVO || {};
     }
     truckRoot.add(buildGridMesh(hoodGrid, paintMat, false, 1.4, 1.4));
 
-    // Передняя маска строго стыкуется с передней кромкой капота (без ступеньки!)
     const frontGrid = [];
     const fRows = 16, fCols = 32;
     for (let r = 0; r <= fRows; r++) {
@@ -977,7 +964,6 @@ window.PVO = window.PVO || {};
     }
     truckRoot.add(buildGridMesh(frontGrid, paintMat, true, 1.2, 1.0));
 
-    // Тёмная линия зазора капота
     const hoodGapPts = [];
     for (let c = 0; c <= 20; c++) {
       const u = (c / 20) * 2 - 1;
@@ -990,7 +976,6 @@ window.PVO = window.PVO || {};
       chassisMat
     ));
 
-    // --- Решётка радиатора (строго поверх frontGrid — ничего не тонет!) ---
     const grilleGrid = [];
     for (let r = 0; r <= 10; r++) {
       const tv = r / 10;
@@ -1007,7 +992,6 @@ window.PVO = window.PVO || {};
     }
     truckRoot.add(buildGridMesh(grilleGrid, glossBlackMat, true));
 
-    // Горизонтальные ламели и фирменные хромированные штрихи Peugeot внутри решётки
     for (let s = 0; s < 5; s++) {
       const tv = 0.14 + s * 0.18;
       const halfW = 0.345 + 0.09 * tv;
@@ -1022,9 +1006,8 @@ window.PVO = window.PVO || {};
         darkAlloyMat
       ));
 
-      // Хромированные сегменты «шашечками» как на решётке Landtrek
       for (let k = -3; k <= 3; k++) {
-        if (s === 2 && Math.abs(k) <= 1) continue; // место под эмблему
+        if (s === 2 && Math.abs(k) <= 1) continue;
         const z = (k + (s % 2 === 0 ? 0.0 : 0.35)) * (halfW * 0.24);
         if (Math.abs(z) > halfW - 0.04) continue;
         const stud = new THREE.Mesh(new THREE.BoxGeometry(0.014, 0.016, 0.036), chromeMat);
@@ -1033,7 +1016,6 @@ window.PVO = window.PVO || {};
       }
     }
 
-    // Хромированная окантовка решётки (повторяет точную кривизну передней маски)
     const gFrameAnchors = [
       { y: 1.06, z: -0.455 },
       { y: 1.068, z: -0.22 },
@@ -1056,7 +1038,6 @@ window.PVO = window.PVO || {};
       chromeMat
     ));
 
-    // Щитовая эмблема Peugeot в центре решётки
     const emblemBack = new THREE.Mesh(new THREE.BoxGeometry(0.022, 0.115, 0.098), glossBlackMat);
     emblemBack.position.set(evalFrontX(0.90, 0) + 0.018, 0.90, 0);
     const emblemFace = new THREE.Mesh(new THREE.PlaneGeometry(0.105, 0.115), badgeMat);
@@ -1064,7 +1045,6 @@ window.PVO = window.PVO || {};
     emblemFace.position.set(evalFrontX(0.90, 0) + 0.0305, 0.90, 0);
     truckRoot.add(emblemBack, emblemFace);
 
-    // --- ПЕРЕДНИЕ ФАРЫ PEUGEOT LANDTREK (обтекают угол крыла и бампера, 100% видимы!) ---
     function evalHeadlightPt(side, s, tv, offset = 0.012) {
       const yBot = 0.945 + 0.045 * Math.pow(s, 1.25) + 0.022 * smoothstep(0.62, 1.0, s);
       const yTop = 1.068 + 0.024 * Math.pow(s, 1.1) + 0.012 * smoothstep(0.62, 1.0, s);
@@ -1094,7 +1074,7 @@ window.PVO = window.PVO || {};
     }
 
     [-1, 1].forEach((side) => {
-      // 1) Тёмный внутренний корпус фары (контрастная маска внутри фары)
+
       const hBaseGrid = [];
       const hLensGrid = [];
       const rows = 8, cols = 16;
@@ -1115,7 +1095,6 @@ window.PVO = window.PVO || {};
       hBaseMesh.castShadow = false;
       truckRoot.add(hBaseMesh);
 
-      // 2) Чёткая чёрная глянцевая окантовка по периметру фары
       const perimPts = [];
       for (let i = 0; i <= 14; i++) perimPts.push(evalHeadlightPt(side, i / 14, 0, 0.013));
       for (let i = 1; i <= 6; i++) perimPts.push(evalHeadlightPt(side, 1, i / 6, 0.013));
@@ -1126,7 +1105,6 @@ window.PVO = window.PVO || {};
         glossBlackMat
       ));
 
-      // 3) Внутренний хромированный отражатель / нижняя хромированная вставка
       const chromeBarPts = [];
       for (let i = 0; i <= 12; i++) {
         const s = 0.04 + (i / 12) * 0.84;
@@ -1137,28 +1115,24 @@ window.PVO = window.PVO || {};
         chromeMat
       ));
 
-      // 4) Двойные LED-линзы (ближний + дальний свет) с хромированными блендами
       [
-        { s: 0.19, tv: 0.48, rad: 0.032, yaw: -0.14 }, // внутренний дальний
-        { s: 0.44, tv: 0.50, rad: 0.036, yaw: -0.32 }  // внешний ближний
+        { s: 0.19, tv: 0.48, rad: 0.032, yaw: -0.14 },
+        { s: 0.44, tv: 0.50, rad: 0.036, yaw: -0.32 }
       ].forEach((pr) => {
         const pos = evalHeadlightPt(side, pr.s, pr.tv, 0.0155);
         const pg = new THREE.Group();
         pg.position.copy(pos);
         pg.rotation.y = side * pr.yaw;
 
-        // Хромированный ободок линзы
         const shroud = new THREE.Mesh(new THREE.TorusGeometry(pr.rad, 0.0065, 10, 24), chromeMat);
         shroud.rotation.y = Math.PI / 2;
         pg.add(shroud);
 
-        // Тёмный внутренний колодец
         const cup = new THREE.Mesh(new THREE.CylinderGeometry(pr.rad * 0.92, pr.rad * 0.82, 0.018, 20), glossBlackMat);
         cup.rotation.z = Math.PI / 2;
         cup.position.x = -0.006;
         pg.add(cup);
 
-        // Выпуклая стеклянная LED-линза
         const lens = new THREE.Mesh(new THREE.SphereGeometry(pr.rad * 0.72, 16, 14), headProjMat);
         lens.scale.set(0.42, 1.0, 1.0);
         lens.position.x = 0.002;
@@ -1167,7 +1141,6 @@ window.PVO = window.PVO || {};
         truckRoot.add(pg);
       });
 
-      // 5) Боковой янтарный габарит / поворотник на крыле
       const amberPts = [];
       for (let i = 0; i <= 6; i++) {
         const s = 0.68 + (i / 6) * 0.25;
@@ -1178,7 +1151,6 @@ window.PVO = window.PVO || {};
         amberSignalMat
       ));
 
-      // 6) Верхняя светодиодная «бровь» ДХО внутри фары
       const browPts = [];
       for (let i = 0; i <= 14; i++) {
         const s = 0.03 + (i / 14) * 0.86;
@@ -1189,12 +1161,10 @@ window.PVO = window.PVO || {};
         drlMat
       ));
 
-      // 7) Прозрачный поликарбонатный колпак фары (clearcoat)
       const hLensMesh = buildGridMesh(hLensGrid, headLensGlassMat, side < 0);
       hLensMesh.castShadow = false;
       truckRoot.add(hLensMesh);
 
-      // 8) Фирменный вертикальный «клык» ДХО Peugeot вдоль решётки (с тёмной подложкой)
       const fangBgPts = [];
       const fangLedPts = [];
       for (let i = 0; i <= 10; i++) {
@@ -1214,7 +1184,6 @@ window.PVO = window.PVO || {};
         drlMat
       ));
 
-      // 9) Противотуманная фара в скульптурной чёрной накладке бампера
       const fogBezelGrid = [];
       for (let r = 0; r <= 4; r++) {
         const tv = r / 4;
@@ -1245,7 +1214,6 @@ window.PVO = window.PVO || {};
       truckRoot.add(fogGroup);
     });
 
-    // Нижний воздухозаборник бампера (конформный к frontGrid — полностью виден!)
     const intakeGrid = [];
     for (let r = 0; r <= 4; r++) {
       const tv = r / 4;
@@ -1261,7 +1229,6 @@ window.PVO = window.PVO || {};
     }
     truckRoot.add(buildGridMesh(intakeGrid, blackTrimMat, true));
 
-    // Горизонтальная перемычка нижнего воздухозаборника
     const intakeBarPts = [];
     for (let k = -6; k <= 6; k++) {
       const z = (k / 6) * 0.40;
@@ -1272,7 +1239,6 @@ window.PVO = window.PVO || {};
       darkAlloyMat
     ));
 
-    // Передний номерной знак на бампере
     const fPlateY = 0.655;
     const fPlateX = evalFrontX(fPlateY, 0) + 0.016;
     const frontPlateHolder = new THREE.Mesh(new THREE.BoxGeometry(0.018, 0.105, 0.47), blackTrimMat);
@@ -1282,15 +1248,13 @@ window.PVO = window.PVO || {};
     frontPlate.position.set(fPlateX + 0.010, fPlateY, 0);
     truckRoot.add(frontPlateHolder, frontPlate);
 
-    // Серебристая защита переднего бампера (skid plate)
     const frontSkid = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.068, 0.80), satinAlloyMat);
     frontSkid.position.set(2.58, 0.45, 0);
     frontSkid.rotation.z = 0.28;
     truckRoot.add(frontSkid);
 
-    // -------------------------------------------------------------------------
-    // 5.3 КАБИНА: КРЫША, СТОЙКИ, ОСТЕКЛЕНИЕ, ЗЕРКАЛА, РЕЙЛИНГИ
-    // -------------------------------------------------------------------------
+
+
     function roofCenterY(x) {
       const t = Math.max(0, Math.min(1, (x - (-0.60)) / (0.58 - (-0.60))));
       return 1.825 + Math.sin(t * Math.PI) * 0.036 - (1 - t) * 0.006;
@@ -1315,7 +1279,6 @@ window.PVO = window.PVO || {};
     }
     truckRoot.add(buildGridMesh(roofGrid, paintMat, false, 1.4, 1.2));
 
-    // Лобовое стекло
     const wsGrid = [];
     for (let r = 0; r <= 12; r++) {
       const tv = r / 12;
@@ -1369,7 +1332,6 @@ window.PVO = window.PVO || {};
       truckRoot.add(buildSideWindow((tv) => 0.17, (tv) => xFrontEdge(tv) - 0.07, frontGlassMat, 0.012));
       truckRoot.add(buildSideWindow((tv) => xRearEdge(tv) + 0.145, (tv) => 0.08, rearTintGlassMat, 0.012));
 
-      // Передняя A-стойка
       const aPts = [];
       for (let i = 0; i <= 10; i++) {
         const tv = i / 10;
@@ -1382,7 +1344,6 @@ window.PVO = window.PVO || {};
         paintMat
       ));
 
-      // Верхний скат крыши
       const cantPts = [];
       for (let i = 0; i <= 14; i++) {
         const tx = i / 14;
@@ -1395,7 +1356,6 @@ window.PVO = window.PVO || {};
         paintMat
       ));
 
-      // Центральная B-стойка
       const bGrid = [];
       for (let r = 0; r <= 8; r++) {
         const tv = r / 8;
@@ -1409,7 +1369,6 @@ window.PVO = window.PVO || {};
       }
       truckRoot.add(buildGridMesh(bGrid, glossBlackMat, side > 0));
 
-      // Задняя C-стойка
       const cGrid = [];
       for (let r = 0; r <= 10; r++) {
         const tv = r / 10;
@@ -1425,7 +1384,6 @@ window.PVO = window.PVO || {};
       }
       truckRoot.add(buildGridMesh(cGrid, paintMat, side > 0));
 
-      // Хром-молдинг окон
       const beltPts = [];
       for (let i = 0; i <= 20; i++) {
         const x = 1.02 - (i / 20) * (1.02 - (-0.56));
@@ -1438,7 +1396,6 @@ window.PVO = window.PVO || {};
         chromeMat
       ));
 
-      // Линии расшивки дверей
       [1.04, 0.125, -0.69].forEach((xSeam) => {
         const sPts = [];
         for (let i = 0; i <= 12; i++) {
@@ -1451,7 +1408,6 @@ window.PVO = window.PVO || {};
         ));
       });
 
-      // Ручки дверей
       [0.34, -0.42].forEach((hx) => {
         const hy = 1.095;
         const hz = evalBodyZ(hx, hy);
@@ -1467,7 +1423,6 @@ window.PVO = window.PVO || {};
         ));
       });
 
-      // Боковые зеркала с тонкой полоской повторителя поворотника
       const mirPos = new THREE.Vector3(0.90, 1.29, side * evalBodyZ(0.90, 1.29));
       const mirGroup = new THREE.Group();
       mirGroup.position.copy(mirPos);
@@ -1501,7 +1456,6 @@ window.PVO = window.PVO || {};
       mirGroup.add(mirFace);
       truckRoot.add(mirGroup);
 
-      // Рейлинги на крыше
       const railPts = [
         new THREE.Vector3(0.50, 1.815, side * 0.62),
         new THREE.Vector3(0.36, 1.895, side * 0.61),
@@ -1519,7 +1473,6 @@ window.PVO = window.PVO || {};
         truckRoot.add(foot);
       });
 
-      // Пороги
       const rockerPts = [
         new THREE.Vector3(1.12, 0.40, side * (evalBodyZ(1.12, 0.40) + 0.005)),
         new THREE.Vector3(0.05, 0.39, side * (evalBodyZ(0.05, 0.39) + 0.005)),
@@ -1531,13 +1484,11 @@ window.PVO = window.PVO || {};
       ));
     });
 
-    // Акулий плавник антенны
     const sharkFin = new THREE.Mesh(new THREE.ConeGeometry(0.032, 0.11, 5), glossBlackMat);
     sharkFin.position.set(-0.38, 1.88, 0);
     sharkFin.rotation.z = 0.55;
     truckRoot.add(sharkFin);
 
-    // Лючок бензобака на левом заднем крыле (-Z)
     const fuelPts = [];
     const fx0 = -1.04, fy0 = 1.07;
     for (let i = 0; i <= 16; i++) {
@@ -1551,7 +1502,6 @@ window.PVO = window.PVO || {};
       chassisMat
     ));
 
-    // Жабо и стеклоочистители
     const cowlGrid = [];
     for (let r = 0; r <= 3; r++) {
       const tr = r / 3;
@@ -1576,7 +1526,6 @@ window.PVO = window.PVO || {};
       ));
     });
 
-    // Задняя стенка кабины
     const cabBackGrid = [];
     for (let r = 0; r <= 12; r++) {
       const tv = r / 12;
@@ -1592,7 +1541,6 @@ window.PVO = window.PVO || {};
     }
     truckRoot.add(buildGridMesh(cabBackGrid, paintMat, false));
 
-    // Заднее стекло кабины
     const rearWinGrid = [];
     for (let r = 0; r <= 6; r++) {
       const tv = r / 6;
@@ -1616,9 +1564,8 @@ window.PVO = window.PVO || {};
     thirdStop.position.set(-0.635, 1.80, 0);
     truckRoot.add(thirdStopHousing, thirdStop);
 
-    // -------------------------------------------------------------------------
-    // 5.4 ПРОРАБОТАННЫЙ САЛОН: ТОРПЕДО, ПРИБОРКА, ЭКРАН, РУЛЬ, КОНСОЛЬ И СИДЕНЬЯ
-    // -------------------------------------------------------------------------
+
+
     const interiorGroup = new THREE.Group();
     truckRoot.add(interiorGroup);
 
@@ -1883,9 +1830,8 @@ window.PVO = window.PVO || {};
       interiorGroup.add(rHead);
     });
 
-    // -------------------------------------------------------------------------
-    // 5.5 ГРУЗОВОЙ КУЗОВ, УТОПЛЕННЫЕ ЗАДНИЕ ФОНАРИ «3 КОГТЯ», БАМПЕР И БОРТ
-    // -------------------------------------------------------------------------
+
+
     const bedFloor = new THREE.Mesh(new THREE.BoxGeometry(1.74, 0.08, 1.54), bedlinerMat);
     bedFloor.position.set(-1.58, 0.78, 0);
     bedFloor.receiveShadow = true;
@@ -1895,12 +1841,10 @@ window.PVO = window.PVO || {};
     bedFrontWall.position.set(-0.74, 1.04, 0);
     truckRoot.add(bedFrontWall);
 
-    // Нижняя задняя перемычка под бортом (убирает щель между бортом и бампером)
     const rearValance = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.21, 1.56), paintMat);
     rearValance.position.set(-2.455, 0.70, 0);
     truckRoot.add(rearValance);
 
-    // Параметрический обтекатель заднего фонаря — строго заподлицо с углом крыла!
     function evalTaillightPt(side, s, tv, offset = 0.012) {
       const sideFactor = smoothstep(0.56, 1.0, s);
       const yB = 0.815 + 0.032 * sideFactor;
@@ -1913,7 +1857,7 @@ window.PVO = window.PVO || {};
         const zIn = 0.778;
         const zOut = evalBodyZ(-2.48, y);
         const zAbs = zIn + (zOut - zIn) * t;
-        // Точно совпадает с rcGrid: от -2.484 у кромки борта до -2.480 на углу крыла
+
         const xSurf = -2.484 + 0.004 * Math.pow(t, 1.8);
         const nx = -Math.cos(t * Math.PI * 0.36);
         const nz = Math.sin(t * Math.PI * 0.36);
@@ -1949,7 +1893,6 @@ window.PVO = window.PVO || {};
         blackTrimMat
       ));
 
-      // Задний торец крыла кузова (ровный стык с углом крыла и задним бортом)
       const rcGrid = [];
       for (let r = 0; r <= 12; r++) {
         const tv = r / 12;
@@ -1958,7 +1901,7 @@ window.PVO = window.PVO || {};
         const zIn = 0.768;
         const row = [];
         for (let c = 0; c <= 6; c++) {
-          const tc = c / 6; // 0 = внешний угол, 1 = кромка борта
+          const tc = c / 6;
           const z = side * (zOut + (zIn - zOut) * tc);
           const x = -2.480 - 0.004 * Math.pow(tc, 0.8);
           row.push(new THREE.Vector3(x, y, z));
@@ -1967,7 +1910,6 @@ window.PVO = window.PVO || {};
       }
       truckRoot.add(buildGridMesh(rcGrid, paintMat, side < 0));
 
-      // --- ПЕРЕДЕЛАННЫЙ ЗАДНИЙ ФОНАРЬ (заподлицо, без торчащих цилиндров, стиль Peugeot Landtrek) ---
       const buildTailSection = (v0, v1, s0, s1, offset, mat, domeAmp = 0) => {
         const g = [];
         const rSteps = 6, cSteps = 10;
@@ -1986,10 +1928,8 @@ window.PVO = window.PVO || {};
         return m;
       };
 
-      // 1) Тёмный притонированный корпус фонаря
       truckRoot.add(buildTailSection(0.0, 1.0, 0.0, 1.0, 0.006, tailHousingMat));
 
-      // 2) Чёрная глянцевая окантовка по периметру фонаря
       const tlPerim = [];
       for (let i = 0; i <= 10; i++) tlPerim.push(evalTaillightPt(side, i / 10, 0, 0.0105));
       for (let i = 1; i <= 8; i++) tlPerim.push(evalTaillightPt(side, 1, i / 8, 0.0105));
@@ -2000,13 +1940,11 @@ window.PVO = window.PVO || {};
         glossBlackMat
       ));
 
-      // 3) Секции оптики внутри фонаря: верх красный, середина задний ход + поворотник, низ красный
       truckRoot.add(buildTailSection(0.58, 0.96, 0.05, 0.94, 0.0095, tailRedMat));
       truckRoot.add(buildTailSection(0.36, 0.56, 0.05, 0.62, 0.0095, tailClearMat));
       truckRoot.add(buildTailSection(0.36, 0.56, 0.62, 0.94, 0.0095, amberSignalMat));
       truckRoot.add(buildTailSection(0.04, 0.34, 0.05, 0.94, 0.0095, tailRedMat));
 
-      // 4) Фирменные светодиодные «3 когтя» Peugeot внутри верхней и нижней красных секций
       [
         { s: 0.16, v0: 0.62, v1: 0.90 },
         { s: 0.33, v0: 0.63, v1: 0.91 },
@@ -2026,7 +1964,6 @@ window.PVO = window.PVO || {};
         ));
       });
 
-      // Тонкая боковая LED-полоска габарита, уходящая на крыло
       const sideLedPts = [];
       for (let k = 0; k <= 6; k++) {
         sideLedPts.push(evalTaillightPt(side, 0.55 + (k / 6) * 0.36, 0.76, 0.0125));
@@ -2036,17 +1973,14 @@ window.PVO = window.PVO || {};
         tailLedBarMat
       ));
 
-      // 5) Наружное глянцевое стекло фонаря (тонкий плавный рельеф ~1.5 см, без выпирания!)
       truckRoot.add(buildTailSection(0.0, 1.0, 0.0, 1.0, 0.0135, tailOuterLensMat, 0.0055));
 
-      // Катафот на боковом торце заднего бампера
       const refl = new THREE.Mesh(new THREE.BoxGeometry(0.018, 0.032, 0.11), tailRedMat);
       refl.position.set(-2.575, 0.64, side * 0.69);
       refl.rotation.y = side * -0.14;
       truckRoot.add(refl);
     });
 
-    // Задний хромированный бампер
     const rbCurve = new THREE.CatmullRomCurve3([
       new THREE.Vector3(-2.30, 0.62, -0.88),
       new THREE.Vector3(-2.51, 0.62, -0.82),
@@ -2065,7 +1999,6 @@ window.PVO = window.PVO || {};
     stepPad.position.set(-2.57, 0.71, 0);
     truckRoot.add(stepPad);
 
-    // Откидной задний борт (выровнен заподлицо с задними крыльями!)
     const tailgatePivot = new THREE.Group();
     tailgatePivot.position.set(-2.432, 0.80, 0);
     truckRoot.add(tailgatePivot);
@@ -2097,13 +2030,11 @@ window.PVO = window.PVO || {};
     const tgCap = new THREE.Mesh(new THREE.BoxGeometry(0.072, 0.032, 1.53), blackTrimMat);
     tgCap.position.set(-0.024, 0.488, 0);
 
-    // Ручка заднего борта с чёрной нишей и хромированной клавишей
     const tgHandleBezel = new THREE.Mesh(new THREE.BoxGeometry(0.020, 0.088, 0.22), glossBlackMat);
     tgHandleBezel.position.set(-0.068, 0.405, 0);
     const tgHandle = new THREE.Mesh(new THREE.BoxGeometry(0.026, 0.042, 0.175), chromeMat);
     tgHandle.position.set(-0.076, 0.415, 0);
 
-    // Эмблема Peugeot на борту + задний номерной знак
     const tgBadge = new THREE.Mesh(new THREE.PlaneGeometry(0.088, 0.095), badgeMat);
     tgBadge.rotation.y = -Math.PI / 2;
     tgBadge.position.set(-0.076, 0.285, 0);
@@ -2121,9 +2052,8 @@ window.PVO = window.PVO || {};
     const rightCable = new THREE.Mesh(cableGeo, darkSteelMat);
     truckRoot.add(leftCable, rightCable);
 
-    // -------------------------------------------------------------------------
-    // 5.6 РАМА, ПОДВЕСКА, ЗАПАСКА, ВЫХЛОП, ФАРКОП, БРЫЗГОВИКИ
-    // -------------------------------------------------------------------------
+
+
     [-0.45, 0.45].forEach((zR) => {
       const rail = new THREE.Mesh(new THREE.BoxGeometry(4.7, 0.13, 0.10), chassisMat);
       rail.position.set(0.04, 0.44, zR);
@@ -2189,9 +2119,8 @@ window.PVO = window.PVO || {};
       truckRoot.add(flap);
     });
 
-    // -------------------------------------------------------------------------
-    // 5.7 РЕАЛИСТИЧНЫЕ КОЛЁСА (LATHE-ШИНЫ + 6-СПИЦЕВЫЕ ДИСКИ LANDTREK)
-    // -------------------------------------------------------------------------
+
+
     const tireProfile = [];
     const halfW = 0.132;
     const rimR = 0.232;
@@ -2289,7 +2218,6 @@ window.PVO = window.PVO || {};
       if (wc.front) frontWheelPivots.push(pv);
     });
 
-    // Ночной свет фар (из новых позиций LED-линз)
 
     const tailgateIconCanvas = document.createElement('canvas');
     tailgateIconCanvas.width = 128;

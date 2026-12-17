@@ -18,12 +18,32 @@ window.PVO = window.PVO || {};
         this.reloadAudioFailed = true;
         console.error('Unable to load reload audio:', this.reloadAudio.currentSrc);
       });
+      this.zrkAudioFailed = false;
+      this.zrkAudio = new Audio();
+      this.zrkAudio.preload = 'auto';
+      this.zrkAudio.addEventListener('error', () => {
+        this.zrkAudioFailed = true;
+        console.error('Unable to load ZRK launch audio:', this.zrkAudio.currentSrc);
+      });
+      this.zrkLockAudioFailed = false;
+      this.zrkLockAudio = new Audio();
+      this.zrkLockAudio.preload = 'auto';
+      this.zrkLockAudio.loop = false;
+      this.zrkLockPulseTimer = null;
+      this.zrkLockPulseActive = false;
+      this.zrkLockPulseAudio = null;
+      this.zrkLockAudio.addEventListener('error', () => {
+        this.zrkLockAudioFailed = true;
+        console.error('Unable to load ZRK lock audio:', this.zrkLockAudio.currentSrc);
+      });
       this.explosionBuffer = null;
       this.explosionAudioLoadStarted = false;
     }
 
     init() {
       if (!this.reloadAudio.src) this.reloadAudio.src = encodeURI('звук перезарядки.mp3');
+      if (!this.zrkAudio.src) this.zrkAudio.src = 'zrk.mp3?v=20261217-1334';
+      if (!this.zrkLockAudio.src) this.zrkLockAudio.src = 'zahvat.mp3?v=20261217-1342';
       if (this.ctx) {
         if (this.ctx.state === 'suspended') this.ctx.resume();
         this.setVolume(PVO.profile.settings.volume / 100);
@@ -92,6 +112,8 @@ window.PVO = window.PVO || {};
       this.volume = volume;
       if (this.master) this.master.gain.value = volume;
       this.reloadAudio.volume = volume;
+      this.zrkAudio.volume = volume;
+      this.zrkLockAudio.volume = volume;
     }
 
     playShot(barrelIdx) {
@@ -118,6 +140,59 @@ window.PVO = window.PVO || {};
       og.gain.exponentialRampToValueAtTime(0.001, now + 0.12);
       osc.connect(og); og.connect(this.master);
       osc.start(now); osc.stop(now + 0.13);
+    }
+
+    playZRKLaunch() {
+      if (!this.enabled || this.volume === 0 || this.zrkAudioFailed) return;
+      const audio = this.zrkAudio.cloneNode();
+      audio.volume = this.volume;
+      const playback = audio.play();
+      if (playback) playback.catch(error => {
+        console.error('Unable to play ZRK launch audio:', error);
+      });
+    }
+
+    playZRKLock() {
+      if (!this.enabled || this.volume === 0 || this.zrkLockAudioFailed) return;
+      if (!this.zrkLockPulseActive) {
+        this.zrkLockPulseActive = true;
+        const pulse = () => {
+          if (!this.zrkLockPulseActive) return;
+          if (this.zrkLockPulseAudio) {
+            this.zrkLockPulseAudio.pause();
+            this.zrkLockPulseAudio.currentTime = 0;
+          }
+          const audio = this.zrkLockAudio.cloneNode();
+          this.zrkLockPulseAudio = audio;
+          audio.loop = false;
+          audio.volume = this.volume;
+          audio.currentTime = 0;
+          const playback = audio.play();
+          if (playback) playback.catch(error => {
+            if (error.name !== 'AbortError') {
+              this.zrkLockAudioFailed = true;
+              console.error('Unable to play ZRK lock audio:', error);
+            }
+          });
+        };
+        pulse();
+        this.zrkLockPulseTimer = window.setInterval(pulse, 1000);
+      }
+    }
+
+    stopZRKLock() {
+      if (this.zrkLockPulseTimer !== null) {
+        window.clearInterval(this.zrkLockPulseTimer);
+        this.zrkLockPulseTimer = null;
+      }
+      this.zrkLockPulseActive = false;
+      if (this.zrkLockPulseAudio) {
+        this.zrkLockPulseAudio.pause();
+        this.zrkLockPulseAudio.currentTime = 0;
+        this.zrkLockPulseAudio = null;
+      }
+      this.zrkLockAudio.pause();
+      this.zrkLockAudio.currentTime = 0;
     }
 
     playHit(isKill) {
