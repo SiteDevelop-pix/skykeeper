@@ -45,10 +45,16 @@ window.PVO = window.PVO || {};
 
   const isCompactPhoneLandscape = () =>
     window.matchMedia('(max-height: 700px) and (pointer: coarse) and (orientation: landscape)').matches;
+  const isMobilePanelLayout = () =>
+    window.matchMedia('(max-width: 900px) and (pointer: coarse)').matches;
   const syncCompactPanelLayout = () => {
     const display = isCompactPhoneLandscape() ? 'grid' : 'block';
     [panelProfile, panelSupport].forEach(panel => {
       if (getComputedStyle(panel).display !== 'none') panel.style.display = display;
+    });
+    const mobileDisplay = isMobilePanelLayout() ? 'flex' : 'block';
+    [panelSettings, panelInventory, panelQuests, panelDifficulty, panelAmmoSelection].forEach(panel => {
+      if (panel.style.display !== 'none') panel.style.display = mobileDisplay;
     });
   };
   window.addEventListener('resize', syncCompactPanelLayout);
@@ -63,13 +69,14 @@ window.PVO = window.PVO || {};
       overlay.classList.toggle('has-menu-showcase', screen === 'main');
       overlay.classList.toggle('has-window-screen', screen !== 'main');
       overlay.classList.toggle('has-garage-showcase', screen === 'garage');
-      panelSettings.style.display = screen === 'settings' ? 'block' : 'none';
-      panelInventory.style.display = screen === 'inventory' ? 'block' : 'none';
+      const panelDisplay = isMobilePanelLayout() ? 'flex' : 'block';
+      panelSettings.style.display = screen === 'settings' ? panelDisplay : 'none';
+      panelInventory.style.display = screen === 'inventory' ? panelDisplay : 'none';
       panelGarage.style.display = screen === 'garage' ? 'grid' : 'none';
-      panelQuests.style.display = screen === 'quests' ? 'block' : 'none';
+      panelQuests.style.display = screen === 'quests' ? panelDisplay : 'none';
       panelProfile.style.display = screen === 'profile' ? (isCompactPhoneLandscape() ? 'grid' : 'block') : 'none';
-      panelDifficulty.style.display = screen === 'difficulty' ? 'block' : 'none';
-      panelAmmoSelection.style.display = screen === 'ammo-selection' ? 'block' : 'none';
+      panelDifficulty.style.display = screen === 'difficulty' ? panelDisplay : 'none';
+      panelAmmoSelection.style.display = screen === 'ammo-selection' ? panelDisplay : 'none';
       panelSupport.style.display = screen === 'support' ? (isCompactPhoneLandscape() ? 'grid' : 'block') : 'none';
       if (screen === 'main') {
         if (PVO.setMenuShowcaseVehicle) PVO.setMenuShowcaseVehicle('standard');
@@ -181,13 +188,13 @@ window.PVO = window.PVO || {};
         btnPlay.querySelector('[data-i18n]').textContent = PVO.t(key);
         btnEndShift.hidden = !PVO.state.missionStarted || PVO.state.dead;
       }
-      if (panelInventory.style.display === 'block' &&
+      if (panelInventory.style.display !== 'none' &&
           !document.getElementById('shop-upgrades').hidden) PVO.ui.renderInventory();
-      if (panelInventory.style.display === 'block' &&
+      if (panelInventory.style.display !== 'none' &&
           !document.getElementById('shop-consumables').hidden) PVO.shop.renderConsumables();
-      if (panelQuests.style.display === 'block') PVO.quests.render();
-      if (panelAmmoSelection.style.display === 'block') PVO.shop.renderAmmoSelection();
-      if (panelProfile.style.display === 'block') PVO.ui.renderProfile();
+      if (panelQuests.style.display !== 'none') PVO.quests.render();
+      if (panelAmmoSelection.style.display !== 'none') PVO.shop.renderAmmoSelection();
+      if (panelProfile.style.display !== 'none') PVO.ui.renderProfile();
       if (panelGarage.style.display === 'grid') PVO.shop.renderGarage();
     },
 
