@@ -79,7 +79,9 @@ window.PVO = window.PVO || {};
       panelAmmoSelection.style.display = screen === 'ammo-selection' ? panelDisplay : 'none';
       panelSupport.style.display = screen === 'support' ? (isCompactPhoneLandscape() ? 'grid' : 'block') : 'none';
       if (screen === 'main') {
-        if (PVO.setMenuShowcaseVehicle) PVO.setMenuShowcaseVehicle('standard');
+        if (PVO.setMenuShowcaseVehicle) {
+          PVO.setMenuShowcaseVehicle(PVO.profile.selectedVehicle || 'standard');
+        }
         if (PVO.mountMenuShowcase) PVO.mountMenuShowcase(document.querySelector('.menu-showcase'));
       }
       if (screen === 'garage') {
