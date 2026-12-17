@@ -18,6 +18,8 @@ window.PVO = window.PVO || {};
   const profileName = document.getElementById('profile-name');
   const profileAccountName = document.getElementById('profile-account-name');
   const profileAccountEmail = document.getElementById('profile-account-email');
+  const profileUserId = document.getElementById('profile-user-id');
+  const profileCopyUid = document.getElementById('profile-copy-uid');
   const profileFeedback = document.getElementById('profile-account-feedback');
   const profileSaveName = document.getElementById('profile-save-name');
   const profileSignOut = document.getElementById('profile-sign-out');
@@ -137,6 +139,7 @@ window.PVO = window.PVO || {};
     if (!user) {
       profileAccountName.textContent = '';
       profileAccountEmail.textContent = '';
+      profileUserId.textContent = '';
       profileName.value = '';
       return;
     }
@@ -144,6 +147,8 @@ window.PVO = window.PVO || {};
     profileAccountName.textContent = user.displayName ||
       (user.isAnonymous ? translate('authAccountAnonymous') : user.email || '');
     profileAccountEmail.textContent = user.isAnonymous ? '' : user.email || '';
+    profileUserId.textContent = user.uid || '';
+    profileUserId.title = user.uid || '';
     if (document.activeElement !== profileName) {
       profileName.value = user.displayName || '';
     }
@@ -169,6 +174,19 @@ window.PVO = window.PVO || {};
       ...(Array.isArray(localProfile.ownedWeapons) ? localProfile.ownedWeapons : []),
       ...(Array.isArray(serverProfile.ownedWeapons) ? serverProfile.ownedWeapons : [])
     ]));
+    const serverSelectedWeapon = serverProfile.selectedWeapon;
+    const localSelectedWeapon = localProfile.selectedWeapon;
+    if (serverSelectedWeapon === 'zrk2m' && merged.ownedWeapons.includes('zrk2m')) {
+      merged.selectedWeapon = 'zrk2m';
+    } else if (localSelectedWeapon === 'zrk2m' && merged.ownedWeapons.includes('zrk2m')) {
+      merged.selectedWeapon = 'zrk2m';
+    } else if (merged.ownedWeapons.includes(serverSelectedWeapon)) {
+      merged.selectedWeapon = serverSelectedWeapon;
+    } else if (merged.ownedWeapons.includes(localSelectedWeapon)) {
+      merged.selectedWeapon = localSelectedWeapon;
+    } else {
+      merged.selectedWeapon = 'machinegun';
+    }
     merged.ammoStock = Object.assign({}, localProfile.ammoStock || {}, serverProfile.ammoStock || {});
     Object.keys(merged.ammoStock).forEach(key => {
       merged.ammoStock[key] = Math.max(
@@ -412,6 +430,29 @@ window.PVO = window.PVO || {};
       showProfileFeedback(translate(authErrorKey(error)), true);
     } finally {
       profileSaveName.disabled = false;
+    }
+  });
+
+  profileCopyUid.addEventListener('click', async () => {
+    const uid = auth && auth.currentUser ? auth.currentUser.uid : '';
+    if (!uid) return;
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        await navigator.clipboard.writeText(uid);
+      } else {
+        const textarea = document.createElement('textarea');
+        textarea.value = uid;
+        textarea.style.position = 'fixed';
+        textarea.style.opacity = '0';
+        document.body.appendChild(textarea);
+        textarea.select();
+        document.execCommand('copy');
+        textarea.remove();
+      }
+      showProfileFeedback('UID скопирован', false);
+    } catch (error) {
+      console.error('Could not copy Firebase UID:', error);
+      showProfileFeedback('Не удалось скопировать UID', true);
     }
   });
 

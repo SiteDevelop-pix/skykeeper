@@ -67,6 +67,8 @@ window.PVO = window.PVO || {};
       PVO.saveProfile();
       PVO.updateMoneyUI();
       if (PVO.applySelectedVehicle) PVO.applySelectedVehicle();
+      this.render();
+      if (PVO.attachCameraToTurret && PVO.state && PVO.state.onTurret) PVO.attachCameraToTurret();
     },
 
     render() {

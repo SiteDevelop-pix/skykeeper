@@ -849,6 +849,24 @@ body.auth-pending #loading-screen.is-hidden { opacity: 1; visibility: visible; }
 .profile-account small { color: var(--text-dim); font-size: 10px; letter-spacing: 0.08em; text-transform: uppercase; }
 .profile-account b { color: var(--text-main); font-size: 14px; overflow-wrap: anywhere; }
 .profile-account span { color: var(--text-muted); font-size: 12px; overflow-wrap: anywhere; }
+.profile-user-id {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  margin-bottom: 14px; padding: 10px 12px;
+  border: 1px solid var(--hairline); border-radius: 3px; background: var(--bg-card);
+}
+.profile-user-id > span { min-width: 0; display: grid; gap: 3px; }
+.profile-user-id small { color: var(--text-dim); font-size: 9px; letter-spacing: 0.08em; text-transform: uppercase; }
+.profile-user-id code {
+  min-width: 0; overflow: hidden; text-overflow: ellipsis;
+  color: var(--text-main); font: 600 12px var(--font-mono); user-select: text;
+}
+.profile-copy-uid {
+  width: 38px; height: 38px; flex: 0 0 38px;
+  display: grid; place-items: center;
+  border: 1px solid var(--hairline); border-radius: 3px;
+  color: var(--text-main); background: var(--bg-input); cursor: pointer;
+}
+.profile-copy-uid:active { transform: translateY(1px); }
 .profile-name-field { display: grid; gap: 7px; margin-bottom: 8px; color: var(--text-muted); font-size: 12px; }
 .profile-name-field input, .auth-field input {
   width: 100%; padding: 11px 12px; border: 1px solid var(--hairline-strong);

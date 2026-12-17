@@ -781,6 +781,7 @@
       state.firing = false;
       state.zoomed = false;
       PVO.clearTouchMovement();
+      if (PVO.sound) PVO.sound.stopAll();
       if (PVO.ammunition) PVO.ammunition.flush();
       PVO.ui.showDeathScreen();
       if (document.pointerLockElement === canvas) document.exitPointerLock();
@@ -903,6 +904,7 @@
   }
 
   PVO.startMission = function (difficulty, selectedAmmoId) {
+    if (PVO.sound) PVO.sound.resumeAll();
     clearTimeout(ammoEmptyEndTimer);
     ammoEmptyEndTimer = null;
     const selectedDifficulty = difficultyPresets[difficulty] ? difficulty : 'medium';
@@ -971,6 +973,7 @@
 
   PVO.endMission = function (reason) {
     if (!state.missionStarted || state.dead) return;
+    if (PVO.sound) PVO.sound.stopAll();
     clearTimeout(ammoEmptyEndTimer);
     ammoEmptyEndTimer = null;
     const shiftKills = state.kills;

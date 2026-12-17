@@ -38,6 +38,9 @@ window.PVO = window.PVO || {};
       });
       this.explosionBuffer = null;
       this.explosionAudioLoadStarted = false;
+      this.activeExplosionTimers = new Set();
+      this.activeAudioSources = new Set();
+      this.activeLaunchAudios = new Set();
     }
 
     init() {
@@ -116,6 +119,40 @@ window.PVO = window.PVO || {};
       this.zrkLockAudio.volume = volume;
     }
 
+    resumeAll() {
+      if (!this.enabled) return;
+      if (this.ctx && this.ctx.state === 'suspended') this.ctx.resume();
+      if (this.master) this.master.gain.setTargetAtTime(this.volume, this.ctx.currentTime, 0.02);
+    }
+
+    stopAll() {
+      this.stopZRKLock();
+      this.reloadAudio.pause();
+      this.reloadAudio.currentTime = 0;
+      this.zrkAudio.pause();
+      this.zrkAudio.currentTime = 0;
+      this.zrkLockAudio.pause();
+      this.zrkLockAudio.currentTime = 0;
+      this.activeLaunchAudios.forEach(audio => {
+        audio.pause();
+        audio.currentTime = 0;
+      });
+      this.activeLaunchAudios.clear();
+      this.activeExplosionTimers.forEach(timer => window.clearTimeout(timer));
+      this.activeExplosionTimers.clear();
+      this.activeAudioSources.forEach(source => {
+        try { source.stop(); } catch (_) {}
+      });
+      this.activeAudioSources.clear();
+      if (this.ctx) {
+        const now = this.ctx.currentTime;
+        this.droneChannels.forEach(channel => {
+          channel.gain.gain.setTargetAtTime(0.0001, now, 0.02);
+        });
+        if (this.master) this.master.gain.setTargetAtTime(0.0001, now, 0.02);
+      }
+    }
+
     playShot(barrelIdx) {
       if (!this.enabled) return;
       const now = this.ctx.currentTime;
@@ -146,6 +183,9 @@ window.PVO = window.PVO || {};
       if (!this.enabled || this.volume === 0 || this.zrkAudioFailed) return;
       const audio = this.zrkAudio.cloneNode();
       audio.volume = this.volume;
+      this.activeLaunchAudios.add(audio);
+      audio.addEventListener('ended', () => this.activeLaunchAudios.delete(audio), { once: true });
+      audio.addEventListener('error', () => this.activeLaunchAudios.delete(audio), { once: true });
       const playback = audio.play();
       if (playback) playback.catch(error => {
         console.error('Unable to play ZRK launch audio:', error);
@@ -214,9 +254,12 @@ window.PVO = window.PVO || {};
       const delay = Math.min(650, distance / 460 * 1000);
       const attenuation = Math.max(0.24, Math.min(1, 310 / (distance + 80)));
 
-      window.setTimeout(() => {
+      const timer = window.setTimeout(() => {
+        this.activeExplosionTimers.delete(timer);
         if (this.explosionBuffer) {
           const source = this.ctx.createBufferSource();
+          this.activeAudioSources.add(source);
+          source.addEventListener('ended', () => this.activeAudioSources.delete(source));
           const gain = this.ctx.createGain();
           source.buffer = this.explosionBuffer;
           gain.gain.value = attenuation;
@@ -228,6 +271,8 @@ window.PVO = window.PVO || {};
 
         const now = this.ctx.currentTime;
         const source = this.ctx.createBufferSource();
+        this.activeAudioSources.add(source);
+        source.addEventListener('ended', () => this.activeAudioSources.delete(source));
         const filter = this.ctx.createBiquadFilter();
         const noiseGain = this.ctx.createGain();
         source.buffer = this.noiseBuf;
@@ -253,6 +298,7 @@ window.PVO = window.PVO || {};
         rumble.start(now);
         rumble.stop(now + 0.76);
       }, delay);
+      this.activeExplosionTimers.add(timer);
     }
 
     playReloadCool() {
