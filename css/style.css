@@ -1006,7 +1006,7 @@ body.auth-pending #loading-screen.is-hidden { opacity: 1; visibility: visible; }
     max-height: none; padding: 58px 14px 16px;
   }
   .fullscreen-panel h2 { margin-bottom: 16px; padding-bottom: 8px; font-size: 17px; letter-spacing: 1.4px; }
-  .screen-back { top: 9px; left: 9px; padding: 8px 11px; font-size: 9px; }
+  .screen-back { top: 9px; left: 9px; min-height: 36px; padding: 8px 11px; font-size: 10px; }
   #panel-difficulty .difficulty-grid { grid-template-columns: 1fr; max-height: none; }
   #panel-quests.fullscreen-panel .quest-list { max-height: calc(100dvh - 275px); }
   #panel-inventory.fullscreen-panel .consumable-grid,
@@ -1037,11 +1037,11 @@ body.auth-pending #loading-screen.is-hidden { opacity: 1; visibility: visible; }
   .menu-copy { align-items: center; }
   .menu-brand { margin-bottom: 12px; text-align: center; }
   .menu-brand h1 { font-size: 28px !important; }
-  .menu-brand .subtitle { font-size: 9px !important; }
+  .menu-brand .subtitle { font-size: 10px !important; }
   .menu-actions { max-width: 440px; }
   .menu-buttons { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; }
-  .menu-buttons .menu-btn { min-width: 0; padding: 10px 7px; font-size: 10px; letter-spacing: 1px; }
-  #btn-support { width: 100%; max-width: none; align-self: stretch; margin-top: 8px; }
+  .menu-buttons .menu-btn { min-width: 0; min-height: 38px; padding: 9px 6px; font-size: 11px; letter-spacing: .8px; line-height: 1.15; }
+  #btn-support { width: 100%; max-width: none; min-height: 38px; align-self: stretch; margin-top: 8px; }
   .difficulty-grid { grid-template-columns: 1fr; max-height: 58vh; overflow-y: auto; }
   .difficulty-card { min-height: 105px; }
   #panel-settings { max-height: 84vh; overflow-y: auto; padding: 18px; }
@@ -1104,51 +1104,81 @@ body.auth-pending #loading-screen.is-hidden { opacity: 1; visibility: visible; }
   .quests-panel.fullscreen-panel,
   .support-panel.fullscreen-panel,
   .ammo-selection-panel.fullscreen-panel { max-height: none; }
-  .screen-back { top: 8px; left: 10px; padding: 7px 10px; font-size: 9px; }
+  .screen-back { top: 8px; left: 10px; padding: 7px 10px; font-size: 10px; }
   #panel-garage { width: 98vw; height: 94dvh; min-height: 0; }
   .garage-layout { grid-template-columns: minmax(0, 1.2fr) minmax(280px, .8fr); gap: 18px; }
   .garage-details { padding-top: 72px; padding-bottom: 18px; }
   .garage-description { font-size: 12px; line-height: 1.45; }
   .garage-price { font-size: 23px; }
   .garage-action { min-height: 38px; }
-  .modal-panel h2 { margin-bottom: 8px; padding-bottom: 6px; font-size: 15px; letter-spacing: 1px; }
+  .fullscreen-panel { padding: 48px 16px 10px; }
+  .fullscreen-panel h2 { margin-bottom: 8px; padding-bottom: 6px; font-size: 17px; letter-spacing: 1px; }
+  .modal-panel h2 { margin-bottom: 8px; padding-bottom: 6px; font-size: 16px; letter-spacing: 1px; }
   .difficulty-panel { max-height: 88dvh; }
   .difficulty-grid { gap: 7px; }
   .difficulty-card { min-height: 88px; grid-template-columns: 38px 1fr; gap: 3px 8px; padding: 8px; }
   .difficulty-logo { width: 34px; height: 34px; font-size: 16px; }
-  .difficulty-card b { font-size: 12px; }
-  .difficulty-card > span:last-child { font-size: 9px; line-height: 1.25; }
-  .setting-row { margin-bottom: 7px; font-size: 10px; }
+  .difficulty-card b { font-size: 13px; }
+  .difficulty-card > span:last-child { font-size: 10px; line-height: 1.3; }
+  .setting-row { margin-bottom: 7px; font-size: 11px; }
   .setting-row input[type="range"], .setting-row select { width: 130px; }
   .inv-grid { max-height: 38dvh; gap: 6px; margin-bottom: 8px; }
   .inv-item { gap: 6px; padding: 7px; }
   .inv-info { gap: 6px; }
   .inv-icon { flex-basis: 22px; font-size: 17px; }
-  .inv-info b { font-size: 10px; }
-  .inv-info span { font-size: 9px; line-height: 1.3; }
-  .inv-btn { min-width: 84px; padding: 6px; font-size: 9px; }
+  .inv-info b { font-size: 11px; }
+  .inv-info span { font-size: 10px; line-height: 1.3; }
+  .inv-btn { min-width: 84px; padding: 6px; font-size: 10px; }
   .consumable-grid, .ammo-selection-list { grid-template-columns: 1fr; max-height: 48dvh; }
   .consumable-item { grid-template-columns: 24px minmax(0, 1fr) 54px 84px; gap: 7px; padding: 7px; }
   .ammo-choice { grid-template-columns: 24px minmax(0, 1fr) auto; gap: 7px; padding: 7px; }
-  .consumable-info b, .ammo-choice-info b { font-size: 10px; }
-  .consumable-buy, .ammo-choice-button { min-height: 30px; padding: 5px 7px; font-size: 9px; }
+  .consumable-info b, .ammo-choice-info b { font-size: 11px; }
+  .consumable-info small, .consumable-total { font-size: 10px; }
+  .consumable-buy, .ammo-choice-button { min-height: 30px; padding: 5px 7px; font-size: 10px; }
   .ammo-selection-panel { max-height: 88vh; max-height: 88dvh; }
-  .ammo-selection-actions .menu-btn { padding: 8px; font-size: 9px; letter-spacing: 1px; }
+  .ammo-selection-actions .menu-btn { padding: 8px; font-size: 10px; letter-spacing: 1px; }
+  #panel-profile {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-areas: "title title" "account stats" "name stats" "feedback stats" "actions actions";
+    align-content: start; align-items: start; gap: 6px 12px;
+  }
+  #panel-profile > h2 { grid-area: title; width: 100%; margin: 0 auto 2px; }
+  #panel-profile > .profile-account { grid-area: account; margin: 0; padding: 8px 10px; gap: 8px; }
+  #panel-profile > .profile-name-field { grid-area: name; margin: 0; gap: 4px; }
+  #panel-profile > .profile-account-feedback { grid-area: feedback; min-height: 0; margin: 0; }
+  #panel-profile > .profile-stats { grid-area: stats; gap: 6px; align-self: stretch; }
+  #panel-profile .profile-stats > div { padding: 8px 10px; font-size: 12px; }
+  #panel-profile > .profile-actions { grid-area: actions; margin: 0; gap: 8px; justify-content: center; }
+  #panel-profile .profile-actions .menu-btn { flex: 0 1 auto; min-height: 34px; padding: 7px 10px; font-size: 10px; }
+  #panel-support {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
+    grid-template-areas: "title title" "copy donors" "note note" "actions actions";
+    align-content: start; align-items: start; gap: 8px 14px;
+  }
+  #panel-support > h2 { grid-area: title; width: 100%; margin: 0 auto 2px; }
+  #panel-support > .support-copy { grid-area: copy; max-width: none; margin: 0; font-size: 11px; line-height: 1.4; }
+  #panel-support > .donor-section { grid-area: donors; max-width: none; margin: 0; }
+  #panel-support .donor-list-heading { margin-bottom: 6px; font-size: 11px; line-height: 1.3; }
+  #panel-support .donor-podium { gap: 6px; }
+  #panel-support .donor-place { gap: 4px; padding: 8px 5px; }
+  #panel-support .donor-place b, #panel-support .donor-name { font-size: 10px; }
+  #panel-support > .donor-note { grid-area: note; max-width: none; margin: 0; padding: 7px 9px; font-size: 10px; line-height: 1.35; }
+  #panel-support > .support-actions { grid-area: actions; max-width: none; margin: 0; justify-content: center; }
   #compass-wrap { top: 6px; width: min(38vw, 290px); height: 28px; }
-  #stats-panel { top: 6px; left: 7px; padding: 5px 7px; font-size: 8px; line-height: 1.35; }
-  .stat-val, .stat-money { font-size: 10px; }
+  #stats-panel { top: 6px; left: 7px; padding: 5px 7px; font-size: 9px; line-height: 1.35; }
+  .stat-val, .stat-money { font-size: 11px; }
   #radar-wrap { top: 6px; right: 7px; width: 70px; height: 70px; }
   #weapon-panel { right: 7px; bottom: 78px; width: 142px; padding: 6px 8px; }
-  .bar-label { margin-bottom: 3px; font-size: 9px; }
+  .bar-label { margin-bottom: 3px; font-size: 10px; }
   .bar-track { height: 6px; margin-bottom: 5px; }
   #ammo-row { font-size: 10px; }
-  #ammo-type-label { max-width: 68px; font-size: 8px; }
+  #ammo-type-label { max-width: 68px; font-size: 9px; }
   #ammo-count { font-size: 17px; }
-  #reload-hint { height: auto; min-height: 10px; margin-top: 3px; font-size: 8px; }
-  #interact-prompt { bottom: 78px; max-width: 52vw; padding: 5px 8px; font-size: 9px; }
+  #reload-hint { height: auto; min-height: 10px; margin-top: 3px; font-size: 9px; }
+  #interact-prompt { bottom: 78px; max-width: 52vw; padding: 5px 8px; font-size: 10px; }
   #wave-banner { top: 19%; max-width: 75vw; font-size: 16px; letter-spacing: 2px; }
-  #controls-hint { bottom: 62px; left: 112px; max-width: min(340px, calc(100vw - 230px)); padding: 6px 8px; font-size: 9px; }
-  .controls-caption { margin-bottom: 3px; font-size: 8px; letter-spacing: .7px; }
+  #controls-hint { bottom: 62px; left: 112px; max-width: min(340px, calc(100vw - 230px)); padding: 6px 8px; font-size: 10px; }
+  .controls-caption { margin-bottom: 3px; font-size: 9px; letter-spacing: .7px; }
   .controls-desktop { display: none; }
   .controls-touch { display: grid; }
   #controls-toggle { bottom: 12px; left: 112px; width: 34px; height: 34px; font-size: 13px; }

@@ -43,6 +43,16 @@ window.PVO = window.PVO || {};
   let loadingProgressTimer = null;
   const loadingStartedAt = performance.now();
 
+  const isCompactPhoneLandscape = () =>
+    window.matchMedia('(max-height: 700px) and (pointer: coarse) and (orientation: landscape)').matches;
+  const syncCompactPanelLayout = () => {
+    const display = isCompactPhoneLandscape() ? 'grid' : 'block';
+    [panelProfile, panelSupport].forEach(panel => {
+      if (getComputedStyle(panel).display !== 'none') panel.style.display = display;
+    });
+  };
+  window.addEventListener('resize', syncCompactPanelLayout);
+
   PVO.ui = {
     overlay,
     hud,
@@ -57,10 +67,10 @@ window.PVO = window.PVO || {};
       panelInventory.style.display = screen === 'inventory' ? 'block' : 'none';
       panelGarage.style.display = screen === 'garage' ? 'grid' : 'none';
       panelQuests.style.display = screen === 'quests' ? 'block' : 'none';
-      panelProfile.style.display = screen === 'profile' ? 'block' : 'none';
+      panelProfile.style.display = screen === 'profile' ? (isCompactPhoneLandscape() ? 'grid' : 'block') : 'none';
       panelDifficulty.style.display = screen === 'difficulty' ? 'block' : 'none';
       panelAmmoSelection.style.display = screen === 'ammo-selection' ? 'block' : 'none';
-      panelSupport.style.display = screen === 'support' ? 'block' : 'none';
+      panelSupport.style.display = screen === 'support' ? (isCompactPhoneLandscape() ? 'grid' : 'block') : 'none';
       if (screen === 'main') {
         if (PVO.setMenuShowcaseVehicle) PVO.setMenuShowcaseVehicle('standard');
         if (PVO.mountMenuShowcase) PVO.mountMenuShowcase(document.querySelector('.menu-showcase'));
