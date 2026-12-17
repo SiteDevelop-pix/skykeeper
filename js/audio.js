@@ -18,25 +18,12 @@ window.PVO = window.PVO || {};
         this.reloadAudioFailed = true;
         console.error('Unable to load reload audio:', this.reloadAudio.currentSrc);
       });
-      this.explosionAudioFailed = false;
-      this.explosionAudioPool = Array.from({ length: 4 }, () => {
-        const audio = new Audio();
-        audio.preload = 'auto';
-        audio.addEventListener('error', () => {
-          if (this.explosionAudioFailed) return;
-          this.explosionAudioFailed = true;
-          console.error('Unable to load explosion audio:', audio.currentSrc);
-        });
-        return { audio, attenuation: 1 };
-      });
-      this.explosionAudioIndex = 0;
+      this.explosionBuffer = null;
+      this.explosionAudioLoadStarted = false;
     }
 
     init() {
       if (!this.reloadAudio.src) this.reloadAudio.src = encodeURI('звук перезарядки.mp3');
-      this.explosionAudioPool.forEach(({ audio }) => {
-        if (!audio.src) audio.src = encodeURI('звук взрыва.mp3') + '?v=2';
-      });
       if (this.ctx) {
         if (this.ctx.state === 'suspended') this.ctx.resume();
         this.setVolume(PVO.profile.settings.volume / 100);
@@ -85,6 +72,19 @@ window.PVO = window.PVO || {};
         this.droneChannels.push({ osc, osc2, filter, gain, panner });
       }
       this.enabled = true;
+      this.loadExplosionAudio();
+    }
+
+    async loadExplosionAudio() {
+      if (this.explosionAudioLoadStarted) return;
+      this.explosionAudioLoadStarted = true;
+      try {
+        const response = await fetch(encodeURI('звук взрыва.mp3') + '?v=3', { cache: 'no-store' });
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        this.explosionBuffer = await this.ctx.decodeAudioData(await response.arrayBuffer());
+      } catch (error) {
+        console.error('Unable to load explosion audio; using synthesized fallback:', error);
+      }
     }
 
     setVolume(v) {
@@ -92,9 +92,6 @@ window.PVO = window.PVO || {};
       this.volume = volume;
       if (this.master) this.master.gain.value = volume;
       this.reloadAudio.volume = volume;
-      this.explosionAudioPool.forEach(({ audio, attenuation }) => {
-        audio.volume = volume * attenuation;
-      });
     }
 
     playShot(barrelIdx) {
@@ -138,24 +135,48 @@ window.PVO = window.PVO || {};
     }
 
     playExplosion(distance) {
-      if (!this.enabled || this.explosionAudioFailed || this.volume === 0) return;
+      if (!this.enabled || this.volume === 0) return;
       const delay = Math.min(650, distance / 460 * 1000);
       const attenuation = Math.max(0.24, Math.min(1, 310 / (distance + 80)));
 
       window.setTimeout(() => {
-        if (this.explosionAudioFailed) return;
-        const voice = this.explosionAudioPool[this.explosionAudioIndex];
-        this.explosionAudioIndex = (this.explosionAudioIndex + 1) % this.explosionAudioPool.length;
-        voice.attenuation = attenuation;
-        voice.audio.pause();
-        voice.audio.currentTime = 0;
-        voice.audio.volume = this.volume * attenuation;
-        const playback = voice.audio.play();
-        if (playback) playback.catch(error => {
-          if (this.explosionAudioFailed) return;
-          this.explosionAudioFailed = true;
-          console.error('Unable to play explosion audio:', error);
-        });
+        if (this.explosionBuffer) {
+          const source = this.ctx.createBufferSource();
+          const gain = this.ctx.createGain();
+          source.buffer = this.explosionBuffer;
+          gain.gain.value = attenuation;
+          source.connect(gain);
+          gain.connect(this.master);
+          source.start();
+          return;
+        }
+
+        const now = this.ctx.currentTime;
+        const source = this.ctx.createBufferSource();
+        const filter = this.ctx.createBiquadFilter();
+        const noiseGain = this.ctx.createGain();
+        source.buffer = this.noiseBuf;
+        filter.type = 'lowpass';
+        filter.frequency.setValueAtTime(1500, now);
+        filter.frequency.exponentialRampToValueAtTime(110, now + 0.85);
+        noiseGain.gain.setValueAtTime(0.72 * attenuation, now);
+        noiseGain.gain.exponentialRampToValueAtTime(0.001, now + 0.9);
+        source.connect(filter);
+        filter.connect(noiseGain);
+        noiseGain.connect(this.master);
+        source.start(now, Math.random(), 0.9);
+
+        const rumble = this.ctx.createOscillator();
+        const rumbleGain = this.ctx.createGain();
+        rumble.type = 'sine';
+        rumble.frequency.setValueAtTime(92, now);
+        rumble.frequency.exponentialRampToValueAtTime(28, now + 0.7);
+        rumbleGain.gain.setValueAtTime(0.5 * attenuation, now);
+        rumbleGain.gain.exponentialRampToValueAtTime(0.001, now + 0.75);
+        rumble.connect(rumbleGain);
+        rumbleGain.connect(this.master);
+        rumble.start(now);
+        rumble.stop(now + 0.76);
       }, delay);
     }
 

@@ -43,6 +43,144 @@ window.PVO = window.PVO || {};
     return tex;
   }
 
+  // Детализированные текстуры для дальних высоток (512x512)
+  function createHighriseTextures() {
+    function makeTowerFacade(baseCol, glassTop, glassBot, mullionCol, cols, rows, litChance) {
+      return makeWorldTex(512, 512, (ctx, w, h) => {
+        ctx.fillStyle = baseCol;
+        ctx.fillRect(0, 0, w, h);
+
+        // Вертикальные пилястры / колонны
+        const padX = Math.round(w * 0.04);
+        const padY = Math.round(h * 0.04);
+        const gridW = w - padX * 2;
+        const gridH = h - padY * 2;
+        const cellW = gridW / cols;
+        const cellH = gridH / rows;
+
+        for (let c = 0; c <= cols; c++) {
+          const px = padX + c * cellW;
+          ctx.fillStyle = mullionCol;
+          ctx.fillRect(px - 2, 0, 4, h);
+          ctx.fillStyle = 'rgba(0,0,0,0.16)';
+          ctx.fillRect(px + 2, 0, 2, h);
+        }
+
+        // Горизонтальные перекрытия и секции окон
+        for (let r = 0; r < rows; r++) {
+          const sy = padY + r * cellH;
+          ctx.fillStyle = mullionCol;
+          ctx.fillRect(0, sy - 2, w, 4);
+          ctx.fillStyle = 'rgba(0,0,0,0.18)';
+          ctx.fillRect(0, sy + 2, w, 2);
+
+          for (let c = 0; c < cols; c++) {
+            const wx = padX + c * cellW + 5;
+            const wy = sy + 5;
+            const ww = Math.max(6, cellW - 10);
+            const wh = Math.max(8, cellH - 10);
+
+            if (rand() < litChance) {
+              const warm = ctx.createLinearGradient(wx, wy, wx, wy + wh);
+              warm.addColorStop(0, '#fff2b2');
+              warm.addColorStop(1, '#dfa443');
+              ctx.fillStyle = warm;
+            } else {
+              const glass = ctx.createLinearGradient(wx, wy, wx + ww, wy + wh);
+              glass.addColorStop(0, glassTop);
+              glass.addColorStop(1, glassBot);
+              ctx.fillStyle = glass;
+            }
+            ctx.fillRect(wx, wy, ww, wh);
+
+            // Диагональный блик на стекле
+            ctx.fillStyle = 'rgba(255,255,255,0.22)';
+            ctx.beginPath();
+            ctx.moveTo(wx, wy + wh);
+            ctx.lineTo(wx, wy);
+            ctx.lineTo(wx + ww * 0.72, wy);
+            ctx.closePath();
+            ctx.fill();
+
+            // Тонкий внутренний импост
+            ctx.fillStyle = 'rgba(20, 28, 36, 0.35)';
+            ctx.fillRect(wx + ww * 0.5 - 0.5, wy, 1, wh);
+          }
+        }
+      }, 1, 2);
+    }
+
+    const highriseRoofTex = makeWorldTex(512, 512, (ctx, w, h) => {
+      ctx.fillStyle = '#535861';
+      ctx.fillRect(0, 0, w, h);
+      ctx.strokeStyle = 'rgba(255,255,255,0.10)';
+      ctx.lineWidth = 2;
+      for (let i = 0; i <= 16; i++) {
+        const p = (i / 16) * w;
+        ctx.beginPath(); ctx.moveTo(p, 0); ctx.lineTo(p, h); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(0, p); ctx.lineTo(w, p); ctx.stroke();
+      }
+      // Вентблоки и надстройки на крыше
+      for (let i = 0; i < 18; i++) {
+        const bx = 30 + rand() * (w - 110);
+        const by = 30 + rand() * (h - 110);
+        const bw = 24 + rand() * 52;
+        const bh = 24 + rand() * 52;
+        ctx.fillStyle = '#3a3e45';
+        ctx.fillRect(bx + 4, by + 4, bw, bh);
+        ctx.fillStyle = '#737a85';
+        ctx.fillRect(bx, by, bw, bh);
+        ctx.strokeStyle = '#9aa2ae';
+        ctx.lineWidth = 1.5;
+        ctx.strokeRect(bx, by, bw, bh);
+      }
+    }, 1, 1);
+
+    return {
+      towerA: makeTowerFacade('#8fa4b8', '#4f7ea6', '#243a4d', '#d8e2eb', 8, 12, 0.14),
+      towerB: makeTowerFacade('#b8b0a4', '#4d6b82', '#263440', '#e6e1d8', 7, 10, 0.18),
+      towerC: makeTowerFacade('#7c8e9e', '#3b6487', '#1c2e3d', '#c5d2de', 10, 14, 0.10),
+      highriseRoofTex
+    };
+  }
+
+  // Текстура полотна дороги с разметкой и обочинами (256x256)
+  function createRoadTexture() {
+    return makeWorldTex(256, 256, (ctx, w, h) => {
+      // Грунтово-гравийная обочина по краям
+      ctx.fillStyle = '#756650';
+      ctx.fillRect(0, 0, w, h);
+      for (let i = 0; i < 650; i++) {
+        ctx.fillStyle = rand() > 0.5 ? 'rgba(255,245,220,0.08)' : 'rgba(35,28,20,0.12)';
+        ctx.fillRect(rand() * w, rand() * h, 2 + rand() * 3, 2 + rand() * 3);
+      }
+
+      // Асфальтовое полотно
+      const roadLeft = Math.round(w * 0.14);
+      const roadW = Math.round(w * 0.72);
+      ctx.fillStyle = '#363a40';
+      ctx.fillRect(roadLeft, 0, roadW, h);
+
+      // Зернистость асфальта
+      for (let i = 0; i < 1400; i++) {
+        const v = 42 + Math.floor(rand() * 32);
+        ctx.fillStyle = `rgba(${v},${v},${v + 3},0.35)`;
+        ctx.fillRect(roadLeft + rand() * roadW, rand() * h, 2, 2);
+      }
+
+      // Краевые линии разметки
+      ctx.fillStyle = 'rgba(232, 236, 240, 0.78)';
+      ctx.fillRect(roadLeft + 6, 0, 4, h);
+      ctx.fillRect(roadLeft + roadW - 10, 0, 4, h);
+
+      // Прерывистая осевая линия
+      ctx.fillStyle = 'rgba(245, 214, 118, 0.85)';
+      for (let y = 12; y < h; y += 64) {
+        ctx.fillRect(w * 0.5 - 2.5, y, 5, 34);
+      }
+    }, 1, 28);
+  }
+
   function createWorldTextures() {
     // 1. Кора дерева (диффуз + рельеф)
     const barkDiff = makeWorldTex(256, 256, (ctx, w, h) => {
@@ -145,7 +283,10 @@ window.PVO = window.PVO || {};
       }
     }, 1, 1);
 
-    return { barkDiff, barkBump, foliageDiff, foliageBump, rockDiff, burlapDiff };
+    const highriseTex = createHighriseTextures();
+    const roadTex = createRoadTexture();
+
+    return { barkDiff, barkBump, foliageDiff, foliageBump, rockDiff, burlapDiff, ...highriseTex, roadTex };
   }
 
   // Бесшовный микрорельеф: короткая трава, солома и крошка грунта.
@@ -372,7 +513,7 @@ window.PVO = window.PVO || {};
       tPos.setY(i, y);
 
       const dist = Math.hypot(x, z);
-      // Грунтовая площадка под пикапом + грунтовая колея, уходящая назад-вправо
+      // Грунтовая площадка под пикапом + полоса вдоль дороги без тёмных ямок/колей
       const padFactor = 1.0 - THREE.MathUtils.smoothstep(dist, 5.5, 13.5);
       const roadCurveX = Math.sin(z * 0.018) * 10.0;
       const roadDist = Math.abs(x - roadCurveX);
@@ -383,8 +524,7 @@ window.PVO = window.PVO || {};
       const elev = THREE.MathUtils.clamp((y + 10) / 30, 0, 1);
       const dry=.42*elev+.28+.18*Math.sin(x*.29+Math.sin(z*.4))*Math.cos(z*.32)+.12*Math.sin(.8*x+.7*z);
       const grassR=.072+.22*dry, grassG=.17+.18*dry, grassB=.041+.043*dry;
-      const rut = z>3 ? 1-.27*(1-smooth(Math.abs(roadDist-1.35),.15,.68)):1;
-      const dirtR=.39*rut, dirtG=.274*rut, dirtB=.158*rut;
+      const dirtR=.39, dirtG=.274, dirtB=.158;
       tmpCol.setRGB(
         THREE.MathUtils.lerp(grassR, dirtR, dirtMix),
         THREE.MathUtils.lerp(grassG, dirtG, dirtMix),
@@ -449,11 +589,225 @@ window.PVO = window.PVO || {};
     PVO.windUniform = { value: 0 };
 
     // ==================== 4. НАПОЛНЕНИЕ МИРА ====================
+    createRoadStrip(scene, wTex);
+    createDistantHighrises(scene, wTex);
     createFiringPosition(scene, wTex, textures);
     createGrassAndBushes(scene, wTex);
     createRocks(scene, wTex);
     createForest(scene, wTex);
   };
+
+  // ==================== ПОЛОТНО ДОРОГИ ВДОЛЬ МАРШРУТА ====================
+  function createRoadStrip(scene, wTex) {
+    const segs = 120;
+    const zStart = 8;
+    const zEnd = 340;
+    const halfWidth = 3.6;
+
+    const positions = [];
+    const uvs = [];
+    const indices = [];
+
+    for (let i = 0; i <= segs; i++) {
+      const t = i / segs;
+      const z = zStart + (zEnd - zStart) * t;
+      const cx = Math.sin(z * 0.018) * 10.0;
+      const slopeX = Math.cos(z * 0.018) * 10.0 * 0.018;
+      const angle = Math.atan(slopeX);
+      const nx = Math.cos(angle);
+      const nz = -Math.sin(angle);
+
+      const lx = cx - nx * halfWidth;
+      const lz = z - nz * halfWidth;
+      const rx = cx + nx * halfWidth;
+      const rz = z + nz * halfWidth;
+
+      const ly = PVO.getTerrainHeight(lx, lz) + 0.07;
+      const ry = PVO.getTerrainHeight(rx, rz) + 0.07;
+
+      positions.push(lx, ly, lz, rx, ry, rz);
+      uvs.push(0, t, 1, t);
+
+      if (i < segs) {
+        const base = i * 2;
+        indices.push(base, base + 2, base + 1, base + 1, base + 2, base + 3);
+      }
+    }
+
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+    geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+    geo.setIndex(indices);
+    geo.computeVertexNormals();
+
+    const mat = new THREE.MeshStandardMaterial({
+      map: wTex.roadTex,
+      roughness: 0.88,
+      metalness: 0.04,
+      polygonOffset: true,
+      polygonOffsetFactor: -1
+    });
+
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.receiveShadow = true;
+    scene.add(mesh);
+  }
+
+  // ==================== ДАЛЬНИЕ ВЫСОТКИ С ЧЁТКИМИ ТЕКСТУРАМИ ====================
+  const highriseClearances = [];
+  const highriseHitboxes = [];
+  function isClearOfHighrises(x, z, pad = 6) {
+    for (let i = 0; i < highriseClearances.length; i++) {
+      const b = highriseClearances[i];
+      if (Math.hypot(x - b.x, z - b.z) < b.r + pad) return false;
+    }
+    return true;
+  }
+
+  function segmentAabbEntry(startX, startY, startZ, endX, endY, endZ, minX, maxX, minY, maxY, minZ, maxZ) {
+    let entry = 0;
+    let exit = 1;
+    let direction = endX - startX;
+    if (Math.abs(direction) < 1e-8) {
+      if (startX < minX || startX > maxX) return null;
+    } else {
+      let near = (minX - startX) / direction;
+      let far = (maxX - startX) / direction;
+      if (near > far) {
+        const swap = near;
+        near = far;
+        far = swap;
+      }
+      entry = Math.max(entry, near);
+      exit = Math.min(exit, far);
+      if (entry > exit) return null;
+    }
+
+    direction = endY - startY;
+    if (Math.abs(direction) < 1e-8) {
+      if (startY < minY || startY > maxY) return null;
+    } else {
+      let near = (minY - startY) / direction;
+      let far = (maxY - startY) / direction;
+      if (near > far) {
+        const swap = near;
+        near = far;
+        far = swap;
+      }
+      entry = Math.max(entry, near);
+      exit = Math.min(exit, far);
+      if (entry > exit) return null;
+    }
+
+    direction = endZ - startZ;
+    if (Math.abs(direction) < 1e-8) {
+      if (startZ < minZ || startZ > maxZ) return null;
+    } else {
+      let near = (minZ - startZ) / direction;
+      let far = (maxZ - startZ) / direction;
+      if (near > far) {
+        const swap = near;
+        near = far;
+        far = swap;
+      }
+      entry = Math.max(entry, near);
+      exit = Math.min(exit, far);
+      if (entry > exit) return null;
+    }
+
+    return entry <= 1 && exit >= 0 ? entry : null;
+  }
+
+  PVO.getHighriseImpactPoint = function (start, end, radius = 1.8) {
+    let earliestHit = Infinity;
+
+    for (const building of highriseHitboxes) {
+      const startX = start.x - building.x;
+      const startZ = start.z - building.z;
+      const endX = end.x - building.x;
+      const endZ = end.z - building.z;
+      const localStartX = startX * building.cos - startZ * building.sin;
+      const localStartZ = startX * building.sin + startZ * building.cos;
+      const localEndX = endX * building.cos - endZ * building.sin;
+      const localEndZ = endX * building.sin + endZ * building.cos;
+      const entry = segmentAabbEntry(
+        localStartX, start.y - building.baseY, localStartZ,
+        localEndX, end.y - building.baseY, localEndZ,
+        -building.halfWidth - radius, building.halfWidth + radius,
+        -radius, building.height + radius,
+        -building.halfDepth - radius, building.halfDepth + radius
+      );
+      if (entry !== null && entry < earliestHit) earliestHit = entry;
+    }
+
+    return Number.isFinite(earliestHit) ? start.clone().lerp(end, earliestHit) : null;
+  };
+
+  function createDistantHighrises(scene, wTex) {
+    highriseClearances.length = 0;
+    highriseHitboxes.length = 0;
+
+    const towers = [
+      { x: 135, z: -260, w: 28, h: 86, d: 26, tex: wTex.towerA, rot: -0.18 },
+      { x: 175, z: -285, w: 34, h: 112, d: 30, tex: wTex.towerB, rot: -0.12 },
+      { x: 215, z: -250, w: 26, h: 74, d: 24, tex: wTex.towerC, rot: -0.25 },
+      { x: 155, z: -325, w: 32, h: 98, d: 28, tex: wTex.towerC, rot: -0.15 },
+      { x: 255, z: -310, w: 30, h: 92, d: 28, tex: wTex.towerA, rot: -0.20 },
+      { x: -195, z: -270, w: 30, h: 88, d: 26, tex: wTex.towerB, rot: 0.16 },
+      { x: -235, z: -305, w: 36, h: 118, d: 32, tex: wTex.towerA, rot: 0.22 },
+      { x: -160, z: -315, w: 26, h: 78, d: 24, tex: wTex.towerC, rot: 0.12 }
+    ];
+
+    const roofMat = new THREE.MeshStandardMaterial({
+      map: wTex.highriseRoofTex,
+      roughness: 0.82,
+      metalness: 0.15
+    });
+    const baseMat = new THREE.MeshStandardMaterial({
+      color: 0x4b5058,
+      roughness: 0.9,
+      metalness: 0.1
+    });
+
+    towers.forEach((t) => {
+      const groundY = PVO.getTerrainHeight(t.x, t.z);
+      const group = new THREE.Group();
+      group.position.set(t.x, groundY - 2.0, t.z);
+      group.rotation.y = t.rot;
+
+      const podiumH = 6.0;
+      const podium = new THREE.Mesh(new THREE.BoxGeometry(t.w + 3.0, podiumH, t.d + 3.0), baseMat);
+      podium.position.y = podiumH * 0.5;
+      group.add(podium);
+
+      const wallMat = new THREE.MeshStandardMaterial({
+        map: t.tex,
+        roughness: 0.55,
+        metalness: 0.2
+      });
+      const body = new THREE.Mesh(new THREE.BoxGeometry(t.w, t.h, t.d), wallMat);
+      body.position.y = podiumH + t.h * 0.5;
+      group.add(body);
+
+      const roofH = 2.4;
+      const roof = new THREE.Mesh(new THREE.BoxGeometry(t.w - 1.2, roofH, t.d - 1.2), roofMat);
+      roof.position.y = podiumH + t.h + roofH * 0.5;
+      group.add(roof);
+
+      scene.add(group);
+      highriseClearances.push({ x: t.x, z: t.z, r: Math.hypot(t.w, t.d) * 0.55 });
+      highriseHitboxes.push({
+        x: t.x,
+        z: t.z,
+        baseY: groundY - 2.0,
+        halfWidth: (t.w + 3.0) * 0.5,
+        halfDepth: (t.d + 3.0) * 0.5,
+        height: podiumH + t.h + roofH,
+        cos: Math.cos(t.rot),
+        sin: Math.sin(t.rot)
+      });
+    });
+  }
 
   // ==================== УКРЕПЛЁННАЯ ПОЗИЦИЯ МВГ (МЕШКИ С ПЕСКОМ, ЯЩИКИ, МАЧТА) ====================
   function createFiringPosition(scene, wTex, textures) {
@@ -531,27 +885,6 @@ window.PVO = window.PVO || {};
       drum.receiveShadow = true;
       scene.add(drum);
     });
-
-    // Деревянные столбики ограждения вдоль грунтовой дороги
-    const postGeo = new THREE.CylinderGeometry(0.06, 0.075, 1.15, 7);
-    const postMat = new THREE.MeshStandardMaterial({ map: wTex.barkDiff, roughness: 0.95 });
-    const postPositions = [];
-    for (let z = 12; z <= 92; z += 10) {
-      const cx = Math.sin(z * 0.018) * 10.0;
-      postPositions.push([cx - 4.6, z], [cx + 4.6, z]);
-    }
-    const postInst = new THREE.InstancedMesh(postGeo, postMat, postPositions.length);
-    postInst.castShadow = true;
-    postInst.receiveShadow = true;
-    postPositions.forEach(([px, pz], i) => {
-      dummy.position.set(px, PVO.getTerrainHeight(px, pz) + 0.52, pz);
-      dummy.rotation.set((rand() - 0.5) * 0.12, rand() * Math.PI, (rand() - 0.5) * 0.12);
-      dummy.scale.set(1, 0.9 + rand() * 0.2, 1);
-      dummy.updateMatrix();
-      postInst.setMatrixAt(i, dummy.matrix);
-    });
-    postInst.instanceMatrix.needsUpdate = true;
-    scene.add(postInst);
 
     // Дальняя радиомачта / вышка связи на холме (для ощущения масштаба)
     const towerX = 165, towerZ = -195;
@@ -641,8 +974,9 @@ window.PVO = window.PVO || {};
       const r = 8 + Math.pow(rand(), 1.64) * 116;
       const a = rand() * Math.PI * 2;
       const x = Math.cos(a) * r, z = Math.sin(a) * r;
-      // Не сажаем высокую траву прямо на грунтовой дороге
-      if (z > 4 && Math.abs(x - Math.sin(z * 0.018) * 10.0) < 3.4) continue;
+      // Не сажаем высокую траву прямо на дороге и внутри высоток
+      if (z > 4 && Math.abs(x - Math.sin(z * 0.018) * 10.0) < 4.3) continue;
+      if (!isClearOfHighrises(x, z, 2)) continue;
       const y = PVO.getTerrainHeight(x, z);
       dummy.position.set(x, y - 0.06, z);
       dummy.rotation.set(0, rand() * Math.PI, 0);
@@ -677,7 +1011,8 @@ window.PVO = window.PVO || {};
       const r = 20 + Math.pow(rand(),1.32) * 221;
       const a = rand() * Math.PI * 2;
       const x = Math.cos(a) * r, z = Math.sin(a) * r;
-      if (z > 4 && Math.abs(x - Math.sin(z * 0.018) * 10.0) < 5.0) continue;
+      if (z > 4 && Math.abs(x - Math.sin(z * 0.018) * 10.0) < 5.2) continue;
+      if (!isClearOfHighrises(x, z, 3)) continue;
       const y = PVO.getTerrainHeight(x, z);
       dummy.position.set(x, y + 0.42, z);
       dummy.rotation.set(rand() * 0.4, rand() * Math.PI, rand() * 0.4);
@@ -721,7 +1056,8 @@ window.PVO = window.PVO || {};
     const groups=[[],[],[]];
     const mat=new THREE.MeshStandardMaterial({map:wTex.rockDiff,bumpMap:wTex.rockDiff,bumpScale:.18,roughness:.96});
     function stone(x,z,r){
-      if(Math.hypot(x,z)<6 || (z>3 && road(x,z)<3.7 && r>.13))return;
+      if(Math.hypot(x,z)<6 || (z>3 && road(x,z)<4.8))return;
+      if(!isClearOfHighrises(x,z,3))return;
       const c=new THREE.Color().setHSL(.07+rand()*.17,.04+rand()*.16,.49+rand()*.46);
       groups[r<.26?0:r<1?1:2].push([x,PVO.getTerrainHeight(x,z)-r*.12,z,r*(1+rand()*.72),r*(.5+rand()*.62),r*(.65+rand()*.6),rand()*tau,c,(rand()-.5)*.53]);
     }
@@ -733,10 +1069,6 @@ window.PVO = window.PVO || {};
         const b=rand()*tau,d=size*(1+rand()*2.6);
         stone(x+Math.cos(b)*d,z+Math.sin(b)*d,size*(.06+rand()**3*.47));
       }
-    }
-    for(let i=0;i<600;i++){
-      const z=5+rand()**1.8*80;
-      stone(Math.sin(z*.018)*10+(rand()-.5)*9,z,.045+rand()*.08);
     }
     groups.forEach((items,i)=>batch(scene,roughen(new THREE.IcosahedronGeometry(1,i),.17),mat,items,i!==0));
   }
@@ -773,7 +1105,8 @@ window.PVO = window.PVO || {};
     for(let i=0;i<(small?280:480);i++){
       const a=rand()*tau,r=52+Math.pow(rand(),.92)*536;
       const x=r*Math.cos(a),z=r*Math.sin(a),key=Math.floor(x/6)+','+Math.floor(z/6);
-      if(occupied.has(key)||(z>3 && road(x,z)<7))continue;
+      if(occupied.has(key)||(z>3 && road(x,z)<7.5))continue;
+      if(!isClearOfHighrises(x,z,6))continue;
       occupied.add(key);
       const y=PVO.getTerrainHeight(x,z)-.48, rot=rand()*tau;
       const pine=rand()<.59+.24*Math.sin(x*.033)*Math.cos(z*.052);

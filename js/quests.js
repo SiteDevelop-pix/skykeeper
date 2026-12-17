@@ -160,7 +160,10 @@ window.PVO = window.PVO || {};
       content.className = 'quest-content';
       const title = document.createElement('b');
       title.className = 'quest-title';
-      title.textContent = PVO.t(`quest${task.type[0].toUpperCase()}${task.type.slice(1)}`, { goal: task.goal.toLocaleString(locale) });
+      PVO.setMoneyText(
+        title,
+        PVO.t(`quest${task.type[0].toUpperCase()}${task.type.slice(1)}`, { goal: task.goal.toLocaleString(locale) })
+      );
       const progressTrack = document.createElement('div');
       progressTrack.className = 'quest-progress-track';
       progressTrack.setAttribute('role', 'progressbar');
@@ -177,7 +180,7 @@ window.PVO = window.PVO || {};
 
       const reward = document.createElement('span');
       reward.className = 'quest-reward';
-      reward.innerHTML = `<i class="fa-solid fa-coins" aria-hidden="true"></i> $${quest.reward.toLocaleString(locale)}`;
+      PVO.setMoneyText(reward, '$' + quest.reward.toLocaleString(locale));
       const claim = document.createElement('button');
       claim.className = 'quest-claim';
       claim.type = 'button';

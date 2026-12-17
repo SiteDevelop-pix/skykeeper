@@ -410,9 +410,11 @@ window.PVO = window.PVO || {};
       const vehicleId = PVO.profile.selectedVehicle || 'standard';
       let vehicle = vehicleModels.get(vehicleId);
       if (!vehicle) {
-        const factory = vehicleId === 'armored' && PVO.createPickupModel2
+        const factory = vehicleId === 'armored'
           ? PVO.createPickupModel2
-          : PVO.createPickupModel1;
+          : vehicleId === 'landtrek'
+            ? PVO.createPickupModel3
+            : PVO.createPickupModel1;
         const pickupModel = factory({
           scene,
           baseHeight,
@@ -436,6 +438,7 @@ window.PVO = window.PVO || {};
 
       const pickupGroup = vehicle.pickupModel.group;
       const machineGun = vehicle.machineGun;
+      PVO.activePickupModel = vehicle.pickupModel;
       PVO.pickupGroup = pickupGroup;
       PVO.turretBase = machineGun.turretBase;
       PVO.turretYaw = machineGun.turretYaw;
@@ -453,6 +456,30 @@ window.PVO = window.PVO || {};
         PVO.camera.rotation.set(0, 0, 0);
       }
     };
+
+    PVO.createMenuPickupPreview = function (vehicleId) {
+      const factory = vehicleId === 'armored'
+        ? PVO.createPickupModel2
+        : vehicleId === 'landtrek'
+          ? PVO.createPickupModel3
+          : PVO.createPickupModel1;
+      const pickupModel = factory({
+        baseHeight: 0,
+        textures,
+        pickupTextures: pTex,
+        addBox,
+        addCyl
+      });
+      const machineGun = PVO.createMachineGunModel({
+        pickupGroup: pickupModel.group,
+        materials: pickupModel.materials,
+        textures,
+        addBox
+      });
+      pickupModel.attachMachineGun(machineGun);
+      return pickupModel.group;
+    };
+
     PVO.applySelectedVehicle();
 
     const droneMat = new THREE.MeshStandardMaterial({ map: textures.droneDiff, roughness: 0.62, metalness: 0.24 });

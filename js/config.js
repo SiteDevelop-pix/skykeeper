@@ -60,13 +60,17 @@ window.PVO = window.PVO || {};
   const translations = {
     ru: {
       documentTitle: 'Sky Keeper — симулятор ПВО',
-      loadingPercent: 'ЗАГРУЗКА {percent}%',
+      loadingPercent: '{percent}%',
       menuSubtitle: 'Защита воздушного пространства',
       startMission: 'Начать смену',
       continueMission: 'Продолжить смену',
       endShift: 'Завершить смену',
       inventory: 'Магазин',
       inventoryTitle: 'МАГАЗИН',
+      hangar: 'Ангар',
+      hangarKicker: 'АВТОПАРК ПВО',
+      garagePrevious: 'Предыдущий автомобиль',
+      garageNext: 'Следующий автомобиль',
       shopUpgrades: 'Улучшения',
       shopConsumables: 'Расходники',
       shopVehicles: 'Авто',
@@ -245,13 +249,17 @@ window.PVO = window.PVO || {};
     },
     ua: {
       documentTitle: 'Sky Keeper — симулятор ППО',
-      loadingPercent: 'ЗАВАНТАЖЕННЯ {percent}%',
+      loadingPercent: '{percent}%',
       menuSubtitle: 'Захист повітряного простору',
       startMission: 'Почати зміну',
       continueMission: 'Продовжити зміну',
       endShift: 'Завершити зміну',
       inventory: 'Магазин',
       inventoryTitle: 'МАГАЗИН',
+      hangar: 'Ангар',
+      hangarKicker: 'АВТОПАРК ППО',
+      garagePrevious: 'Попередній автомобіль',
+      garageNext: 'Наступний автомобіль',
       shopUpgrades: 'Поліпшення',
       shopConsumables: 'Витратні матеріали',
       shopVehicles: 'Авто',
@@ -431,13 +439,17 @@ window.PVO = window.PVO || {};
     },
     en: {
       documentTitle: 'Sky Keeper — Air Defense Simulator',
-      loadingPercent: 'LOADING {percent}%',
+      loadingPercent: '{percent}%',
       menuSubtitle: 'Defend the skies',
       startMission: 'Start mission',
       continueMission: 'Continue mission',
       endShift: 'End shift',
       inventory: 'Shop',
       inventoryTitle: 'SHOP',
+      hangar: 'Hangar',
+      hangarKicker: 'AIR DEFENSE MOTOR POOL',
+      garagePrevious: 'Previous vehicle',
+      garageNext: 'Next vehicle',
       shopUpgrades: 'Upgrades',
       shopConsumables: 'Supplies',
       shopVehicles: 'Vehicles',
@@ -672,16 +684,43 @@ window.PVO = window.PVO || {};
     { id: 'rapidFeed', icon: 'fa-forward-fast', nameKey: 'itemRapidFeedName', descKey: 'itemRapidFeedDesc', price: 6500 }
   ];
   PVO.VEHICLES = [
-    { id: 'standard', name: { ru: 'Тактический пикап', ua: 'Тактичний пікап', en: 'Tactical pickup' }, price: 0, model: 'standard', preview: true },
-    { id: 'armored', name: { ru: 'Бронепикап', ua: 'Броньований пікап', en: 'Armored pickup' }, price: 12000, model: 'alternate', preview: true },
-    { id: 'future', name: { ru: 'Скоро в продаже', ua: 'Невдовзі у продажі', en: 'Coming soon' }, price: 18000, model: null, preview: false }
+    {
+      id: 'standard',
+      name: { ru: 'Тактический пикап', ua: 'Тактичний пікап', en: 'Tactical pickup' },
+      description: {
+        ru: 'Лёгкий тактический пикап с пулемётом ДШК. Быстро занимает позицию и позволяет вести огонь по воздушным целям.',
+        ua: 'Легкий тактичний пікап із кулеметом ДШК. Швидко займає позицію та дозволяє вести вогонь по повітряних цілях.',
+        en: 'A light tactical pickup with a DShK machine gun. Quickly takes position and engages airborne targets.'
+      },
+      price: 0, model: 'standard', preview: true
+    },
+    {
+      id: 'armored',
+      name: { ru: 'Бронепикап', ua: 'Броньований пікап', en: 'Armored pickup' },
+      description: {
+        ru: 'Защищённый пикап с усиленной бронёй и пулемётной установкой. Надёжный выбор для напряжённых смен.',
+        ua: 'Захищений пікап із посиленою бронею та кулеметною установкою. Надійний вибір для напружених змін.',
+        en: 'A protected pickup with reinforced armor and a mounted machine gun. A dependable choice for tough shifts.'
+      },
+      price: 12000, model: 'alternate', preview: true
+    },
+    {
+      id: 'landtrek',
+      name: { ru: 'Peugeot Landtrek', ua: 'Peugeot Landtrek', en: 'Peugeot Landtrek' },
+      description: {
+        ru: 'Детализированный пикап Landtrek с пулемётной установкой и открывающимся задним бортом.',
+        ua: 'Деталізований пікап Landtrek із кулеметною установкою та заднім бортом, що відкривається.',
+        en: 'A detailed Landtrek pickup with a mounted machine gun and an opening tailgate.'
+      },
+      price: 56600, model: 'landtrek', preview: true
+    }
   ];
   const ammunitionTypes = [
-    { id: '12-7x99', caliber: '12,7×99 мм (.50 BMG)', price: 12, hitsToDestroy: 5, iconColor: '#74c69d' },
-    { id: '12-7x108', caliber: '12,7×108 мм', price: 12, hitsToDestroy: 4, iconColor: '#74a6c6' },
-    { id: '7-62x54r', caliber: '7,62×54 мм R', price: 7, hitsToDestroy: 8, iconColor: '#d5c46b' },
-    { id: '7-62x39', caliber: '7,62×39 мм', price: 6, hitsToDestroy: 10, iconColor: '#83b86d' },
-    { id: '5-56x45', caliber: '5,56×45 мм НАТО', price: 5, hitsToDestroy: 12, iconColor: '#64b9ac' }
+    { id: '12-7x99', caliber: '12,7×99 мм (.50 BMG)', price: 12, hitsToDestroy: 5, iconColor: '#ff9f1c' },
+    { id: '12-7x108', caliber: '12,7×108 мм', price: 12, hitsToDestroy: 4, iconColor: '#e76f51' },
+    { id: '7-62x54r', caliber: '7,62×54 мм R', price: 7, hitsToDestroy: 8, iconColor: '#f4d35e' },
+    { id: '7-62x39', caliber: '7,62×39 мм', price: 6, hitsToDestroy: 10, iconColor: '#2ec4b6' },
+    { id: '5-56x45', caliber: '5,56×45 мм НАТО', price: 5, hitsToDestroy: 12, iconColor: '#4dabf7' }
   ];
   PVO.AMMUNITION = ammunitionTypes.map(ammo => ({ ...ammo, tracer: false }));
   PVO.AMMUNITION_BY_ID = Object.fromEntries(PVO.AMMUNITION.map(ammo => [ammo.id, ammo]));
@@ -694,15 +733,40 @@ window.PVO = window.PVO || {};
 
   PVO.DONORS = []; // Add { name: 'Display name' } entries in leaderboard order.
 
+  PVO.createCurrencyCoin = function () {
+    const coin = document.createElement('span');
+    coin.className = 'currency-coin';
+    coin.setAttribute('aria-hidden', 'true');
+    return coin;
+  };
+
+  PVO.setMoneyText = function (element, text) {
+    if (!element) return;
+    const value = String(text);
+    const symbolIndex = value.indexOf('$');
+    if (symbolIndex < 0) {
+      element.textContent = value;
+      return;
+    }
+
+    const content = document.createElement('span');
+    content.className = 'currency-content';
+    const prefix = value.slice(0, symbolIndex);
+    if (prefix) content.append(document.createTextNode(prefix));
+    content.append(PVO.createCurrencyCoin(), document.createTextNode(value.slice(symbolIndex)));
+    element.replaceChildren(content);
+  };
+
   PVO.updateMoneyUI = function () {
     const txt = '$' + PVO.profile.dollars.toLocaleString('en-US');
     const menuEl = document.getElementById('menu-money');
     const hudEl = document.getElementById('hud-money');
     const profileEl = document.getElementById('profile-money');
-    if (menuEl) menuEl.textContent = txt;
-    if (hudEl) hudEl.textContent = txt;
-    if (profileEl) profileEl.textContent = txt;
+    PVO.setMoneyText(menuEl, txt);
+    PVO.setMoneyText(hudEl, txt);
+    PVO.setMoneyText(profileEl, txt);
   };
 
+  PVO.updateMoneyUI();
   PVO.applyLanguage();
 })(window.PVO);

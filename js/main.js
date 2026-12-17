@@ -85,6 +85,219 @@
   };
   PVO.state = state;
 
+  const menuShowcaseCanvas = document.getElementById('menu-pickup-canvas');
+  const menuShowcaseRenderer = new THREE.WebGLRenderer({
+    canvas: menuShowcaseCanvas,
+    alpha: true,
+    antialias: false,
+    powerPreference: 'low-power'
+  });
+  menuShowcaseRenderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.15));
+  menuShowcaseRenderer.outputColorSpace = THREE.SRGBColorSpace || menuShowcaseRenderer.outputEncoding;
+  menuShowcaseRenderer.setClearColor(0x000000, 0);
+
+  const menuShowcaseScene = new THREE.Scene();
+  menuShowcaseScene.add(new THREE.HemisphereLight(0xe4f5e8, 0x26352c, 0.93));
+  const menuShowcaseKeyLight = new THREE.DirectionalLight(0xffe6ad, 1.45);
+  menuShowcaseKeyLight.position.set(-5, 9, 7);
+  menuShowcaseScene.add(menuShowcaseKeyLight);
+  const menuShowcaseRimLight = new THREE.DirectionalLight(0x74c69d, 0.55);
+  menuShowcaseRimLight.position.set(5, 4, -6);
+  menuShowcaseScene.add(menuShowcaseRimLight);
+
+  const menuShowcasePlatform = new THREE.Group();
+  const platformBase = new THREE.Mesh(
+    new THREE.CylinderGeometry(3.55, 3.72, 0.28, 64),
+    new THREE.MeshStandardMaterial({ color: 0x101714, metalness: 0.48, roughness: 0.72 })
+  );
+  platformBase.position.y = -0.18;
+  menuShowcasePlatform.add(platformBase);
+  const platformTop = new THREE.Mesh(
+    new THREE.CylinderGeometry(3.28, 3.5, 0.08, 64),
+    new THREE.MeshStandardMaterial({ color: 0x1b2420, metalness: 0.42, roughness: 0.72 })
+  );
+  platformTop.position.y = -0.01;
+  menuShowcasePlatform.add(platformTop);
+  const platformTrim = new THREE.Group();
+  menuShowcasePlatform.add(platformTrim);
+  const platformRing = new THREE.Mesh(
+    new THREE.TorusGeometry(3.36, 0.035, 8, 96),
+    new THREE.MeshStandardMaterial({
+      color: 0x4d8068,
+      emissive: 0x06150d,
+      metalness: 0.42,
+      roughness: 0.58
+    })
+  );
+  platformRing.rotation.x = Math.PI / 2;
+  platformRing.position.y = 0.045;
+  platformTrim.add(platformRing);
+  const platformInnerRing = new THREE.Mesh(
+    new THREE.TorusGeometry(2.98, 0.012, 6, 96),
+    new THREE.MeshStandardMaterial({ color: 0x806c3b, metalness: 0.5, roughness: 0.64 })
+  );
+  platformInnerRing.rotation.x = Math.PI / 2;
+  platformInnerRing.position.y = 0.036;
+  platformTrim.add(platformInnerRing);
+  menuShowcaseScene.add(menuShowcasePlatform);
+
+  const menuShowcaseVehicle = new THREE.Group();
+  menuShowcaseScene.add(menuShowcaseVehicle);
+  const menuPickupModel = PVO.createMenuPickupPreview();
+  menuShowcaseVehicle.add(menuPickupModel);
+  function isWithinObjectTree(object, root) {
+    for (let current = object; current; current = current.parent) {
+      if (current === root) return true;
+    }
+    return false;
+  }
+
+  const menuPreviewModels = new Map([['standard', menuPickupModel]]);
+  const menuPreviewMaterials = new Map();
+  const menuPreviewTextures = new Map();
+  function downsampleMenuTexture(texture) {
+    if (!texture || !texture.image) return texture;
+    if (menuPreviewTextures.has(texture.uuid)) return menuPreviewTextures.get(texture.uuid);
+    const image = texture.image;
+    const sourceWidth = image.naturalWidth || image.videoWidth || image.width;
+    const sourceHeight = image.naturalHeight || image.videoHeight || image.height;
+    if (!sourceWidth || !sourceHeight) return texture;
+    const scale = Math.min(1, 256 / Math.max(sourceWidth, sourceHeight));
+    if (scale === 1) return texture;
+
+    const textureCanvas = document.createElement('canvas');
+    textureCanvas.width = Math.max(1, Math.round(sourceWidth * scale));
+    textureCanvas.height = Math.max(1, Math.round(sourceHeight * scale));
+    const context = textureCanvas.getContext('2d');
+    context.drawImage(image, 0, 0, textureCanvas.width, textureCanvas.height);
+    const lowResolutionTexture = new THREE.CanvasTexture(textureCanvas);
+    lowResolutionTexture.wrapS = texture.wrapS;
+    lowResolutionTexture.wrapT = texture.wrapT;
+    lowResolutionTexture.repeat.copy(texture.repeat);
+    lowResolutionTexture.offset.copy(texture.offset);
+    lowResolutionTexture.center.copy(texture.center);
+    lowResolutionTexture.rotation = texture.rotation;
+    lowResolutionTexture.flipY = texture.flipY;
+    lowResolutionTexture.colorSpace = texture.colorSpace;
+    lowResolutionTexture.anisotropy = 1;
+    menuPreviewTextures.set(texture.uuid, lowResolutionTexture);
+    return lowResolutionTexture;
+  }
+
+  function simplifyMenuPreviewModel(model) {
+    model.traverse(object => {
+      if (!object.isMesh) return;
+      if (object.userData.isPickupTailgateIcon) return;
+      const sourceMaterials = Array.isArray(object.material) ? object.material : [object.material];
+      if (sourceMaterials.some(material =>
+        material && material.transparent && material.depthWrite === false && material.map
+      )) {
+        object.visible = false;
+        return;
+      }
+      const simplifyMaterial = material => {
+        if (!material) return material;
+        if (menuPreviewMaterials.has(material.uuid)) return menuPreviewMaterials.get(material.uuid);
+        const clone = material.clone();
+        clone.map = downsampleMenuTexture(material.map);
+        clone.alphaMap = downsampleMenuTexture(material.alphaMap);
+        clone.emissiveMap = downsampleMenuTexture(material.emissiveMap);
+        [
+          'lightMap', 'aoMap', 'bumpMap', 'normalMap', 'displacementMap',
+          'roughnessMap', 'metalnessMap', 'envMap'
+        ].forEach(property => { clone[property] = null; });
+        clone.needsUpdate = true;
+        menuPreviewMaterials.set(material.uuid, clone);
+        return clone;
+      };
+      object.material = Array.isArray(object.material)
+        ? object.material.map(simplifyMaterial)
+        : simplifyMaterial(object.material);
+    });
+  }
+  simplifyMenuPreviewModel(menuPickupModel);
+
+  PVO.setMenuShowcaseVehicle = function (vehicleId) {
+    const modelId = vehicleId === 'armored'
+      ? 'armored'
+      : vehicleId === 'landtrek'
+        ? 'landtrek'
+        : 'standard';
+    let model = menuPreviewModels.get(modelId);
+    if (!model) {
+      model = PVO.createMenuPickupPreview(modelId);
+      simplifyMenuPreviewModel(model);
+      menuPreviewModels.set(modelId, model);
+    }
+    menuShowcaseVehicle.clear();
+    menuShowcaseVehicle.add(model);
+    return model;
+  };
+
+  const menuShowcaseCamera = new THREE.PerspectiveCamera(36, 1, 0.1, 100);
+  menuShowcaseCamera.position.set(6.6, 3.9, -7.6);
+  menuShowcaseCamera.lookAt(0, 1.1, 0);
+  let menuShowcaseWidth = 0;
+  let menuShowcaseHeight = 0;
+  let menuShowcasePointerId = null;
+  let menuShowcasePointerX = 0;
+  const menuShowcaseRaycaster = new THREE.Raycaster();
+  const menuShowcasePointer = new THREE.Vector2();
+
+  function resizeMenuShowcase() {
+    const rect = menuShowcaseCanvas.getBoundingClientRect();
+    const width = Math.round(rect.width);
+    const height = Math.round(rect.height);
+    if (!width || !height || (width === menuShowcaseWidth && height === menuShowcaseHeight)) return;
+    menuShowcaseWidth = width;
+    menuShowcaseHeight = height;
+    menuShowcaseRenderer.setSize(width, height, false);
+    menuShowcaseCamera.aspect = width / height;
+    menuShowcaseCamera.updateProjectionMatrix();
+  }
+  PVO.mountMenuShowcase = function (host) {
+    if (!host || menuShowcaseCanvas.parentElement === host) return;
+    host.appendChild(menuShowcaseCanvas);
+    menuShowcaseWidth = 0;
+    menuShowcaseHeight = 0;
+    resizeMenuShowcase();
+  };
+
+  menuShowcaseCanvas.addEventListener('pointerdown', event => {
+    if (event.button !== 0 || menuShowcasePointerId !== null) return;
+    const showcaseModel = menuShowcaseVehicle.children[0];
+    const tailgatePivot = showcaseModel && showcaseModel.userData.tailgatePivot;
+    if (tailgatePivot && typeof showcaseModel.userData.toggleTailgate === 'function') {
+      const rect = menuShowcaseCanvas.getBoundingClientRect();
+      menuShowcasePointer.set(
+        ((event.clientX - rect.left) / rect.width) * 2 - 1,
+        -((event.clientY - rect.top) / rect.height) * 2 + 1
+      );
+      menuShowcaseScene.updateMatrixWorld(true);
+      menuShowcaseRaycaster.setFromCamera(menuShowcasePointer, menuShowcaseCamera);
+      const hits = menuShowcaseRaycaster.intersectObject(showcaseModel, true);
+      if (hits.length && isWithinObjectTree(hits[0].object, tailgatePivot)) {
+        showcaseModel.userData.toggleTailgate();
+        event.preventDefault();
+        return;
+      }
+    }
+    menuShowcasePointerId = event.pointerId;
+    menuShowcasePointerX = event.clientX;
+    menuShowcaseCanvas.setPointerCapture(event.pointerId);
+    event.preventDefault();
+  });
+  menuShowcaseCanvas.addEventListener('pointermove', event => {
+    if (event.pointerId !== menuShowcasePointerId) return;
+    menuShowcaseVehicle.rotation.y += (event.clientX - menuShowcasePointerX) * 0.008;
+    menuShowcasePointerX = event.clientX;
+  });
+  ['pointerup', 'pointercancel', 'lostpointercapture'].forEach(eventName => {
+    menuShowcaseCanvas.addEventListener(eventName, event => {
+      if (event.pointerId === menuShowcasePointerId) menuShowcasePointerId = null;
+    });
+  });
+
   PVO.applyUpgrades = function () {
     state.maxAmmo = PVO.profile.owned.belt400 ? 400 : PVO.profile.owned.belt300 ? 300 : 200;
     if (state.ammo > state.maxAmmo) state.ammo = state.maxAmmo;
@@ -100,12 +313,23 @@
   const particleLimit = PVO.isTouchDevice ? 120 : 260;
   const shockwaves = [];
   const impactSites = [];
+  const pickupFireLocalPos = new THREE.Vector3();
+  let pickupFireRemaining = 0;
+  let pickupFireTimer = 0;
+  const pickupBurnStates = new WeakMap();
+  const burntMaterialSources = new WeakMap();
+
+  function syncAimTargets() {
+    state.targetYaw = state.yaw;
+    state.targetPitch = state.pitch;
+  }
 
   function attachCameraToTurret() {
     if (camera.parent !== PVO.turretPitch) {
       scene.remove(camera);
       PVO.turretPitch.add(camera);
     }
+    syncAimTargets();
     camera.position.copy(turretCamLocalPos);
     camera.rotation.set(0, 0, 0);
     state.onTurret = true;
@@ -129,6 +353,7 @@
     state.walkVelY = 0;
     state.grounded = true;
     state.onTurret = false;
+    syncAimTargets();
     state.firing = false;
     state.zoomed = false;
     camera.position.copy(state.walkPos);
@@ -330,6 +555,23 @@
     });
   }
 
+  function createDroneBuildingImpactSite(position) {
+    const firePosition = position.clone();
+    firePosition.y += 1.1;
+    const light = new THREE.PointLight(0xff6b1a, 2.4, 34, 2);
+    light.position.copy(firePosition);
+    scene.add(light);
+    impactSites.push({
+      mesh: null,
+      light,
+      position: firePosition,
+      smokeRemaining: 20,
+      smokeTimer: 0,
+      fireTimer: 0,
+      phase: Math.random() * Math.PI * 2
+    });
+  }
+
   function spawnCasing(barrelIdx) {
     if (casings.length > 48) {
       const old = casings.shift();
@@ -477,6 +719,9 @@
 
   function takeImpactDamage() {
     if (state.dead) return;
+    pickupFireRemaining = 12;
+    pickupFireTimer = 0;
+    blackenPickup();
     state.missed++;
     const difficulty = difficultyPresets[state.difficulty] || difficultyPresets.medium;
     const armor = !!PVO.profile.owned.armor;
@@ -500,6 +745,56 @@
     } else {
       PVO.ui.showInjured();
     }
+  }
+
+  function blackenPickup() {
+    const pickup = PVO.pickupGroup;
+    if (!pickup) return;
+    let burnState = pickupBurnStates.get(pickup);
+    if (!burnState) {
+      burnState = { amount: 0, materials: new Map() };
+      pickupBurnStates.set(pickup, burnState);
+    }
+    burnState.amount = Math.min(0.76, burnState.amount + 0.46);
+
+    pickup.traverse(object => {
+      if (!object.isMesh) return;
+      const charMaterial = material => {
+        if (!material || !material.color) return material;
+        const original = burntMaterialSources.get(material) || material;
+        let burnt = burnState.materials.get(original);
+        if (!burnt) {
+          burnt = original.clone();
+          burnState.materials.set(original, burnt);
+          burntMaterialSources.set(burnt, original);
+        }
+        burnt.color.copy(original.color).multiplyScalar(1 - burnState.amount);
+        if (burnt.emissive && original.emissive) {
+          burnt.emissive.copy(original.emissive).multiplyScalar(1 - burnState.amount);
+        }
+        if ('roughness' in burnt) burnt.roughness = Math.max(original.roughness || 0, 0.92);
+        if ('metalness' in burnt) burnt.metalness = (original.metalness || 0) * (1 - burnState.amount);
+        burnt.needsUpdate = true;
+        return burnt;
+      };
+      object.material = Array.isArray(object.material)
+        ? object.material.map(charMaterial)
+        : charMaterial(object.material);
+    });
+  }
+
+  function restorePickupAppearance() {
+    const pickup = PVO.pickupGroup;
+    const burnState = pickup && pickupBurnStates.get(pickup);
+    if (!burnState) return;
+    pickup.traverse(object => {
+      if (!object.isMesh) return;
+      const restore = material => burntMaterialSources.get(material) || material;
+      object.material = Array.isArray(object.material)
+        ? object.material.map(restore)
+        : restore(object.material);
+    });
+    burnState.amount = 0;
   }
 
   function awardKillDollars(amount) {
@@ -547,8 +842,11 @@
     });
     shockwaves.length = 0;
     impactSites.forEach(site => {
-      scene.remove(site.mesh);
-      site.mesh.geometry.dispose();
+      if (site.mesh) {
+        scene.remove(site.mesh);
+        site.mesh.geometry.dispose();
+      }
+      if (site.light) scene.remove(site.light);
     });
     impactSites.length = 0;
   }
@@ -563,6 +861,7 @@
     const freeAmmo = ammoType.id === PVO.FREE_MISSION_AMMO.id ? PVO.FREE_MISSION_AMMO.count : 0;
     const availableAmmo = stockAmmo + freeAmmo;
     if (availableAmmo <= 0) return false;
+    restorePickupAppearance();
     clearMissionEntities();
     detachCameraToWalk(true);
     state.difficulty = selectedDifficulty;
@@ -572,6 +871,8 @@
     state.health = 100;
     state.wave = 0;
     state.kills = 0;
+    pickupFireRemaining = 0;
+    pickupFireTimer = 0;
     state.shotCounter = 0;
     state.shiftEarnings = 0;
     state.missed = 0;
@@ -693,6 +994,7 @@
         id: state.nextDroneId++,
         mesh,
         pos: startPos,
+        prevPos: startPos.clone(),
         vel: dir.multiplyScalar(speed),
         baseDir: dir.clone().normalize(),
         speed,
@@ -761,6 +1063,57 @@
   let touchAimPointerId = null;
   let touchAimX = 0;
   let touchAimY = 0;
+  const maxAimRotation = 0.12;
+
+  function applyAimInput(dx, dy, baseSensitivity) {
+    const safeDx = Number.isFinite(dx) ? dx : 0;
+    const safeDy = Number.isFinite(dy) ? dy : 0;
+    const sensitivity = baseSensitivity * PVO.profile.settings.sensitivity;
+    const invertY = PVO.profile.settings.invertY ? -1 : 1;
+    const yawDelta = THREE.MathUtils.clamp(
+      safeDx * sensitivity,
+      -maxAimRotation,
+      maxAimRotation
+    );
+    const pitchDelta = THREE.MathUtils.clamp(
+      safeDy * sensitivity * invertY,
+      -maxAimRotation,
+      maxAimRotation
+    );
+    state.targetYaw -= yawDelta;
+    const minPitch = state.onTurret ? -0.32 : -1.25;
+    const maxPitch = state.onTurret ? 1.38 : 1.35;
+    state.targetPitch = THREE.MathUtils.clamp(
+      state.targetPitch - pitchDelta,
+      minPitch,
+      maxPitch
+    );
+  }
+
+  const pickupTailgateRaycaster = new THREE.Raycaster();
+  const pickupTailgatePointer = new THREE.Vector2();
+  canvas.addEventListener('pointerdown', event => {
+    if (event.button !== 0 || !state.playing || state.onTurret ||
+        PVO.profile.selectedVehicle !== 'landtrek') return;
+    const pickupModel = PVO.activePickupModel;
+    const tailgatePivot = pickupModel && pickupModel.tailgatePivot;
+    if (!tailgatePivot || typeof pickupModel.toggleTailgate !== 'function') return;
+
+    const rect = canvas.getBoundingClientRect();
+    pickupTailgatePointer.set(
+      ((event.clientX - rect.left) / rect.width) * 2 - 1,
+      -((event.clientY - rect.top) / rect.height) * 2 + 1
+    );
+    scene.updateMatrixWorld(true);
+    pickupTailgateRaycaster.setFromCamera(pickupTailgatePointer, camera);
+    const hits = pickupTailgateRaycaster.intersectObject(pickupModel.group, true);
+    if (!hits.length || !isWithinObjectTree(hits[0].object, tailgatePivot)) return;
+
+    pickupModel.toggleTailgate();
+    event.preventDefault();
+    event.stopImmediatePropagation();
+  }, true);
+
   canvas.addEventListener('pointerdown', event => {
     if (!PVO.isTouchDevice || !state.playing || event.pointerType !== 'touch') return;
     touchAimPointerId = event.pointerId;
@@ -776,12 +1129,7 @@
     touchAimX = event.clientX;
     touchAimY = event.clientY;
     const baseSens = state.onTurret ? (state.zoomed ? 0.0024 : 0.0043) : 0.0048;
-    const sens = baseSens * PVO.profile.settings.sensitivity;
-    const inv = PVO.profile.settings.invertY ? -1 : 1;
-    state.targetYaw -= dx * sens;
-    const minPitch = state.onTurret ? -0.32 : -1.25;
-    const maxPitch = state.onTurret ? 1.38 : 1.35;
-    state.targetPitch = THREE.MathUtils.clamp(state.targetPitch - dy * sens * inv, minPitch, maxPitch);
+    applyAimInput(dx, dy, baseSens);
     event.preventDefault();
   });
   ['pointerup', 'pointercancel', 'lostpointercapture'].forEach(eventName => {
@@ -832,13 +1180,7 @@
     const my = e.movementY || 0;
 
     const baseSens = state.onTurret ? (state.zoomed ? 0.0008 : 0.0017) : 0.0019;
-    const sens = baseSens * PVO.profile.settings.sensitivity;
-    const inv = PVO.profile.settings.invertY ? -1 : 1;
-
-    state.targetYaw -= mx * sens;
-    const minPitch = state.onTurret ? -0.32 : -1.25;
-    const maxPitch = state.onTurret ?  1.38 :  1.35;
-    state.targetPitch = THREE.MathUtils.clamp(state.targetPitch - my * sens * inv, minPitch, maxPitch);
+    applyAimInput(mx, my, baseSens);
   });
 
   window.addEventListener('mousedown', (e) => {
@@ -896,6 +1238,7 @@
     camera.aspect = window.innerWidth / window.innerHeight;
     camera.updateProjectionMatrix();
     renderer.setSize(window.innerWidth, window.innerHeight);
+    resizeMenuShowcase();
     if (PVO.isTouchDevice && window.matchMedia('(orientation: portrait)').matches && state.playing) {
       PVO.ui.pauseGameplay();
     }
@@ -907,12 +1250,11 @@
   const tmpToCenter = new THREE.Vector3();
   const tmpClosest = new THREE.Vector3();
   const bulletImpact = new THREE.Vector3();
-  const droneForward = new THREE.Vector3();
-  const droneNose = new THREE.Vector3();
   const listenerPos = new THREE.Vector3();
   const listenerRight = new THREE.Vector3();
   const moveForward = new THREE.Vector3();
   const moveRight = new THREE.Vector3();
+  const pickupCollisionCenter = new THREE.Vector3();
 
   function segmentHitsSphere(p0, p1, center, radius, hitPoint) {
     tmpSeg.subVectors(p1, p0);
@@ -987,14 +1329,6 @@
           state.walkPos.z = THREE.MathUtils.clamp(state.walkPos.z, -720, 720);
         }
 
-        const dx = state.walkPos.x - PVO.pickupGroup.position.x;
-        const dz = state.walkPos.z - PVO.pickupGroup.position.z;
-        const distPickup = Math.hypot(dx, dz);
-        if (distPickup < 2.55 && distPickup > 0.001) {
-          state.walkPos.x = PVO.pickupGroup.position.x + (dx / distPickup) * 2.55;
-          state.walkPos.z = PVO.pickupGroup.position.z + (dz / distPickup) * 2.55;
-        }
-
         state.walkVelY -= 19.6 * dt;
         state.walkPos.y += state.walkVelY * dt;
         const groundEyeY = PVO.getTerrainHeight(state.walkPos.x, state.walkPos.z) + 1.75;
@@ -1002,6 +1336,24 @@
           state.walkPos.y = groundEyeY;
           state.walkVelY = 0;
           state.grounded = true;
+        }
+
+        const resolvePickupCollision = PVO.pickupGroup.userData.resolveCollision;
+        if (typeof resolvePickupCollision === 'function') {
+          pickupCollisionCenter.set(state.walkPos.x, state.walkPos.y - 0.85, state.walkPos.z);
+          for (let i = 0; i < 4; i++) {
+            const collision = resolvePickupCollision(pickupCollisionCenter, 0.42);
+            if (!collision.hit) break;
+            state.walkPos.set(
+              pickupCollisionCenter.x,
+              pickupCollisionCenter.y + 0.85,
+              pickupCollisionCenter.z
+            );
+            if (collision.normal.y > 0.55) {
+              state.walkVelY = 0;
+              state.grounded = true;
+            }
+          }
         }
       }
 
@@ -1068,6 +1420,7 @@
           continue;
         }
         d.age += dt;
+        d.prevPos.copy(d.pos);
         d.mesh.userData.prop.rotation.z += dt * 45;
 
         if (d.dying) {
@@ -1076,6 +1429,15 @@
           d.mesh.position.copy(d.pos);
           d.mesh.rotation.z += d.spinRate * dt;
           d.mesh.rotation.x += 0.9 * dt;
+
+          const buildingImpact = PVO.getHighriseImpactPoint(d.prevPos, d.pos);
+          if (buildingImpact) {
+            spawnExplosion(buildingImpact, false);
+            createDroneBuildingImpactSite(buildingImpact);
+            state.missed++;
+            d.alive = false;
+            continue;
+          }
 
           d.smokeTimer -= dt;
           if (d.smokeTimer <= 0) {
@@ -1106,6 +1468,15 @@
           d.mesh.position.copy(d.pos);
           d.mesh.lookAt(d.pos.clone().sub(d.vel));
 
+          const buildingImpact = PVO.getHighriseImpactPoint(d.prevPos, d.pos);
+          if (buildingImpact) {
+            spawnExplosion(buildingImpact, false);
+            createDroneBuildingImpactSite(buildingImpact);
+            state.missed++;
+            d.alive = false;
+            continue;
+          }
+
           if (d.hp < d.maxHp) {
             d.smokeTimer -= dt;
             if (d.smokeTimer <= 0) {
@@ -1128,10 +1499,37 @@
       for (const site of impactSites) {
         site.smokeRemaining = Math.max(0, site.smokeRemaining - dt);
         site.smokeTimer -= dt;
+        if (site.light && site.smokeRemaining > 0) {
+          site.fireTimer -= dt;
+          site.light.intensity = 2.2 + (0.5 + 0.5 * Math.sin(performance.now() * 0.012 + site.phase)) * 1.1;
+          if (site.fireTimer <= 0) {
+            site.fireTimer = 0.12;
+            const flamePos = site.position.clone();
+            flamePos.x += (Math.random() - 0.5) * 1.4;
+            flamePos.z += (Math.random() - 0.5) * 1.4;
+            const flameVelocity = new THREE.Vector3(
+              (Math.random() - 0.5) * 1.8,
+              2.2 + Math.random() * 1.8,
+              (Math.random() - 0.5) * 1.8
+            );
+            spawnParticle(
+              flamePos,
+              flameVelocity,
+              Math.random() < 0.5 ? 0xff6b1a : 0xffc247,
+              0.8 + Math.random() * 0.45,
+              0.4 + Math.random() * 0.2,
+              -2.5,
+              true,
+              0.95
+            );
+          }
+        }
+
         if (site.smokeRemaining > 0 && site.smokeTimer <= 0) {
           const smokePos = site.position.clone();
-          smokePos.x += (Math.random() - 0.5) * 2.5;
-          smokePos.z += (Math.random() - 0.5) * 2.5;
+          const spread = site.light ? 1.2 : 2.5;
+          smokePos.x += (Math.random() - 0.5) * spread;
+          smokePos.z += (Math.random() - 0.5) * spread;
           const smokeVelocity = new THREE.Vector3(
             (Math.random() - 0.5) * 3.5,
             1.8 + Math.random() * 1.2,
@@ -1147,7 +1545,52 @@
             true,
             0.32
           );
-          site.smokeTimer = 0.42;
+          site.smokeTimer = site.light ? 0.34 : 0.42;
+        }
+        if (site.smokeRemaining <= 0 && site.light) {
+          scene.remove(site.light);
+          site.light = null;
+        }
+      }
+
+      if (pickupFireRemaining > 0) {
+        pickupFireRemaining = Math.max(0, pickupFireRemaining - dt);
+        pickupFireTimer -= dt;
+        if (pickupFireTimer <= 0) {
+          pickupFireLocalPos.set(0, 1.25, -1.9);
+          PVO.pickupGroup.localToWorld(pickupFireLocalPos);
+          for (let i = 0; i < 2; i++) {
+            const fireVelocity = new THREE.Vector3(
+              (Math.random() - 0.5) * 1.2,
+              1.2 + Math.random() * 1.2,
+              (Math.random() - 0.5) * 1.2
+            );
+            const fireColor = i === 0 ? 0xff6b1a : 0xffc247;
+            spawnParticle(
+              pickupFireLocalPos,
+              fireVelocity,
+              fireColor,
+              0.8 + Math.random() * 0.6,
+              0.35 + Math.random() * 0.2,
+              -2.2
+            );
+          }
+          const smokeVelocity = new THREE.Vector3(
+            (Math.random() - 0.5) * 0.8,
+            1.3 + Math.random() * 0.7,
+            (Math.random() - 0.5) * 0.8
+          );
+          spawnParticle(
+            pickupFireLocalPos,
+            smokeVelocity,
+            0x393633,
+            1.3 + Math.random() * 0.7,
+            1.5 + Math.random() * 0.8,
+            0.12,
+            true,
+            0.62
+          );
+          pickupFireTimer = 0.1;
         }
       }
 
@@ -1167,28 +1610,24 @@
           if (!d.alive) continue;
           if (segmentHitsSphere(b.prevPos, b.pos, d.pos, 3.3, bulletImpact)) {
             hit = true;
-            droneForward.copy(d.vel).normalize();
-            droneNose.copy(d.pos).addScaledVector(droneForward, 2.45);
-            const noseHit = bulletImpact.distanceToSquared(droneNose) <= 1.15 * 1.15;
             d.hp--;
-            const noseDetonation = !d.dying && noseHit && d.hp <= 0;
             for (let s = 0; s < 8; s++) {
               const sv = new THREE.Vector3(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5)
                 .normalize().multiplyScalar(14 + Math.random() * 24);
               spawnParticle(bulletImpact, sv, 0xffe066, 0.7, 0.25 + Math.random() * 0.2, -12, false);
             }
 
-            if (noseDetonation) {
+            if (d.hp <= 0 && !d.dying) {
               registerDroneKill(d);
-              spawnExplosion(d.pos, true);
-              spawnDroneDebris(d.pos, d.vel);
-              d.alive = false;
-            } else if (d.hp <= 0 && !d.dying) {
-              registerDroneKill(d);
-
-              d.dying = true;
-              d.spinRate = (Math.random() < 0.5 ? -1 : 1) * (3.5 + Math.random() * 3.5);
-              d.vel.multiplyScalar(0.65);
+              if (Math.random() >= 0.65) {
+                spawnExplosion(d.pos, true);
+                spawnDroneDebris(d.pos, d.vel);
+                d.alive = false;
+              } else {
+                d.dying = true;
+                d.spinRate = (Math.random() < 0.5 ? -1 : 1) * (3.5 + Math.random() * 3.5);
+                d.vel.multiplyScalar(0.65);
+              }
             } else {
               PVO.ui.triggerHitmarker(false);
               sound.playHit(false);
@@ -1276,6 +1715,15 @@
     sound.updateDrones(drones, listenerPos, listenerRight, !state.playing);
 
     renderer.render(scene, camera);
+    if (menuShowcaseCanvas.offsetParent !== null &&
+        (PVO.ui.overlay.classList.contains('has-menu-showcase') ||
+          PVO.ui.overlay.classList.contains('has-garage-showcase')) &&
+        !document.body.classList.contains('auth-pending')) {
+      resizeMenuShowcase();
+      if (menuShowcasePointerId === null) menuShowcaseVehicle.rotation.y += dt * 0.13;
+      menuShowcasePlatform.rotation.y -= dt * 0.035;
+      menuShowcaseRenderer.render(menuShowcaseScene, menuShowcaseCamera);
+    }
   }
 
   animate();

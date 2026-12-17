@@ -29,6 +29,7 @@ window.PVO = window.PVO || {};
   const panelDifficulty = document.getElementById('panel-difficulty');
   const panelAmmoSelection = document.getElementById('panel-ammo-selection');
   const panelSupport = document.getElementById('panel-support');
+  const panelGarage = document.getElementById('panel-garage');
   const deathScreen = document.getElementById('death-screen');
   const shiftResultsScreen = document.getElementById('shift-results-screen');
   const btnPlay = document.getElementById('btn-play');
@@ -48,14 +49,28 @@ window.PVO = window.PVO || {};
     btnPlay,
 
     showMenuScreen(screen) {
-      menuMain.style.display = screen === 'main' ? 'flex' : 'none';
+      menuMain.style.display = screen === 'main' ? 'grid' : 'none';
+      overlay.classList.toggle('has-menu-showcase', screen === 'main');
+      overlay.classList.toggle('has-window-screen', screen !== 'main');
+      overlay.classList.toggle('has-garage-showcase', screen === 'garage');
       panelSettings.style.display = screen === 'settings' ? 'block' : 'none';
       panelInventory.style.display = screen === 'inventory' ? 'block' : 'none';
+      panelGarage.style.display = screen === 'garage' ? 'grid' : 'none';
       panelQuests.style.display = screen === 'quests' ? 'block' : 'none';
       panelProfile.style.display = screen === 'profile' ? 'block' : 'none';
       panelDifficulty.style.display = screen === 'difficulty' ? 'block' : 'none';
       panelAmmoSelection.style.display = screen === 'ammo-selection' ? 'block' : 'none';
       panelSupport.style.display = screen === 'support' ? 'block' : 'none';
+      if (screen === 'main') {
+        if (PVO.setMenuShowcaseVehicle) PVO.setMenuShowcaseVehicle('standard');
+        if (PVO.mountMenuShowcase) PVO.mountMenuShowcase(document.querySelector('.menu-showcase'));
+      }
+      if (screen === 'garage') {
+        PVO.shop.openGarage();
+        if (PVO.mountMenuShowcase) {
+          PVO.mountMenuShowcase(document.getElementById('garage-preview-host'));
+        }
+      }
       if (screen === 'inventory') {
         PVO.ui.renderInventory();
         if (PVO.shop) PVO.shop.selectShopTab('upgrades');
@@ -71,21 +86,21 @@ window.PVO = window.PVO || {};
       clearInterval(loadingProgressTimer);
       loadingScreen.classList.remove('is-hidden');
       const startedAt = performance.now();
-      const durationMs = Math.max(1, duration);
+      const durationMs = Math.min(1800, Math.max(1000, duration));
       const updateProgress = () => {
-        const percent = Math.min(100, Math.floor((performance.now() - startedAt) / durationMs * 100));
-        loadingProgressFill.style.width = percent + '%';
+        const percent = Math.max(1, Math.min(100, Math.floor((performance.now() - startedAt) / durationMs * 100)));
+        loadingScreen.style.setProperty('--load-progress', percent + '%');
         loadingPercent.textContent = PVO.t('loadingPercent', { percent });
       };
       updateProgress();
-      loadingProgressTimer = setInterval(updateProgress, 50);
+      loadingProgressTimer = setInterval(updateProgress, 25);
       loadingTimer = setTimeout(() => PVO.ui.hideLoading(), durationMs);
     },
 
     hideLoading() {
       clearTimeout(loadingTimer);
       clearInterval(loadingProgressTimer);
-      loadingProgressFill.style.width = '100%';
+      loadingScreen.style.setProperty('--load-progress', '100%');
       loadingPercent.textContent = PVO.t('loadingPercent', { percent: 100 });
       loadingScreen.classList.add('is-hidden');
     },
@@ -106,8 +121,10 @@ window.PVO = window.PVO || {};
       document.getElementById('shift-results-kills').textContent = results.kills.toLocaleString(locale);
       document.getElementById('shift-results-waves').textContent = results.waves.toLocaleString(locale);
       document.getElementById('shift-results-ammo').textContent = results.ammo.toLocaleString(locale);
-      document.getElementById('shift-results-earnings').textContent =
-        '$+' + results.earnings.toLocaleString(locale);
+      PVO.setMoneyText(
+        document.getElementById('shift-results-earnings'),
+        '$+' + results.earnings.toLocaleString(locale)
+      );
       document.getElementById('shift-results-reason').hidden = !results.ammoEmpty;
       overlay.style.display = 'none';
       hud.style.display = 'none';
@@ -158,17 +175,15 @@ window.PVO = window.PVO || {};
           !document.getElementById('shop-upgrades').hidden) PVO.ui.renderInventory();
       if (panelInventory.style.display === 'block' &&
           !document.getElementById('shop-consumables').hidden) PVO.shop.renderConsumables();
-      if (panelInventory.style.display === 'block' && PVO.shop &&
-          !document.getElementById('shop-vehicles').hidden) PVO.shop.renderVehicles();
       if (panelQuests.style.display === 'block') PVO.quests.render();
       if (panelAmmoSelection.style.display === 'block') PVO.shop.renderAmmoSelection();
       if (panelProfile.style.display === 'block') PVO.ui.renderProfile();
+      if (panelGarage.style.display === 'grid') PVO.shop.renderGarage();
     },
 
     completeInitialLoad() {
       const remaining = Math.max(0, 1400 - (performance.now() - loadingStartedAt));
-      if (remaining > 0) PVO.ui.showLoading(remaining);
-      else PVO.ui.hideLoading();
+      PVO.ui.showLoading(Math.max(1000, remaining));
     },
 
     renderInventory() {
@@ -208,7 +223,7 @@ window.PVO = window.PVO || {};
           icon.className = 'fa-solid fa-cart-shopping';
           icon.setAttribute('aria-hidden', 'true');
           const label = document.createElement('span');
-          label.textContent = PVO.t('buy', { price: item.price });
+          PVO.setMoneyText(label, PVO.t('buy', { price: item.price }));
           btn.append(icon, label);
           btn.disabled = PVO.profile.dollars < item.price;
           btn.addEventListener('click', () => {
@@ -233,7 +248,7 @@ window.PVO = window.PVO || {};
     renderProfile() {
       const locale = { ru: 'ru-RU', ua: 'uk-UA', en: 'en-US' }[PVO.profile.settings.language] || 'ru-RU';
       document.getElementById('profile-kills').textContent = PVO.profile.totalKills.toLocaleString(locale);
-      document.getElementById('profile-money').textContent = '$' + PVO.profile.dollars.toLocaleString('en-US');
+      PVO.setMoneyText(document.getElementById('profile-money'), '$' + PVO.profile.dollars.toLocaleString('en-US'));
       document.getElementById('profile-upgrades').textContent = PVO.INVENTORY_ITEMS.filter(item => PVO.profile.owned[item.id]).length;
       if (PVO.auth && PVO.auth.renderProfile) PVO.auth.renderProfile();
     },
@@ -358,6 +373,7 @@ window.PVO = window.PVO || {};
       document.getElementById('btn-settings').addEventListener('click', () => PVO.ui.showMenuScreen('settings'));
       document.getElementById('btn-quests').addEventListener('click', () => PVO.ui.showMenuScreen('quests'));
       document.getElementById('btn-inventory').addEventListener('click', () => PVO.ui.showMenuScreen('inventory'));
+      document.getElementById('btn-garage').addEventListener('click', () => PVO.ui.showMenuScreen('garage'));
       document.getElementById('btn-profile').addEventListener('click', () => PVO.ui.showMenuScreen('profile'));
       document.getElementById('btn-support').addEventListener('click', () => PVO.ui.showMenuScreen('support'));
       document.getElementById('btn-settings-back').addEventListener('click', () => PVO.ui.showMenuScreen('main'));
@@ -365,6 +381,7 @@ window.PVO = window.PVO || {};
         if (PVO.pendingDifficulty) PVO.ui.showMenuScreen('ammo-selection');
         else PVO.ui.showMenuScreen('main');
       });
+      document.getElementById('btn-garage-back').addEventListener('click', () => PVO.ui.showMenuScreen('main'));
       document.getElementById('btn-quests-back').addEventListener('click', () => PVO.ui.showMenuScreen('main'));
       document.getElementById('btn-profile-back').addEventListener('click', () => PVO.ui.showMenuScreen('main'));
       document.getElementById('btn-support-back').addEventListener('click', () => PVO.ui.showMenuScreen('main'));
@@ -388,7 +405,7 @@ window.PVO = window.PVO || {};
 
     showRewardPopup(amount) {
       const pop = document.getElementById('reward-popup');
-      pop.textContent = `+$${amount}`;
+      PVO.setMoneyText(pop, `+$${amount}`);
       pop.style.opacity = '1';
       pop.style.transform = 'translate(-50%, -14px)';
       clearTimeout(rewardTimeout);
