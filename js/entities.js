@@ -393,11 +393,21 @@ window.PVO = window.PVO || {};
     const pTex = createPickupTextures(textures);
     const vehicleModels = new Map();
 
-    PVO.applySelectedVehicle = function () {
+    PVO.applySelectedVehicle = function (forceRebuild = false) {
+      if (PVO.camera) {
+        if (PVO.camera.parent) PVO.camera.parent.remove(PVO.camera);
+      }
       if (PVO.pickupGroup) scene.remove(PVO.pickupGroup);
       const vehicleId = PVO.profile.selectedVehicle || 'standard';
       const weaponId = PVO.getSelectedWeaponId ? PVO.getSelectedWeaponId() : 'machinegun';
       const modelKey = `${vehicleId}:${weaponId}`;
+      if (forceRebuild) {
+        const cached = vehicleModels.get(modelKey);
+        if (cached && cached.pickupModel && cached.pickupModel.group) {
+          scene.remove(cached.pickupModel.group);
+        }
+        vehicleModels.delete(modelKey);
+      }
       let vehicle = vehicleModels.get(modelKey);
       if (!vehicle) {
         const factory = vehicleId === 'armored'
@@ -459,6 +469,8 @@ window.PVO = window.PVO || {};
           PVO.camera.position.set(0, 0.20, 0.36);
           PVO.camera.rotation.set(0, 0, 0);
         }
+      } else if (PVO.camera) {
+        scene.add(PVO.camera);
       }
     };
 

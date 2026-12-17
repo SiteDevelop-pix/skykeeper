@@ -460,6 +460,14 @@ window.PVO = window.PVO || {};
     if (!auth) return;
     profileSignOut.disabled = true;
     try {
+      if (PVO.state) {
+        PVO.state.playing = false;
+        PVO.state.firing = false;
+        PVO.state.zoomed = false;
+        PVO.clearTouchMovement();
+      }
+      if (PVO.sound) PVO.sound.stopAll();
+      if (PVO.endMission && PVO.state && PVO.state.missionStarted) PVO.endMission();
       if (isNativeApp()) {
         const FirebaseAuthentication = getNativeFirebaseAuthentication();
         if (FirebaseAuthentication) {

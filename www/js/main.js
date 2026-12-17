@@ -359,6 +359,25 @@
   }
   PVO.attachCameraToTurret = attachCameraToTurret;
 
+  PVO.resetMissionForWeaponChange = function () {
+    if (PVO.sound) PVO.sound.stopAll();
+    PVO.clearTouchMovement();
+    state.firing = false;
+    state.zoomed = false;
+    state.reloading = false;
+    state.heat = 0;
+    state.reloadTimer = 0;
+    state.pitch = 0.14;
+    state.targetPitch = 0.14;
+    zrkMission.lockProgress = 0;
+    zrkMission.lockCandidate = null;
+    zrkMission.lockedTarget = null;
+    zrkMission.reloadRequired = false;
+    zrkMission.reloadRemaining = 0;
+    zrkMission.rangeTarget = null;
+    zrkMission.outOfRange = false;
+  };
+
   function detachCameraToWalk(spawnNearPickup = false) {
     const worldPos = new THREE.Vector3();
     if (spawnNearPickup) {
@@ -918,9 +937,11 @@
       : 0;
     const availableAmmo = stockAmmo + freeAmmo;
     if (!zrkSelected && availableAmmo <= 0) return false;
+    if (PVO.applySelectedVehicle) PVO.applySelectedVehicle(true);
     restorePickupAppearance();
     clearMissionEntities();
     detachCameraToWalk(true);
+    if (PVO.attachCameraToTurret) PVO.attachCameraToTurret();
     state.difficulty = selectedDifficulty;
     state.missionStarted = true;
     PVO.quests.addProgress('missions', 1);

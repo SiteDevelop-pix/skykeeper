@@ -3,3 +3,6 @@ node_modules/
 android/.gradle/
 android/build/
 android/app/build/
+android/app/release/
+*.apk
+/yonokey

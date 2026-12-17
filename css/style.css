@@ -850,18 +850,20 @@ body.auth-pending #loading-screen.is-hidden { opacity: 1; visibility: visible; }
 .profile-account b { color: var(--text-main); font-size: 14px; overflow-wrap: anywhere; }
 .profile-account span { color: var(--text-muted); font-size: 12px; overflow-wrap: anywhere; }
 .profile-user-id {
-  display: flex; align-items: center; justify-content: space-between; gap: 10px;
-  margin-bottom: 14px; padding: 10px 12px;
+  width: min(760px, 100%);
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  min-height: 52px;
+  margin: 0 auto 14px; padding: 8px 12px;
   border: 1px solid var(--hairline); border-radius: 3px; background: var(--bg-card);
 }
 .profile-user-id > span { min-width: 0; display: grid; gap: 3px; }
 .profile-user-id small { color: var(--text-dim); font-size: 9px; letter-spacing: 0.08em; text-transform: uppercase; }
 .profile-user-id code {
-  min-width: 0; overflow: hidden; text-overflow: ellipsis;
-  color: var(--text-main); font: 600 12px var(--font-mono); user-select: text;
+  max-width: none; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  color: var(--text-main); font: 600 11px var(--font-mono); user-select: text;
 }
 .profile-copy-uid {
-  width: 38px; height: 38px; flex: 0 0 38px;
+  width: 32px; height: 32px; flex: 0 0 32px;
   display: grid; place-items: center;
   border: 1px solid var(--hairline); border-radius: 3px;
   color: var(--text-main); background: var(--bg-input); cursor: pointer;
@@ -1612,6 +1614,9 @@ body.auth-pending #loading-screen.is-hidden { opacity: 1; visibility: visible; }
   #panel-profile .profile-account > i { width: 34px; height: 34px; flex-basis: 34px; font-size: 16px; }
   #panel-profile .profile-account b { font-size: 12px; }
   #panel-profile .profile-account span { font-size: 10px; }
+  #panel-profile .profile-user-id { width: min(330px, 100%); margin: 0 0 6px; padding: 5px 7px; }
+  #panel-profile .profile-user-id code { max-width: 250px; font-size: 9px; }
+  #panel-profile .profile-copy-uid { width: 28px; height: 28px; flex-basis: 28px; font-size: 11px; }
   #panel-profile .profile-name-field { gap: 4px; margin-bottom: 5px; font-size: 10px; }
   #panel-profile .profile-name-field input { padding: 8px 9px; font-size: 11px; }
   #panel-profile .profile-account-feedback { min-height: 12px; margin-bottom: 5px; font-size: 9px; }

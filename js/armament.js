@@ -66,7 +66,8 @@ window.PVO = window.PVO || {};
       PVO.profile.selectedWeapon = weapon.id;
       PVO.saveProfile();
       PVO.updateMoneyUI();
-      if (PVO.applySelectedVehicle) PVO.applySelectedVehicle();
+      if (PVO.resetMissionForWeaponChange) PVO.resetMissionForWeaponChange();
+      if (PVO.applySelectedVehicle) PVO.applySelectedVehicle(true);
       this.render();
       if (PVO.attachCameraToTurret && PVO.state && PVO.state.onTurret) PVO.attachCameraToTurret();
     },

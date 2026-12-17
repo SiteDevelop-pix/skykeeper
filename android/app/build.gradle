@@ -1,11 +1,18 @@
 apply plugin: 'com.android.application'
 
+import java.util.Properties
+
 def androidxAppCompatVersion = rootProject.ext.androidxAppCompatVersion
 def androidxCoordinatorLayoutVersion = rootProject.ext.androidxCoordinatorLayoutVersion
 def coreSplashScreenVersion = rootProject.ext.coreSplashScreenVersion
 def junitVersion = rootProject.ext.junitVersion
 def androidxJunitVersion = rootProject.ext.androidxJunitVersion
 def androidxEspressoCoreVersion = rootProject.ext.androidxEspressoCoreVersion
+def releaseKeystoreProperties = new Properties()
+def releaseKeystorePropertiesFile = rootProject.file('local.properties')
+if (releaseKeystorePropertiesFile.exists()) {
+    releaseKeystoreProperties.load(new FileInputStream(releaseKeystorePropertiesFile))
+}
 
 android {
     namespace = "com.skykeeper.com"
@@ -22,8 +29,21 @@ android {
             ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
         }
     }
+    signingConfigs {
+        release {
+            if (releaseKeystoreProperties.getProperty('release.storeFile')) {
+                storeFile rootProject.file(releaseKeystoreProperties.getProperty('release.storeFile'))
+                storePassword releaseKeystoreProperties.getProperty('release.storePassword')
+                keyAlias releaseKeystoreProperties.getProperty('release.keyAlias')
+                keyPassword releaseKeystoreProperties.getProperty('release.keyPassword')
+            }
+        }
+    }
     buildTypes {
         release {
+            if (releaseKeystoreProperties.getProperty('release.storeFile')) {
+                signingConfig signingConfigs.release
+            }
             minifyEnabled true
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
         }
