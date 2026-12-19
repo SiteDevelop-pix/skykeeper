@@ -9,6 +9,7 @@ window.PVO = window.PVO || {};
       this.noiseBuf = null;
       this.master = null;
       this.droneChannels = [];
+      this.vehicleEngine = null;
       this.enabled = false;
       this.volume = 1;
       this.reloadAudioFailed = false;
@@ -91,6 +92,32 @@ window.PVO = window.PVO || {};
         osc2.start();
         this.droneChannels.push({ osc, osc2, filter, gain, panner });
       }
+
+      const engineOsc = this.ctx.createOscillator();
+      engineOsc.type = 'sawtooth';
+      engineOsc.frequency.value = 42;
+      const engineOvertone = this.ctx.createOscillator();
+      engineOvertone.type = 'square';
+      engineOvertone.frequency.value = 84;
+      const engineFilter = this.ctx.createBiquadFilter();
+      engineFilter.type = 'lowpass';
+      engineFilter.frequency.value = 210;
+      engineFilter.Q.value = 0.7;
+      const engineGain = this.ctx.createGain();
+      engineGain.gain.value = 0.0001;
+      engineOsc.connect(engineFilter);
+      engineOvertone.connect(engineFilter);
+      engineFilter.connect(engineGain);
+      engineGain.connect(this.master);
+      engineOsc.start();
+      engineOvertone.start();
+      this.vehicleEngine = {
+        oscillator: engineOsc,
+        overtone: engineOvertone,
+        filter: engineFilter,
+        gain: engineGain
+      };
+
       this.enabled = true;
       this.loadExplosionAudio();
     }
@@ -114,6 +141,36 @@ window.PVO = window.PVO || {};
       this.reloadAudio.volume = volume;
       this.zrkAudio.volume = volume;
       this.zrkLockAudio.volume = volume;
+    }
+
+    stopAll() {
+      this.stopZRKLock();
+      [this.reloadAudio, this.zrkAudio, this.zrkLockAudio].forEach(audio => {
+        audio.pause();
+        audio.currentTime = 0;
+      });
+      if (this.ctx) {
+        const now = this.ctx.currentTime;
+        this.droneChannels.forEach(channel => {
+          channel.gain.gain.setTargetAtTime(0.0001, now, 0.02);
+        });
+        if (this.vehicleEngine) {
+          this.vehicleEngine.gain.gain.setTargetAtTime(0.0001, now, 0.02);
+        }
+        if (this.master) this.master.gain.setTargetAtTime(0.0001, now, 0.02);
+      }
+    }
+
+    updateVehicleEngine(isRunning, speed) {
+      if (!this.enabled || !this.ctx || !this.vehicleEngine) return;
+      const now = this.ctx.currentTime;
+      const speedRatio = THREE.MathUtils.clamp(Math.abs(speed) / 17, 0, 1);
+      const baseFrequency = 42 + speedRatio * 34;
+      this.vehicleEngine.oscillator.frequency.setTargetAtTime(baseFrequency, now, 0.12);
+      this.vehicleEngine.overtone.frequency.setTargetAtTime(baseFrequency * 2, now, 0.12);
+      this.vehicleEngine.filter.frequency.setTargetAtTime(210 + speedRatio * 320, now, 0.14);
+      const gain = isRunning ? 0.035 + speedRatio * 0.025 : 0.0001;
+      this.vehicleEngine.gain.gain.setTargetAtTime(gain, now, 0.14);
     }
 
     playShot(barrelIdx) {
@@ -142,6 +199,41 @@ window.PVO = window.PVO || {};
       osc.start(now); osc.stop(now + 0.13);
     }
 
+    playZu23Shot() {
+      if (!this.enabled || !this.ctx || !this.master) return;
+      const now = this.ctx.currentTime;
+      const duration = 0.22;
+      const buffer = this.ctx.createBuffer(1, Math.floor(this.ctx.sampleRate * duration), this.ctx.sampleRate);
+      const data = buffer.getChannelData(0);
+      for (let i = 0; i < data.length; i++) {
+        data[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / data.length, 1.55);
+      }
+
+      const noise = this.ctx.createBufferSource();
+      noise.buffer = buffer;
+      const filter = this.ctx.createBiquadFilter();
+      filter.type = 'bandpass';
+      filter.frequency.setValueAtTime(520, now);
+      filter.frequency.exponentialRampToValueAtTime(140, now + duration);
+      filter.Q.value = 0.65;
+      const gain = this.ctx.createGain();
+      gain.gain.setValueAtTime(0.48, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+      noise.connect(filter).connect(gain).connect(this.master);
+      noise.start(now);
+
+      const thump = this.ctx.createOscillator();
+      const thumpGain = this.ctx.createGain();
+      thump.type = 'triangle';
+      thump.frequency.setValueAtTime(115, now);
+      thump.frequency.exponentialRampToValueAtTime(36, now + 0.12);
+      thumpGain.gain.setValueAtTime(0.42, now);
+      thumpGain.gain.exponentialRampToValueAtTime(0.001, now + 0.14);
+      thump.connect(thumpGain).connect(this.master);
+      thump.start(now);
+      thump.stop(now + 0.15);
+    }
+
     playZRKLaunch() {
       if (!this.enabled || this.volume === 0 || this.zrkAudioFailed) return;
       const audio = this.zrkAudio.cloneNode();
@@ -150,6 +242,39 @@ window.PVO = window.PVO || {};
       if (playback) playback.catch(error => {
         console.error('Unable to play ZRK launch audio:', error);
       });
+    }
+
+    playStrelaLaunch() {
+      if (!this.enabled || this.volume === 0 || !this.ctx || !this.master) return;
+      const now = this.ctx.currentTime;
+      const duration = 1.6;
+      const noise = this.ctx.createBufferSource();
+      noise.buffer = this.noiseBuf;
+      const filter = this.ctx.createBiquadFilter();
+      filter.type = 'bandpass';
+      filter.frequency.setValueAtTime(620, now);
+      filter.frequency.exponentialRampToValueAtTime(160, now + duration);
+      filter.Q.value = 0.7;
+      const gain = this.ctx.createGain();
+      gain.gain.setValueAtTime(0.01, now);
+      gain.gain.linearRampToValueAtTime(0.45, now + 0.04);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+      noise.connect(filter);
+      filter.connect(gain);
+      gain.connect(this.master);
+      noise.start(now, Math.random() * 0.5, duration);
+
+      const thump = this.ctx.createOscillator();
+      const thumpGain = this.ctx.createGain();
+      thump.type = 'triangle';
+      thump.frequency.setValueAtTime(125, now);
+      thump.frequency.exponentialRampToValueAtTime(34, now + 0.25);
+      thumpGain.gain.setValueAtTime(0.45, now);
+      thumpGain.gain.exponentialRampToValueAtTime(0.001, now + 0.28);
+      thump.connect(thumpGain);
+      thumpGain.connect(this.master);
+      thump.start(now);
+      thump.stop(now + 0.29);
     }
 
     playZRKLock() {
@@ -207,6 +332,25 @@ window.PVO = window.PVO || {};
       g.gain.exponentialRampToValueAtTime(0.001, now + 0.07);
       osc.connect(g); g.connect(this.master);
       osc.start(now); osc.stop(now + 0.08);
+    }
+
+    playVipPurchase() {
+      if (!this.enabled || this.volume === 0 || !this.ctx || !this.master) return;
+      const now = this.ctx.currentTime;
+      [523.25, 659.25, 783.99, 1046.5].forEach((frequency, index) => {
+        const start = now + index * 0.11;
+        const oscillator = this.ctx.createOscillator();
+        oscillator.type = 'sine';
+        oscillator.frequency.setValueAtTime(frequency, start);
+        const gain = this.ctx.createGain();
+        gain.gain.setValueAtTime(0.0001, start);
+        gain.gain.linearRampToValueAtTime(0.24, start + 0.02);
+        gain.gain.exponentialRampToValueAtTime(0.001, start + 0.42);
+        oscillator.connect(gain);
+        gain.connect(this.master);
+        oscillator.start(start);
+        oscillator.stop(start + 0.43);
+      });
     }
 
     playExplosion(distance) {

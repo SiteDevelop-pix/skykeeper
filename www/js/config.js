@@ -15,6 +15,7 @@ window.PVO = window.PVO || {};
     ownedWeapons: ['machinegun'],
     ammoStock: {},
     zrkRocketStock: 0,
+    strela10RocketStock: 0,
     selectedAmmoType: '12-7x108',
     settings: {
       sensitivity: 1.0,
@@ -43,6 +44,8 @@ window.PVO = window.PVO || {};
       const savedZrkRocketStock = Number.isSafeInteger(parsed.zrkRocketStock) && parsed.zrkRocketStock > 0
         ? parsed.zrkRocketStock
         : 0;
+      const savedStrela10RocketStock = Number.isSafeInteger(parsed.strela10RocketStock) &&
+        parsed.strela10RocketStock > 0 ? parsed.strela10RocketStock : 0;
       if (!['ru', 'ua', 'en'].includes(settings.language)) settings.language = defaultProfile.settings.language;
       if (!['easy', 'medium', 'hard', 'dangerous'].includes(settings.difficulty)) settings.difficulty = defaultProfile.settings.difficulty;
       return {
@@ -56,6 +59,7 @@ window.PVO = window.PVO || {};
         ownedWeapons: Array.isArray(parsed.ownedWeapons) ? parsed.ownedWeapons : ['machinegun'],
         ammoStock: savedAmmoStock,
         zrkRocketStock: savedZrkRocketStock,
+        strela10RocketStock: savedStrela10RocketStock,
         selectedAmmoType: typeof parsed.selectedAmmoType === 'string' ? parsed.selectedAmmoType : defaultProfile.selectedAmmoType,
         settings
       };
@@ -65,6 +69,9 @@ window.PVO = window.PVO || {};
   }
 
   PVO.profile = loadProfile();
+  PVO.createDefaultProfile = function () {
+    return JSON.parse(JSON.stringify(defaultProfile));
+  };
 
   const translations = {
     ru: {
@@ -80,6 +87,8 @@ window.PVO = window.PVO || {};
       hangarKicker: 'АВТОПАРК ПВО',
       garagePrevious: 'Предыдущий автомобиль',
       garageNext: 'Следующий автомобиль',
+      vehicleRare: 'РЕДКАЯ ТЕХНИКА',
+      vehiclePlaceholder: 'МОДЕЛЬ ГОТОВИТСЯ',
       armament: 'Вооружение',
       armamentTitle: 'ВООРУЖЕНИЕ',
       armamentKicker: 'СИСТЕМЫ ПВО',
@@ -87,14 +96,20 @@ window.PVO = window.PVO || {};
       armamentNext: 'Следующее вооружение',
       armamentFree: 'Установлено бесплатно',
       armamentSelect: 'Выбрать',
-      armamentSelected: 'Выбрать',
+      armamentSelected: 'Выбрано',
       armamentBuy: 'Купить',
       armamentNeedFunds: 'Недостаточно денег',
       armamentUnavailable: 'Недоступно во время смены',
+      armamentBuiltIn: 'ВСТРОЕНО',
       weaponMachinegunName: 'Пулемёт ДШК',
       weaponMachinegunDescription: 'Надёжное штатное вооружение для точной очереди по воздушным целям.',
+      weaponMachinegun2Name: 'ЗУ-23-2',
+      weaponMachinegun2Description: 'Спаренная 23-мм установка: два одновременных выстрела и лента на 200 патронов. Устанавливается на любой пикап.',
       weaponZrkName: 'ЗРК-2М',
       weaponZrkDescription: 'Компактная игровая ракетная установка без радара. Две ракеты запускаются по одной; цель нужно захватить в квадратном прицеле.',
+      weaponStrelaBuiltInName: 'Встроенный ЗРК Стрела-10',
+      weaponStrelaBuiltInDescription: 'Пусковая установка встроена в машину: четыре готовые ракеты 9М37М, захват цели в квадратном прицеле и перезарядка за 10 секунд при наличии запаса. Отдельное вооружение установить нельзя.',
+      weaponStrelaBuiltInPrice: 'Входит в комплект Стрелы-10',
       zrkLockPercent: 'ЗАХВАТ {progress}%',
       zrkAimAtTarget: 'НАВЕДИТЕ НА ЦЕЛЬ',
       zrkOutOfRange: 'ЦЕЛЬ СЛИШКОМ ДАЛЕКО!',
@@ -102,11 +117,11 @@ window.PVO = window.PVO || {};
       zrkAmmoLabel: 'РАКЕТЫ',
       zrkAmmoOut: 'РАКЕТЫ ЗАКОНЧИЛИСЬ',
       zrkReloadCountdown: '{seconds}с',
-      zrkReloadPrompt: 'R — ПЕРЕЗАРЯДИТЬ',
+      zrkReloadPrompt: 'R: ПЕРЕЗАРЯДИТЬ',
       zrkTouchReloadPrompt: 'НАЖМИТЕ ПЕРЕЗАРЯДКУ',
       zrkLaunch: 'ПУСК',
-      zrkControlsHint: 'Держите цель внутри квадрата до зелёного захвата · ЛКМ — пуск · R — перезарядка.',
-      zrkTouchControlsHint: 'Держите цель в квадрате до зелёного захвата · нажмите «Пуск» или перезарядку.',
+      zrkControlsHint: 'Захват: держите цель в рамке до зелёного · ЛКМ: пуск · R: перезарядка',
+      zrkTouchControlsHint: 'Захват: держите цель в рамке · пуск и перезарядка: экранные кнопки',
       shopUpgrades: 'Улучшения',
       shopConsumables: 'Расходники',
       shopVehicles: 'Авто',
@@ -116,6 +131,7 @@ window.PVO = window.PVO || {};
       vehicleChosen: 'Выбрано',
       vehicleOwned: 'Приобретено',
       vehicleSoon: 'Скоро в продаже',
+      vipOwned: 'Стрела-10 разблокирована.',
       quests: 'Квесты',
       questDaily: 'Ежедневные',
       questWeekly: 'Еженедельные',
@@ -128,7 +144,6 @@ window.PVO = window.PVO || {};
       questEarnings: 'Заработать ${goal}',
       questMissions: 'Начать {goal} смен',
       questAttack: 'Сбить {goal} атакующих целей',
-      questPurchases: 'Купить {goal} улучшений',
       ammoSelectionTitle: 'ВЫБОР БОЕПРИПАСОВ',
       ammoSelectionHint: 'Выберите тип боеприпаса для смены',
       ammoOpenShop: 'К боеприпасам',
@@ -150,11 +165,23 @@ window.PVO = window.PVO || {};
       zrkRocketName: 'Ракета ЗРК-2М',
       zrkRocketQuantity: 'Количество ракет к покупке',
       zrkRocketFreeNote: '2 ракеты выдаются бесплатно на каждую смену; купленные ракеты идут дополнительно.',
+      strela10RocketName: 'Ракета 9М37М «Стрела-10»',
+      strela10RocketFreeNote: '4 ракеты уже установлены на каждую смену; купленные ракеты идут дополнительно.',
       profile: 'Профиль',
       settings: 'Настройки',
       supportProject: 'Поддержать проект',
       supportTitle: 'Поддержка проекта ↓',
       supportDescription: 'Проект полностью разрабатывается в одиночку. Чтобы помочь его развитию — улучшать игровые системы, добавлять воздушные цели и системы ПВО, повышать реалистичность и выпускать плановые обновления почти каждый день — вы можете пожертвовать любую комфортную сумму в банку:',
+      vipBuy: 'Купить',
+      vipWarningTitle: 'Важно перед оплатой!',
+      vipWarningText: 'Сумма и комментарий уже заполнены автоматически для выдачи вашей награды. Ничего в них не меняйте и не удаляйте, иначе оплата не привяжется к аккаунту. Просто оплатите.',
+      vipWarningOk: 'ОК',
+      vipWaiting: 'Подождите еще немного...',
+      vipCancel: 'Отмена',
+      vipActivated: 'Спасибо за покупку! Вам выдана "Стрела-10".',
+      vipLoginRequired: 'Войдите в аккаунт, чтобы купить VIP.',
+      vipPopupBlocked: 'Браузер заблокировал окно оплаты. Разрешите всплывающие окна и попробуйте снова.',
+      vipStatusError: 'Не удалось проверить статус VIP. Попробуйте обновить страницу.',
       donate: 'Пожертвовать',
       donorListEmpty: 'Тут будут отображаться люди, которые сделали свой вклад',
       placeFirst: '1 место',
@@ -175,6 +202,19 @@ window.PVO = window.PVO || {};
       distanceMedium: '1500 м',
       distanceFar: '2200 м',
       invertY: 'Инверсия оси Y',
+      touchLayout: 'Настроить кнопки управления',
+      touchLayoutTitle: 'РАСКЛАДКА КНОПОК',
+      touchLayoutHint: 'Выберите режим, перетаскивайте кнопки и меняйте размер выбранной кнопки.',
+      touchLayoutModesLabel: 'Режим управления',
+      touchLayoutWalk: 'Пешком',
+      touchLayoutVehicle: 'Автомобиль',
+      touchLayoutHide: 'Скрыть панель настройки',
+      touchLayoutShow: 'Показать панель настройки',
+      touchLayoutSize: 'Размер',
+      touchLayoutCancel: 'Отмена',
+      touchLayoutReset: 'По умолчанию',
+      touchLayoutSave: 'Сохранить',
+      touchLayoutSaveError: 'Не удалось сохранить раскладку. Проверьте настройки браузера.',
       language: 'Язык',
       languageUa: 'Українська',
       languageRu: 'Русский',
@@ -183,7 +223,6 @@ window.PVO = window.PVO || {};
       profileTitle: 'ПРОФИЛЬ',
       profileKills: 'Сбито целей',
       profileBalance: 'Баланс',
-      profileUpgrades: 'Улучшения',
       shiftEndTitle: 'Итоги смены',
       shiftEndKills: 'Сбито воздушных целей:',
       shiftEndWaves: 'Пройдено волн:',
@@ -218,6 +257,7 @@ window.PVO = window.PVO || {};
       authErrorPopupClosed: 'Вход отменён.',
       authErrorRate: 'Слишком много попыток. Попробуйте позже.',
       authErrorGeneric: 'Не удалось выполнить вход. Попробуйте ещё раз.',
+      authSignOutError: 'Не удалось выйти из аккаунта. Попробуйте ещё раз.',
       profileDisplayName: 'Имя в игре',
       profileSaveName: 'Сохранить имя',
       profileNameSaved: 'Имя сохранено.',
@@ -231,14 +271,21 @@ window.PVO = window.PVO || {};
       ammo: 'ЗАЛПЫ',
       ammoCount: '{current}/{total}',
       controlsButton: 'Управление',
-      controls1: 'Мышь — прицел · ЛКМ — огонь · ПКМ — зум',
-      controls2: 'E / F — турель · WASD — ходьба · R — перезарядка · ESC — меню',
-      controlsCaption: 'УПРАВЛЕНИЕ · ПРОБЕЛ / КНОПКА — СКРЫТЬ',
-      touchControls1: 'Свайп — прицел · удерживать «Огонь» — стрелять',
-      touchControls2: 'Стик — ходьба · E / F — турель · R — перезарядка',
+      controls1: 'Мышь: прицел · ЛКМ / пробел: огонь · ПКМ: зум',
+      controls2: 'WASD: движение · E/F: турель · G: пикап · R: перезарядка · Esc: меню',
+      controlsCaption: 'УПРАВЛЕНИЕ · ПРОБЕЛ/КНОПКА: СКРЫТЬ',
+      touchControls1: 'Свайп: прицел · Огонь: удерживать',
+      touchControls2: 'Стик: ходьба · Прыжок рядом · Машина: газ, тормоз; удерживайте тормоз после остановки для заднего хода · E/F: турель · R: перезарядка',
       touchFire: 'ОГОНЬ',
       touchInteract: 'Занять или покинуть турель',
+      touchDriveEnter: 'Сесть за руль пикапа',
+      touchDriveExit: 'Выйти из пикапа',
+      touchVehicleControls: 'Управление машиной',
+      touchSteering: 'Руль',
+      touchAccelerate: 'ГАЗ',
+      touchBrake: 'ТОРМОЗ/НАЗАД',
       touchReload: 'Перезарядка',
+      touchJump: 'Прыжок',
       touchZoom: 'Удерживать для увеличения',
       touchPause: 'Пауза',
       buy: 'КУПИТЬ ${price}',
@@ -255,12 +302,17 @@ window.PVO = window.PVO || {};
       waveFound: 'ВОЛНА {wave} — ОБНАРУЖЕНЫ ЦЕЛИ',
       reloadHint: 'ПЕРЕЗАРЯДКА / ОХЛАЖДЕНИЕ...',
       overheatedHint: 'ПЕРЕГРЕВ! НАЖМИТЕ [R]',
-      walkingHint: 'ВЫ ВНЕ ТУРЕЛИ — ПОДОЙДИТЕ И НАЖМИТЕ [E]',
+      walkingHint: 'E: занять турель',
+      drivingHint: 'W/S газ · A/D руль · G выйти',
+      speedometerLabel: 'Скорость',
+      speedometerUnit: 'км/ч',
+      vehicleEnterHint: 'G: сесть · E: турель',
       lowAmmoHint: 'МАЛО БОЕПРИПАСОВ [R]',
       interactHint: 'НАЖМИТЕ [E] ЧТОБЫ ЗАНЯТЬ МЕСТО У ПУЛЕМЁТА',
       injured: 'ВЫ РАНЕНЫ',
       deathMessage: 'Вы погибли, защищая мирное небо.',
       ammoDepletedMessage: 'У вас закончились патроны :(',
+      vehicleDrownedMessage: 'Транспорт утонул.',
       deathMenu: 'В меню',
       north: 'С',
       northEast: 'СВ',
@@ -270,10 +322,10 @@ window.PVO = window.PVO || {};
       southWest: 'ЮЗ',
       west: 'З',
       northWest: 'СЗ',
-      itemBeltName: 'Расширенная лента (300 патр.)',
-      itemBeltDesc: 'Лента на 300 патронов и дополнительно 50 патронов на смену.',
-      itemBelt400Name: 'Удлинённая лента (400)',
-      itemBelt400Desc: 'Лента на 400 патронов и дополнительно 100 патронов на смену.',
+      itemBeltName: 'Доп. боезапас (+50)',
+      itemBeltDesc: 'Даёт 50 дополнительных патронов выбранного типа на смену. Вместимость ленты зависит от установленного пулемёта.',
+      itemBelt400Name: 'Доп. боезапас (+100)',
+      itemBelt400Desc: 'Даёт 100 дополнительных патронов выбранного типа на смену. Вместимость ленты зависит от установленного пулемёта.',
       itemCoolingName: 'Усиленный кожух охлаждения',
       itemCoolingDesc: 'Снижает нагрев на 35% и ускоряет остывание стволов.',
       itemCoolingProName: 'Улучшенная система охлаждения',
@@ -302,6 +354,8 @@ window.PVO = window.PVO || {};
       hangarKicker: 'АВТОПАРК ППО',
       garagePrevious: 'Попередній автомобіль',
       garageNext: 'Наступний автомобіль',
+      vehicleRare: 'РІДКІСНА ТЕХНІКА',
+      vehiclePlaceholder: 'МОДЕЛЬ ГОТУЄТЬСЯ',
       armament: 'Озброєння',
       armamentTitle: 'ОЗБРОЄННЯ',
       armamentKicker: 'СИСТЕМИ ППО',
@@ -309,14 +363,20 @@ window.PVO = window.PVO || {};
       armamentNext: 'Наступне озброєння',
       armamentFree: 'Встановлено безкоштовно',
       armamentSelect: 'Обрати',
-      armamentSelected: 'Обрати',
+      armamentSelected: 'Обрано',
       armamentBuy: 'Купити',
       armamentNeedFunds: 'Недостатньо коштів',
       armamentUnavailable: 'Недоступно під час зміни',
+      armamentBuiltIn: 'ВБУДОВАНО',
       weaponMachinegunName: 'Кулемет ДШК',
       weaponMachinegunDescription: 'Надійне штатне озброєння для точних черг по повітряних цілях.',
+      weaponMachinegun2Name: 'ЗУ-23-2',
+      weaponMachinegun2Description: 'Спарена 23-мм установка: два одночасні постріли та стрічка на 200 набоїв. Встановлюється на будь-який пікап.',
       weaponZrkName: 'ЗРК-2М',
       weaponZrkDescription: 'Компактна ігрова ракетна установка без радара. Дві ракети запускаються по одній; ціль потрібно захопити у квадратному прицілі.',
+      weaponStrelaBuiltInName: 'Вбудований ЗРК Стріла-10',
+      weaponStrelaBuiltInDescription: 'Пускова установка вбудована в машину: чотири готові ракети 9М37М, захоплення цілі у квадратному прицілі та перезаряджання за 10 секунд за наявності запасу. Окреме озброєння встановити не можна.',
+      weaponStrelaBuiltInPrice: 'У комплекті зі Стрілою-10',
       zrkLockPercent: 'ЗАХОПЛЕННЯ {progress}%',
       zrkAimAtTarget: 'НАВЕДІТЬ НА ЦІЛЬ',
       zrkOutOfRange: 'ЦІЛЬ ЗАНАДТО ДАЛЕКО!',
@@ -324,11 +384,11 @@ window.PVO = window.PVO || {};
       zrkAmmoLabel: 'РАКЕТИ',
       zrkAmmoOut: 'РАКЕТИ ЗАКІНЧИЛИСЯ',
       zrkReloadCountdown: '{seconds} с',
-      zrkReloadPrompt: 'R — ПЕРЕЗАРЯДИТИ',
+      zrkReloadPrompt: 'R: ПЕРЕЗАРЯДИТИ',
       zrkTouchReloadPrompt: 'НАТИСНІТЬ ПЕРЕЗАРЯДЖАННЯ',
       zrkLaunch: 'ПУСК',
-      zrkControlsHint: 'Тримайте ціль у квадраті до зеленого захоплення · ЛКМ — пуск · R — перезаряджання.',
-      zrkTouchControlsHint: 'Тримайте ціль у квадраті до зеленого захоплення · натисніть «Пуск» або перезаряджання.',
+      zrkControlsHint: 'Захоплення: тримайте ціль у рамці до зеленого · ЛКМ: пуск · R: перезаряджання',
+      zrkTouchControlsHint: 'Захоплення: тримайте ціль у рамці · пуск і перезаряджання: кнопки на екрані',
       shopUpgrades: 'Поліпшення',
       shopConsumables: 'Витратні матеріали',
       shopVehicles: 'Авто',
@@ -338,6 +398,7 @@ window.PVO = window.PVO || {};
       vehicleChosen: 'Обрано',
       vehicleOwned: 'Придбано',
       vehicleSoon: 'Невдовзі у продажі',
+      vipOwned: 'Стрілу-10 розблоковано.',
       quests: 'Завдання',
       questDaily: 'Щоденні',
       questWeekly: 'Щотижневі',
@@ -350,7 +411,6 @@ window.PVO = window.PVO || {};
       questEarnings: 'Заробити ${goal}',
       questMissions: 'Почати {goal} змін',
       questAttack: 'Збити {goal} цілей, що атакують',
-      questPurchases: 'Купити {goal} поліпшень',
       ammoSelectionTitle: 'ВИБІР БОЄПРИПАСІВ',
       ammoSelectionHint: 'Оберіть тип боєприпасів для зміни',
       ammoOpenShop: 'До боєприпасів',
@@ -372,11 +432,23 @@ window.PVO = window.PVO || {};
       zrkRocketName: 'Ракета ЗРК-2М',
       zrkRocketQuantity: 'Кількість ракет до купівлі',
       zrkRocketFreeNote: '2 ракети надаються безкоштовно на кожну зміну; придбані ракети додаються зверху.',
+      strela10RocketName: 'Ракета 9М37М «Стріла-10»',
+      strela10RocketFreeNote: '4 ракети вже встановлені на кожну зміну; придбані ракети додаються зверху.',
       profile: 'Профіль',
       settings: 'Налаштування',
       supportProject: 'Підтримати проєкт',
       supportTitle: 'Підтримка проєкту ↓',
       supportDescription: 'Проєкт повністю розробляється самостійно. Щоб допомогти його розвитку — покращувати ігрові системи, додавати повітряні цілі та системи ППО, підвищувати реалістичність і випускати планові оновлення майже щодня — ви можете пожертвувати будь-яку комфортну суму в банку:',
+      vipBuy: 'Купити',
+      vipWarningTitle: 'Важливо перед оплатою!',
+      vipWarningText: 'Сума й коментар уже заполнені автоматично для видачі вашої нагороди. Нічого не змінюйте і не видаляйте, інакше оплату не привʼяжеться до акаунта. Просто оплатіть.',
+      vipWarningOk: 'ОК',
+      vipWaiting: 'Зачекайте ще трохи...',
+      vipCancel: 'Скасувати',
+      vipActivated: 'Дякуємо за покупку! Вам видано "Стріла-10".',
+      vipLoginRequired: 'Увійдіть в акаунт, щоб придбати VIP.',
+      vipPopupBlocked: 'Браузер заблокував вікно оплати. Дозвольте спливні вікна й спробуйте ще раз.',
+      vipStatusError: 'Не вдалося перевірити статус VIP. Спробуйте оновити сторінку.',
       donate: 'Зробити внесок',
       donorListEmpty: 'Тут відображатимуться люди, які зробили свій внесок',
       placeFirst: '1 місце',
@@ -397,6 +469,19 @@ window.PVO = window.PVO || {};
       distanceMedium: '1500 м',
       distanceFar: '2200 м',
       invertY: 'Інверсія осі Y',
+      touchLayout: 'Налаштувати кнопки керування',
+      touchLayoutTitle: 'РОЗТАШУВАННЯ КНОПОК',
+      touchLayoutHint: 'Виберіть режим, перетягуйте кнопки та змінюйте розмір вибраної кнопки.',
+      touchLayoutModesLabel: 'Режим керування',
+      touchLayoutWalk: 'Пішки',
+      touchLayoutVehicle: 'Автомобіль',
+      touchLayoutHide: 'Сховати панель налаштування',
+      touchLayoutShow: 'Показати панель налаштування',
+      touchLayoutSize: 'Розмір',
+      touchLayoutCancel: 'Скасувати',
+      touchLayoutReset: 'За замовчуванням',
+      touchLayoutSave: 'Зберегти',
+      touchLayoutSaveError: 'Не вдалося зберегти розташування. Перевірте налаштування браузера.',
       language: 'Мова',
       languageUa: 'Українська',
       languageRu: 'Російська',
@@ -405,7 +490,6 @@ window.PVO = window.PVO || {};
       profileTitle: 'ПРОФІЛЬ',
       profileKills: 'Збито цілей',
       profileBalance: 'Баланс',
-      profileUpgrades: 'Поліпшення',
 
       shiftEndTitle: 'Підсумки зміни',
       shiftEndKills: 'Збито повітряних цілей:',
@@ -441,6 +525,7 @@ window.PVO = window.PVO || {};
       authErrorPopupClosed: 'Вхід скасовано.',
       authErrorRate: 'Забагато спроб. Спробуйте пізніше.',
       authErrorGeneric: 'Не вдалося увійти. Спробуйте ще раз.',
+      authSignOutError: 'Не вдалося вийти з акаунта. Спробуйте ще раз.',
       profileDisplayName: 'Ім’я у грі',
       profileSaveName: 'Зберегти ім’я',
       profileNameSaved: 'Ім’я збережено.',
@@ -454,14 +539,21 @@ window.PVO = window.PVO || {};
       ammo: 'ЗАЛПИ',
       ammoCount: '{current}/{total}',
       controlsButton: 'Керування',
-      controls1: 'МИША — огляд / наведення · ЛКМ — вогонь · ПКМ — зум',
-      controls2: 'E / F — турель · WASD — рух · R — перезаряджання · ESC — меню',
-      controlsCaption: 'КЕРУВАННЯ · ПРОБІЛ / КНОПКА — СХОВАТИ',
-      touchControls1: 'Свайп — приціл · утримувати «Вогонь» — стріляти',
-      touchControls2: 'Джойстик — рух · E / F — турель · R — перезаряджання',
+      controls1: 'Миша: приціл · ЛКМ / пробіл: вогонь · ПКМ: зум',
+      controls2: 'WASD: рух · E/F: турель · G: пікап · R: перезаряджання · Esc: меню',
+      controlsCaption: 'КЕРУВАННЯ · ПРОБІЛ/КНОПКА: СХОВАТИ',
+      touchControls1: 'Свайп: приціл · Вогонь: утримуйте',
+      touchControls2: 'Джойстик: рух · Стрибок поруч · Авто: газ, гальмо; утримуйте гальмо після зупинки для заднього ходу · E/F: турель · R: перезаряджання',
       touchFire: 'ВОГОНЬ',
       touchInteract: 'Зайняти або залишити турель',
+      touchDriveEnter: 'Сісти за кермо пікапа',
+      touchDriveExit: 'Вийти з пікапа',
+      touchVehicleControls: 'Керування машиною',
+      touchSteering: 'Кермо',
+      touchAccelerate: 'ГАЗ',
+      touchBrake: 'ГАЛЬМО/НАЗАД',
       touchReload: 'Перезаряджання',
+      touchJump: 'Стрибок',
       touchZoom: 'Утримувати для збільшення',
       touchPause: 'Пауза',
       buy: 'КУПИТИ ${price}',
@@ -478,12 +570,17 @@ window.PVO = window.PVO || {};
       waveFound: 'ХВИЛЯ {wave} — ВИЯВЛЕНО ЦІЛІ',
       reloadHint: 'ПЕРЕЗАРЯДЖАННЯ / ОХОЛОДЖЕННЯ...',
       overheatedHint: 'ПЕРЕГРІВ! НАТИСНІТЬ [R]',
-      walkingHint: 'ВИ ПОЗА ТУРЕЛЛЮ — ПІДІЙДІТЬ І НАТИСНІТЬ [E]',
+      walkingHint: 'E: зайняти турель',
+      drivingHint: 'W/S газ · A/D кермо · G вийти',
+      speedometerLabel: 'Швидкість',
+      speedometerUnit: 'км/год',
+      vehicleEnterHint: 'G: сісти · E: турель',
       lowAmmoHint: 'МАЛО БОЄПРИПАСІВ [R]',
       interactHint: 'НАТИСНІТЬ [E], ЩОБ ЗАЙНЯТИ МІСЦЕ БІЛЯ КУЛЕМЕТА',
       injured: 'ВАС ПОРАНЕНО',
       deathMessage: 'Ви загинули, захищаючи мирне небо.',
       ammoDepletedMessage: 'У вас закінчилися набої :(',
+      vehicleDrownedMessage: 'Транспорт потонув.',
       deathMenu: 'До меню',
       north: 'Пн',
       northEast: 'ПнСх',
@@ -493,10 +590,10 @@ window.PVO = window.PVO || {};
       southWest: 'ПдЗх',
       west: 'Зх',
       northWest: 'ПнЗх',
-      itemBeltName: 'Розширена стрічка (300 патр.)',
-      itemBeltDesc: 'Стрічка на 300 набоїв і додатково 50 набоїв на зміну.',
-      itemBelt400Name: 'Подовжена стрічка (400)',
-      itemBelt400Desc: 'Стрічка на 400 набоїв і додатково 100 набоїв на зміну.',
+      itemBeltName: 'Додатковий боєзапас (+50)',
+      itemBeltDesc: 'Дає 50 додаткових набоїв обраного типу на зміну. Місткість стрічки залежить від установленого кулемета.',
+      itemBelt400Name: 'Додатковий боєзапас (+100)',
+      itemBelt400Desc: 'Дає 100 додаткових набоїв обраного типу на зміну. Місткість стрічки залежить від установленого кулемета.',
       itemCoolingName: 'Посилений кожух охолодження',
       itemCoolingDesc: 'Зменшує нагрів на 35% і прискорює охолодження стволів.',
       itemCoolingProName: 'Покращена система охолодження',
@@ -525,6 +622,8 @@ window.PVO = window.PVO || {};
       hangarKicker: 'AIR DEFENSE MOTOR POOL',
       garagePrevious: 'Previous vehicle',
       garageNext: 'Next vehicle',
+      vehicleRare: 'RARE VEHICLE',
+      vehiclePlaceholder: 'MODEL IN DEVELOPMENT',
       armament: 'Armament',
       armamentTitle: 'ARMAMENT',
       armamentKicker: 'AIR DEFENSE SYSTEMS',
@@ -532,14 +631,20 @@ window.PVO = window.PVO || {};
       armamentNext: 'Next weapon',
       armamentFree: 'Included',
       armamentSelect: 'Equip',
-      armamentSelected: 'Equip',
+      armamentSelected: 'Selected',
       armamentBuy: 'Purchase',
       armamentNeedFunds: 'Not enough funds',
       armamentUnavailable: 'Unavailable during a shift',
+      armamentBuiltIn: 'BUILT IN',
       weaponMachinegunName: 'DShK machine gun',
       weaponMachinegunDescription: 'Standard weapon for controlled bursts against airborne targets.',
+      weaponMachinegun2Name: 'ZU-23-2',
+      weaponMachinegun2Description: 'Twin 23 mm mount with simultaneous shots and a 200-round belt. Fits any pickup.',
       weaponZrkName: 'ZRK-2M',
       weaponZrkDescription: 'Compact arcade launcher without radar. Two rockets fire one at a time after a target locks inside the square sight.',
+      weaponStrelaBuiltInName: 'Built-in Strela-10 SAM',
+      weaponStrelaBuiltInDescription: 'The launcher is built into the vehicle: four ready 9M37M missiles, square-sight target lock, and a 10-second reload when reserve missiles are available. Separate weapons cannot be installed.',
+      weaponStrelaBuiltInPrice: 'Included with Strela-10',
       zrkLockPercent: 'LOCK {progress}%',
       zrkAimAtTarget: 'AIM AT TARGET',
       zrkOutOfRange: 'TARGET TOO FAR!',
@@ -547,11 +652,11 @@ window.PVO = window.PVO || {};
       zrkAmmoLabel: 'ROCKETS',
       zrkAmmoOut: 'OUT OF ROCKETS',
       zrkReloadCountdown: '{seconds}s',
-      zrkReloadPrompt: 'R — RELOAD',
+      zrkReloadPrompt: 'R: RELOAD',
       zrkTouchReloadPrompt: 'TAP RELOAD',
       zrkLaunch: 'LAUNCH',
-      zrkControlsHint: 'Hold target in the square until green · LMB launches · R reloads.',
-      zrkTouchControlsHint: 'Hold target in the square until green · tap Launch or Reload.',
+      zrkControlsHint: 'Lock: hold target in square until green · LMB: launch · R: reload',
+      zrkTouchControlsHint: 'Lock: hold target in square · launch and reload: on-screen buttons',
       shopUpgrades: 'Upgrades',
       shopConsumables: 'Supplies',
       shopVehicles: 'Vehicles',
@@ -561,6 +666,7 @@ window.PVO = window.PVO || {};
       vehicleChosen: 'Selected',
       vehicleOwned: 'Owned',
       vehicleSoon: 'Coming soon',
+      vipOwned: 'Strela-10 unlocked.',
       quests: 'Quests',
       questDaily: 'Daily',
       questWeekly: 'Weekly',
@@ -573,7 +679,6 @@ window.PVO = window.PVO || {};
       questEarnings: 'Earn ${goal}',
       questMissions: 'Start {goal} shifts',
       questAttack: 'Destroy {goal} attacking targets',
-      questPurchases: 'Buy {goal} upgrades',
       ammoSelectionTitle: 'SELECT AMMUNITION',
       ammoSelectionHint: 'Choose ammunition for this shift',
       ammoOpenShop: 'Open ammunition shop',
@@ -595,11 +700,23 @@ window.PVO = window.PVO || {};
       zrkRocketName: 'ZRK-2M rocket',
       zrkRocketQuantity: 'Rocket quantity to buy',
       zrkRocketFreeNote: '2 rockets are supplied free each shift; purchased rockets are extra.',
+      strela10RocketName: '9M37M Strela-10 missile',
+      strela10RocketFreeNote: 'Four missiles are loaded for each shift; purchased missiles are extra.',
       profile: 'Profile',
       settings: 'Settings',
       supportProject: 'Support project',
       supportTitle: 'Support the project ↓',
       supportDescription: 'This project is developed entirely by one person. To help it grow—with gameplay improvements, new aerial targets and air-defense systems, greater realism, and planned updates almost every day—you can donate any amount you are comfortable with to the jar:',
+      vipBuy: 'Buy',
+      vipWarningTitle: 'Important before payment!',
+      vipWarningText: 'The amount and comment are filled automatically for your reward. Do not change or delete them, or the payment will not be linked to your account. Just complete the payment.',
+      vipWarningOk: 'OK',
+      vipWaiting: 'Please wait a little longer...',
+      vipCancel: 'Cancel',
+      vipActivated: 'Thanks for your purchase! You received "Strela-10".',
+      vipLoginRequired: 'Sign in to purchase VIP.',
+      vipPopupBlocked: 'Your browser blocked the payment window. Allow pop-ups and try again.',
+      vipStatusError: 'Could not check VIP status. Please refresh the page.',
       donate: 'Donate',
       donorListEmpty: 'This is where people who have supported the project will be featured',
       placeFirst: '1st place',
@@ -620,6 +737,19 @@ window.PVO = window.PVO || {};
       distanceMedium: '1500 m',
       distanceFar: '2200 m',
       invertY: 'Invert Y axis',
+      touchLayout: 'Customize touch controls',
+      touchLayoutTitle: 'TOUCH CONTROL LAYOUT',
+      touchLayoutHint: 'Choose a mode, drag buttons to move them, and resize the selected button.',
+      touchLayoutModesLabel: 'Control mode',
+      touchLayoutWalk: 'On foot',
+      touchLayoutVehicle: 'Vehicle',
+      touchLayoutHide: 'Hide layout panel',
+      touchLayoutShow: 'Show layout panel',
+      touchLayoutSize: 'Size',
+      touchLayoutCancel: 'Cancel',
+      touchLayoutReset: 'Reset',
+      touchLayoutSave: 'Save',
+      touchLayoutSaveError: 'Could not save the layout. Check your browser settings.',
       language: 'Language',
       languageUa: 'Ukrainian',
       languageRu: 'Russian',
@@ -628,7 +758,6 @@ window.PVO = window.PVO || {};
       profileTitle: 'PROFILE',
       profileKills: 'Targets destroyed',
       profileBalance: 'Balance',
-      profileUpgrades: 'Upgrades',
       shiftEndTitle: 'Shift results',
       shiftEndKills: 'Air targets destroyed:',
       shiftEndWaves: 'Waves completed:',
@@ -663,6 +792,7 @@ window.PVO = window.PVO || {};
       authErrorPopupClosed: 'Sign-in was cancelled.',
       authErrorRate: 'Too many attempts. Try again later.',
       authErrorGeneric: 'Could not sign in. Please try again.',
+      authSignOutError: 'Could not sign out. Please try again.',
       profileDisplayName: 'In-game name',
       profileSaveName: 'Save name',
       profileNameSaved: 'Name saved.',
@@ -676,14 +806,21 @@ window.PVO = window.PVO || {};
       ammo: 'SALVOS',
       ammoCount: '{current}/{total}',
       controlsButton: 'Controls',
-      controls1: 'MOUSE — aim · LMB — fire · RMB — zoom',
-      controls2: 'E / F — turret · WASD — move · R — reload · ESC — menu',
-      controlsCaption: 'CONTROLS · SPACE / BUTTON TO HIDE',
-      touchControls1: 'Swipe — aim · hold FIRE to shoot',
-      touchControls2: 'Stick — move · E / F — turret · R — reload',
+      controls1: 'Mouse: aim · LMB / Space: fire · RMB: zoom',
+      controls2: 'WASD: move · E/F: turret · G: pickup · R: reload · Esc: menu',
+      controlsCaption: 'CONTROLS · SPACE/BUTTON: HIDE',
+      touchControls1: 'Swipe: aim · Fire: hold',
+      touchControls2: 'Stick: move · Jump nearby · Vehicle: gas, brake; hold brake at a stop to reverse · E/F: turret · R: reload',
       touchFire: 'FIRE',
       touchInteract: 'Mount or leave turret',
+      touchDriveEnter: 'Enter the pickup',
+      touchDriveExit: 'Exit the pickup',
+      touchVehicleControls: 'Vehicle controls',
+      touchSteering: 'Steering wheel',
+      touchAccelerate: 'GAS',
+      touchBrake: 'BRAKE/REV',
       touchReload: 'Reload',
+      touchJump: 'Jump',
       touchZoom: 'Hold to zoom',
       touchPause: 'Pause',
       buy: 'BUY ${price}',
@@ -700,12 +837,17 @@ window.PVO = window.PVO || {};
       waveFound: 'WAVE {wave} — TARGETS DETECTED',
       reloadHint: 'RELOADING / COOLING...',
       overheatedHint: 'OVERHEATED! PRESS [R]',
-      walkingHint: 'AWAY FROM TURRET — APPROACH AND PRESS [E]',
+      walkingHint: 'E: mount turret',
+      drivingHint: 'W/S gas · A/D steer · G exit',
+      speedometerLabel: 'Speed',
+      speedometerUnit: 'km/h',
+      vehicleEnterHint: 'G: drive · E: turret',
       lowAmmoHint: 'LOW AMMO [R]',
       interactHint: 'PRESS [E] TO TAKE THE GUNNER POSITION',
       injured: 'YOU ARE WOUNDED',
       deathMessage: 'You died defending peaceful skies.',
       ammoDepletedMessage: 'You are out of ammunition :(',
+      vehicleDrownedMessage: 'The vehicle sank.',
       deathMenu: 'Main menu',
       north: 'N',
       northEast: 'NE',
@@ -715,10 +857,10 @@ window.PVO = window.PVO || {};
       southWest: 'SW',
       west: 'W',
       northWest: 'NW',
-      itemBeltName: 'Extended belt (300 rounds)',
-      itemBeltDesc: '300-round belt and 50 extra rounds per shift.',
-      itemBelt400Name: 'Extended belt (400)',
-      itemBelt400Desc: '400-round belt and 100 extra rounds per shift.',
+      itemBeltName: 'Extra ammunition (+50)',
+      itemBeltDesc: 'Adds 50 rounds of the selected type per shift. Magazine capacity depends on the equipped machine gun.',
+      itemBelt400Name: 'Extra ammunition (+100)',
+      itemBelt400Desc: 'Adds 100 rounds of the selected type per shift. Magazine capacity depends on the equipped machine gun.',
       itemCoolingName: 'Enhanced cooling jacket',
       itemCoolingDesc: 'Reduces heat by 35% and cools the barrels faster.',
       itemCoolingProName: 'Advanced cooling system',
@@ -773,11 +915,19 @@ window.PVO = window.PVO || {};
     if (PVO.auth && PVO.auth.refreshLanguage) PVO.auth.refreshLanguage();
   };
 
-  PVO.saveProfile = function () {
+  let activeProfileStorageKey = SAVE_KEY;
+
+  PVO.saveProfileLocally = function () {
     try {
-      localStorage.setItem(SAVE_KEY, JSON.stringify(PVO.profile));
-    } catch (e) {}
+      if (!activeProfileStorageKey) return;
+      const serializedProfile = JSON.stringify(PVO.profile);
+      localStorage.setItem(activeProfileStorageKey, serializedProfile);
+    } catch (error) {
+      console.error('Could not save Sky Keeper profile locally:', error);
+    }
   };
+  PVO.saveProfileForUid = PVO.saveProfileLocally;
+  PVO.saveProfile = PVO.saveProfileLocally;
 
   PVO.activateProfileForUid = function (uid) {
     if (!uid) return;
@@ -786,26 +936,46 @@ window.PVO = window.PVO || {};
     if (scopedRaw) {
       PVO.profile = loadProfile(scopedKey);
     } else {
-      localStorage.setItem(scopedKey, JSON.stringify(PVO.profile));
+      PVO.profile = PVO.createDefaultProfile();
     }
-    PVO.saveProfileForUid = function () {
-      try {
-        localStorage.setItem(scopedKey, JSON.stringify(PVO.profile));
-        localStorage.setItem(SAVE_KEY, JSON.stringify(PVO.profile));
-      } catch (e) {}
-    };
-    PVO.saveProfile = PVO.saveProfileForUid;
+    activeProfileStorageKey = scopedKey;
+    PVO.saveProfileLocally();
+  };
+  PVO.deactivateProfileForUid = function () {
+    activeProfileStorageKey = null;
   };
 
   PVO.KILL_REWARDS = { standard: 250, attack: 300 };
   PVO.ZRK_FREE_MISSION_ROCKETS = 2;
+  PVO.STRELA10_FREE_MISSION_ROCKETS = 4;
   PVO.ZRK_MAX_LOCK_RANGE = 450;
+  PVO.STRELA10_MAX_LOCK_RANGE = 550;
   PVO.ZRK_HIT_CHANCE = 0.82;
   PVO.ZRK_WEAPON_PRICE = 5000;
+  PVO.ZU23_WEAPON_PRICE = 15000;
 
   PVO.ZRK_ROCKET_PRICE = Math.ceil(
     Math.max(PVO.KILL_REWARDS.standard, PVO.KILL_REWARDS.attack) * PVO.ZRK_HIT_CHANCE * 1.3 / 50
   ) * 50;
+  PVO.STRELA10_ROCKET_PRICE = PVO.ZRK_ROCKET_PRICE;
+  PVO.getRocketSystem = function (vehicleId) {
+    const strela10 = (vehicleId || PVO.profile.selectedVehicle) === 'strela10';
+    return strela10
+      ? {
+        stockKey: 'strela10RocketStock',
+        nameKey: 'strela10RocketName',
+        freeNoteKey: 'strela10RocketFreeNote',
+        price: PVO.STRELA10_ROCKET_PRICE,
+        freeMissionRockets: PVO.STRELA10_FREE_MISSION_ROCKETS
+      }
+      : {
+        stockKey: 'zrkRocketStock',
+        nameKey: 'zrkRocketName',
+        freeNoteKey: 'zrkRocketFreeNote',
+        price: PVO.ZRK_ROCKET_PRICE,
+        freeMissionRockets: PVO.ZRK_FREE_MISSION_ROCKETS
+      };
+  };
   PVO.INVENTORY_ITEMS = [
     { id: 'belt300', icon: 'fa-boxes-stacked', nameKey: 'itemBeltName', descKey: 'itemBeltDesc', price: 2500 },
     { id: 'belt400', icon: 'fa-boxes-stacked', nameKey: 'itemBelt400Name', descKey: 'itemBelt400Desc', price: 4500 },
@@ -817,6 +987,7 @@ window.PVO = window.PVO || {};
     { id: 'stabilizer', icon: 'fa-crosshairs', nameKey: 'itemStabilizerName', descKey: 'itemStabilizerDesc', price: 4500 },
     { id: 'rapidFeed', icon: 'fa-forward-fast', nameKey: 'itemRapidFeedName', descKey: 'itemRapidFeedDesc', price: 6500 }
   ];
+  PVO.VIP_PRICE_UAH = 30;
   PVO.VEHICLES = [
     {
       id: 'standard',
@@ -847,11 +1018,22 @@ window.PVO = window.PVO || {};
         en: 'A detailed Landtrek pickup with a mounted machine gun and an opening tailgate.'
       },
       price: 56600, model: 'landtrek', preview: true
+    },
+    {
+      id: 'strela10',
+      name: { ru: 'Стрела-10', ua: 'Стріла-10', en: 'Strela-10' },
+      description: {
+        ru: 'Маневренный гусеничный комплекс с 4 готовыми к пуску ракетами. Идеально сбивает быстрые цели на малой высоте без лишнего шума. Компактный, надежный и отличный выбор для мобильной обороны.',
+        ua: 'Маневрений гусеничний комплекс із 4 готовими до пуску ракетами. Ідеально збиває швидкі цілі на малій висоті без зайвого шуму. Компактний, надійний і чудовий вибір для мобільної оборони.',
+        en: 'A maneuverable tracked system with 4 ready-to-launch missiles. Ideal for quietly intercepting fast, low-altitude targets. Compact, reliable, and an excellent choice for mobile defense.'
+      },
+      price: 0, priceUah: PVO.VIP_PRICE_UAH, model: 'strela10', preview: true,
+      vipProduct: true, rare: true
     }
   ];
   const ammunitionTypes = [
     { id: '12-7x99', caliber: '12,7×99 мм (.50 BMG)', price: 12, hitsToDestroy: 5, iconColor: '#ff9f1c' },
-    { id: '12-7x108', caliber: '12,7×108 мм', price: 12, hitsToDestroy: 4, iconColor: '#e76f51' },
+    { id: '12-7x108', caliber: '12,7×108 мм', price: 12, hitsToDestroy: 5, iconColor: '#e76f51' },
     { id: '7-62x54r', caliber: '7,62×54 мм R', price: 7, hitsToDestroy: 8, iconColor: '#f4d35e' },
     { id: '7-62x39', caliber: '7,62×39 мм', price: 6, hitsToDestroy: 10, iconColor: '#2ec4b6' },
     { id: '5-56x45', caliber: '5,56×45 мм НАТО', price: 5, hitsToDestroy: 12, iconColor: '#4dabf7' }
@@ -863,6 +1045,8 @@ window.PVO = window.PVO || {};
     .filter(([id, count]) => PVO.AMMUNITION_BY_ID[id] && Number.isSafeInteger(count) && count > 0));
   PVO.profile.zrkRocketStock = Number.isSafeInteger(PVO.profile.zrkRocketStock) &&
     PVO.profile.zrkRocketStock > 0 ? PVO.profile.zrkRocketStock : 0;
+  PVO.profile.strela10RocketStock = Number.isSafeInteger(PVO.profile.strela10RocketStock) &&
+    PVO.profile.strela10RocketStock > 0 ? PVO.profile.strela10RocketStock : 0;
   if (!PVO.AMMUNITION_BY_ID[PVO.profile.selectedAmmoType]) {
     PVO.profile.selectedAmmoType = '12-7x108';
   }

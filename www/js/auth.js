@@ -23,13 +23,57 @@ window.PVO = window.PVO || {};
   const profileFeedback = document.getElementById('profile-account-feedback');
   const profileSaveName = document.getElementById('profile-save-name');
   const profileSignOut = document.getElementById('profile-sign-out');
+  const garageVipStatus = document.getElementById('garage-vip-status');
+  const garageVipError = document.getElementById('garage-vip-error');
+  const paymentOverlay = document.getElementById('payment-overlay');
+  const paymentCancel = document.getElementById('payment-cancel');
+  const paymentWarning = document.getElementById('payment-warning');
+  const paymentWarningOk = document.getElementById('payment-warning-ok');
+  const vipPurchaseNotice = document.getElementById('vip-purchase-notice');
 
   let auth = null;
+  let database = null;
   let authReady = false;
   let creatingAccount = false;
   let profileUnsubscribe = null;
   let profileDoc = null;
-  let profileSaveTimer = null;
+  let profilePendingKey = null;
+  let backgroundProfileSaveTimer = null;
+  let urgentProfileSaveTimer = null;
+  let profileDirty = false;
+  let profileSyncInProgress = false;
+  let profileWriteInFlight = false;
+  let flushAfterWrite = false;
+  let urgentSavePending = false;
+  let profileSaveRevision = 0;
+  let profileWritePromise = null;
+  let profileUid = null;
+  let profileSyncRevision = 0;
+  let vipUnsubscribe = null;
+  let vipPollTimer = null;
+  let vipStatusRef = null;
+  let vipStatusHandler = null;
+  let vipInitialStatusResolve = null;
+  let vipStatusReady = false;
+  let isVip = false;
+  let awaitingVipPayment = false;
+  let payWindow = null;
+  let vipNoticeTimer = null;
+  let vipWarningTimer = null;
+  let vipWarningCountdown = null;
+  const PROFILE_PENDING_KEY_PREFIX = 'pvo_profile_pending_v1:';
+  const PROFILE_SYNCED_KEY_PREFIX = 'pvo_profile_synced_v1:';
+  const BACKGROUND_SAVE_INTERVAL_MS = 30000;
+  const URGENT_SAVE_DELAY_MS = 1000;
+  const localSaveProfile = PVO.saveProfileLocally || PVO.saveProfile;
+
+  PVO.saveProfile = function (priority) {
+    localSaveProfile();
+    queueServerProfileSave(priority);
+  };
+  PVO.flushProfileSave = function () {
+    return flushServerProfileSave(true);
+  };
 
   function isNativeApp() {
     return !!(
@@ -50,7 +94,7 @@ window.PVO = window.PVO || {};
     const serverKeys = [
       'dollars', 'totalKills', 'owned', 'questState', 'selectedVehicle',
       'ownedVehicles', 'selectedWeapon', 'ownedWeapons', 'ammoStock',
-      'zrkRocketStock', 'selectedAmmoType'
+      'zrkRocketStock', 'strela10RocketStock', 'selectedAmmoType'
     ];
     serverKeys.forEach(key => {
       if (Object.prototype.hasOwnProperty.call(serverProfile, key) &&
@@ -58,7 +102,12 @@ window.PVO = window.PVO || {};
         PVO.profile[key] = serverProfile[key];
       }
     });
-    PVO.saveProfile();
+    ['zrkRocketStock', 'strela10RocketStock'].forEach(key => {
+      PVO.profile[key] = Number.isSafeInteger(PVO.profile[key]) && PVO.profile[key] > 0
+        ? PVO.profile[key]
+        : 0;
+    });
+    localSaveProfile();
     if (PVO.updateMoneyUI) PVO.updateMoneyUI();
   }
 
@@ -81,6 +130,226 @@ window.PVO = window.PVO || {};
     authError.textContent = '';
     authError.hidden = true;
   }
+
+  function showVipNotice(message) {
+    vipPurchaseNotice.textContent = message;
+    vipPurchaseNotice.hidden = false;
+    window.clearTimeout(vipNoticeTimer);
+    vipNoticeTimer = window.setTimeout(() => {
+      vipPurchaseNotice.hidden = true;
+    }, 5000);
+  }
+
+  function closePaymentWindow() {
+    const windowToClose = payWindow;
+    payWindow = null;
+    if (!windowToClose) return;
+    try {
+      windowToClose.close();
+    } catch (error) {
+      console.warn('Could not close the Monobank payment window:', error);
+    }
+  }
+
+  function closePaymentOverlay() {
+    awaitingVipPayment = false;
+    window.clearTimeout(vipPollTimer);
+    vipPollTimer = null;
+    paymentOverlay.hidden = true;
+  }
+
+  function closePaymentWarning() {
+    if (vipWarningCountdown) window.clearInterval(vipWarningCountdown);
+    vipWarningCountdown = null;
+    paymentWarning.hidden = true;
+  }
+
+  function openPaymentWarning(payUrl) {
+    closePaymentWarning();
+    paymentWarning.dataset.payUrl = payUrl;
+    paymentWarning.hidden = false;
+    paymentWarningOk.disabled = true;
+    let seconds = 3;
+    paymentWarningOk.textContent = `${translate('vipWarningOk')} (${seconds})`;
+    vipWarningCountdown = window.setInterval(() => {
+      seconds -= 1;
+      if (seconds > 0) {
+        paymentWarningOk.textContent = `${translate('vipWarningOk')} (${seconds})`;
+        return;
+      }
+      window.clearInterval(vipWarningCountdown);
+      vipWarningCountdown = null;
+      paymentWarningOk.disabled = false;
+      paymentWarningOk.textContent = translate('vipWarningOk');
+    }, 1000);
+  }
+
+  function startVipPayment() {
+    const payUrl = paymentWarning.dataset.payUrl;
+    closePaymentWarning();
+    if (!payUrl) return;
+    payWindow = window.open(payUrl, '_blank');
+    if (!payWindow) {
+      showVipNotice(translate('vipPopupBlocked'));
+      return;
+    }
+    PVO.sound.init();
+    awaitingVipPayment = true;
+    paymentOverlay.hidden = false;
+    scheduleVipStatusPoll();
+  }
+
+  function updateVipUI() {
+    PVO.isVip = isVip;
+    PVO.vipStatusReady = vipStatusReady;
+    if (PVO.shop && PVO.shop.renderGarage) PVO.shop.renderGarage();
+  }
+
+  function stopVipListener() {
+    window.clearTimeout(vipPollTimer);
+    vipPollTimer = null;
+    vipStatusRef = null;
+    vipStatusHandler = null;
+    if (vipInitialStatusResolve) {
+      const resolveInitialStatus = vipInitialStatusResolve;
+      vipInitialStatusResolve = null;
+      resolveInitialStatus(false);
+    }
+    if (vipUnsubscribe) {
+      vipUnsubscribe();
+      vipUnsubscribe = null;
+    }
+  }
+
+  function scheduleVipStatusPoll() {
+    if (!awaitingVipPayment || !vipStatusRef || !vipStatusHandler) return;
+    window.clearTimeout(vipPollTimer);
+    vipPollTimer = window.setTimeout(() => {
+      vipPollTimer = null;
+      const statusRef = vipStatusRef;
+      const statusHandler = vipStatusHandler;
+      if (!awaitingVipPayment || !statusRef || !statusHandler) return;
+      statusRef.once('value').then(snapshot => {
+        statusHandler(snapshot);
+        if (awaitingVipPayment) scheduleVipStatusPoll();
+      }, error => {
+        console.error('Could not refresh the Sky Keeper VIP status:', error);
+        if (awaitingVipPayment) scheduleVipStatusPoll();
+      });
+    }, 5000);
+  }
+
+  function listenForVip(user) {
+    stopVipListener();
+    let resolveInitialStatus;
+    const initialStatus = new Promise(resolve => {
+      resolveInitialStatus = resolve;
+    });
+    vipInitialStatusResolve = resolveInitialStatus;
+    const settleInitialStatus = value => {
+      if (!vipInitialStatusResolve) return;
+      const resolve = vipInitialStatusResolve;
+      vipInitialStatusResolve = null;
+      resolve(value);
+    };
+    vipStatusReady = false;
+    isVip = false;
+    garageVipStatus.hidden = true;
+    garageVipError.hidden = true;
+    updateVipUI();
+
+    if (!user) {
+      settleInitialStatus(false);
+      return initialStatus;
+    }
+    if (!database) {
+      garageVipError.textContent = translate('vipStatusError');
+      garageVipError.hidden = false;
+      settleInitialStatus(false);
+      return initialStatus;
+    }
+
+    const vipUid = String(user.uid).toLowerCase();
+    const vipRef = database.ref(`users/${vipUid}/isVip`);
+    const onValue = snapshot => {
+      if (!auth || !auth.currentUser || auth.currentUser.uid !== user.uid) return;
+      const hadVipSnapshot = vipStatusReady;
+      vipStatusReady = true;
+      isVip = snapshot.val() === true;
+      settleInitialStatus(isVip);
+      garageVipError.hidden = true;
+      if (isVip && !Array.isArray(PVO.profile.ownedVehicles)) {
+        PVO.profile.ownedVehicles = ['standard'];
+      }
+      if (isVip && !PVO.profile.ownedVehicles.includes('strela10')) {
+        PVO.profile.ownedVehicles.push('strela10');
+        PVO.saveProfile('urgent');
+      }
+      updateVipUI();
+      if (!isVip) return;
+
+      const paymentWasPending = awaitingVipPayment;
+      stopVipListener();
+      closePaymentWindow();
+      closePaymentOverlay();
+      if (hadVipSnapshot || paymentWasPending) {
+        showVipNotice(translate('vipActivated'));
+        PVO.sound.playVipPurchase();
+      }
+    };
+    vipStatusRef = vipRef;
+    vipStatusHandler = onValue;
+    const onError = error => {
+      console.error('Could not listen for the Sky Keeper VIP status:', error);
+      settleInitialStatus(false);
+      const paymentWasPending = awaitingVipPayment;
+      vipStatusReady = true;
+      isVip = false;
+      garageVipError.textContent = translate('vipStatusError');
+      garageVipError.hidden = false;
+      updateVipUI();
+      if (paymentWasPending) {
+        console.warn('Waiting for VIP status; Realtime Database read access is denied.');
+      }
+    };
+
+    vipRef.on('value', onValue, onError);
+    vipUnsubscribe = () => vipRef.off('value', onValue);
+    return initialStatus;
+  }
+
+  function purchaseVip() {
+    const user = auth && auth.currentUser;
+    if (!user) {
+      revealAuthScreen();
+      showAuthError(translate('vipLoginRequired'));
+      return;
+    }
+    if (isVip) {
+      updateVipUI();
+      return;
+    }
+    if (!database || !vipStatusReady) {
+      garageVipError.textContent = translate('vipStatusError');
+      garageVipError.hidden = false;
+      return;
+    }
+
+    const vipUid = String(user.uid).toLowerCase();
+    const payUrl = `https://send.monobank.ua/jar/2jUS4X2M9k?a=${PVO.VIP_PRICE_UAH}&t=${encodeURIComponent(vipUid)}`;
+    openPaymentWarning(payUrl);
+  }
+  PVO.purchaseVip = purchaseVip;
+
+  paymentWarningOk.addEventListener('click', () => {
+    if (paymentWarningOk.disabled) return;
+    startVipPayment();
+  });
+
+  paymentCancel.addEventListener('click', () => {
+    closePaymentWindow();
+    closePaymentOverlay();
+  });
 
   function setAuthControlsDisabled(disabled) {
     authContent.querySelectorAll('input, button').forEach(control => {
@@ -154,18 +423,87 @@ window.PVO = window.PVO || {};
     }
   }
 
-  function mergeProfiles(serverProfile, localProfile) {
-    if (!serverProfile || typeof serverProfile !== 'object') return localProfile;
-    const merged = JSON.parse(JSON.stringify(serverProfile));
-    merged.dollars = Math.max(
-      Number.isSafeInteger(serverProfile.dollars) ? serverProfile.dollars : 0,
-      Number.isSafeInteger(localProfile.dollars) ? localProfile.dollars : 0
+  function mergeQuestPeriod(serverPeriod, localPeriod, preferLocal) {
+    if (!serverPeriod) return localPeriod;
+    if (!localPeriod) return serverPeriod;
+    if (Number.isFinite(serverPeriod.expiresAt) &&
+        Number.isFinite(localPeriod.expiresAt) &&
+        serverPeriod.expiresAt !== localPeriod.expiresAt) {
+      return serverPeriod.expiresAt > localPeriod.expiresAt ? serverPeriod : localPeriod;
+    }
+
+    const basePeriod = preferLocal ? localPeriod : serverPeriod;
+    const otherPeriod = preferLocal ? serverPeriod : localPeriod;
+    const otherQuests = new Map(
+      (Array.isArray(otherPeriod.quests) ? otherPeriod.quests : [])
+        .filter(quest => quest && quest.id)
+        .map(quest => [quest.id, quest])
     );
+    const quests = (Array.isArray(basePeriod.quests) ? basePeriod.quests : []).map(quest => {
+      const otherQuest = quest && otherQuests.get(quest.id);
+      if (!otherQuest) return quest;
+      const startValues = [quest.startValue, otherQuest.startValue].filter(Number.isSafeInteger);
+      const rewards = [quest.reward, otherQuest.reward].filter(Number.isSafeInteger);
+      return Object.assign({}, otherQuest, quest, {
+        startValue: startValues.length ? Math.min(...startValues) : quest.startValue,
+        reward: rewards.length ? Math.max(...rewards) : quest.reward,
+        claimed: !!(quest.claimed || otherQuest.claimed)
+      });
+    });
+    return Object.assign({}, otherPeriod, basePeriod, { quests });
+  }
+
+  function mergeQuestState(serverState, localState, preferLocal) {
+    if (!serverState) return localState;
+    if (!localState) return serverState;
+    const baseState = preferLocal ? localState : serverState;
+    const otherState = preferLocal ? serverState : localState;
+    const metrics = {};
+    const metricKeys = new Set([
+      ...Object.keys(serverState.metrics || {}),
+      ...Object.keys(localState.metrics || {})
+    ]);
+    metricKeys.forEach(key => {
+      const values = [serverState.metrics && serverState.metrics[key],
+        localState.metrics && localState.metrics[key]].filter(Number.isFinite);
+      if (values.length) metrics[key] = Math.max(...values);
+    });
+    return Object.assign({}, otherState, baseState, {
+      metrics,
+      daily: mergeQuestPeriod(serverState.daily, localState.daily, preferLocal),
+      weekly: mergeQuestPeriod(serverState.weekly, localState.weekly, preferLocal),
+      deck: Array.isArray(baseState.deck) ? baseState.deck : otherState.deck
+    });
+  }
+
+  function mergeProfiles(serverProfile, localProfile, preferLocal, baselineProfile) {
+    if (!serverProfile || typeof serverProfile !== 'object') return localProfile;
+    localProfile = localProfile && typeof localProfile === 'object' ? localProfile : {};
+    const merged = JSON.parse(JSON.stringify(serverProfile));
+    const serverDollars = Number.isSafeInteger(serverProfile.dollars) ? serverProfile.dollars : 0;
+    const localDollars = Number.isSafeInteger(localProfile.dollars) ? localProfile.dollars : 0;
+    if (preferLocal && baselineProfile &&
+        Number.isSafeInteger(baselineProfile.dollars)) {
+      const mergedDollars = serverDollars + localDollars - baselineProfile.dollars;
+      merged.dollars = Number.isSafeInteger(mergedDollars)
+        ? Math.max(0, mergedDollars)
+        : localDollars;
+    } else {
+      merged.dollars = preferLocal
+        ? localDollars
+        : Math.max(serverDollars, localDollars);
+    }
     merged.totalKills = Math.max(
       Number.isSafeInteger(serverProfile.totalKills) ? serverProfile.totalKills : 0,
       Number.isSafeInteger(localProfile.totalKills) ? localProfile.totalKills : 0
     );
-    merged.owned = Object.assign({}, localProfile.owned || {}, serverProfile.owned || {});
+    const serverOwned = serverProfile.owned || {};
+    const localOwned = localProfile.owned || {};
+    const ownedKeys = new Set([...Object.keys(serverOwned), ...Object.keys(localOwned)]);
+    merged.owned = {};
+    ownedKeys.forEach(key => {
+      merged.owned[key] = !!(serverOwned[key] || localOwned[key]);
+    });
     merged.ownedVehicles = Array.from(new Set([
       ...(Array.isArray(localProfile.ownedVehicles) ? localProfile.ownedVehicles : []),
       ...(Array.isArray(serverProfile.ownedVehicles) ? serverProfile.ownedVehicles : [])
@@ -176,16 +514,15 @@ window.PVO = window.PVO || {};
     ]));
     const serverSelectedWeapon = serverProfile.selectedWeapon;
     const localSelectedWeapon = localProfile.selectedWeapon;
-    if (serverSelectedWeapon === 'zrk2m' && merged.ownedWeapons.includes('zrk2m')) {
+    const selectedWeapons = preferLocal
+      ? [localSelectedWeapon, serverSelectedWeapon]
+      : [serverSelectedWeapon, localSelectedWeapon];
+    if (selectedWeapons.includes('zrk2m') && merged.ownedWeapons.includes('zrk2m')) {
       merged.selectedWeapon = 'zrk2m';
-    } else if (localSelectedWeapon === 'zrk2m' && merged.ownedWeapons.includes('zrk2m')) {
-      merged.selectedWeapon = 'zrk2m';
-    } else if (merged.ownedWeapons.includes(serverSelectedWeapon)) {
-      merged.selectedWeapon = serverSelectedWeapon;
-    } else if (merged.ownedWeapons.includes(localSelectedWeapon)) {
-      merged.selectedWeapon = localSelectedWeapon;
     } else {
-      merged.selectedWeapon = 'machinegun';
+      merged.selectedWeapon = selectedWeapons.find(weapon =>
+        merged.ownedWeapons.includes(weapon)
+      ) || 'machinegun';
     }
     merged.ammoStock = Object.assign({}, localProfile.ammoStock || {}, serverProfile.ammoStock || {});
     Object.keys(merged.ammoStock).forEach(key => {
@@ -197,52 +534,265 @@ window.PVO = window.PVO || {};
       );
     });
     merged.zrkRocketStock = Math.max(
+      0,
       Number.isSafeInteger(serverProfile.zrkRocketStock) ? serverProfile.zrkRocketStock : 0,
       Number.isSafeInteger(localProfile.zrkRocketStock) ? localProfile.zrkRocketStock : 0
     );
+    merged.strela10RocketStock = Math.max(
+      0,
+      Number.isSafeInteger(serverProfile.strela10RocketStock) ? serverProfile.strela10RocketStock : 0,
+      Number.isSafeInteger(localProfile.strela10RocketStock) ? localProfile.strela10RocketStock : 0
+    );
+    merged.questState = mergeQuestState(
+      serverProfile.questState,
+      localProfile.questState,
+      !!preferLocal
+    );
+    if (preferLocal) {
+      merged.settings = Object.assign({}, serverProfile.settings || {}, localProfile.settings || {});
+    }
+    const selectedVehicle = (preferLocal
+      ? [localProfile.selectedVehicle, serverProfile.selectedVehicle]
+      : [serverProfile.selectedVehicle, localProfile.selectedVehicle]
+    ).find(vehicle => merged.ownedVehicles.includes(vehicle));
+    if (selectedVehicle) merged.selectedVehicle = selectedVehicle;
+    if (preferLocal && localProfile.selectedAmmoType) {
+      merged.selectedAmmoType = localProfile.selectedAmmoType;
+    }
     return merged;
   }
 
-  function queueServerProfileSave() {
-    if (!profileDoc) return;
-    if (profileSaveTimer) window.clearTimeout(profileSaveTimer);
-    profileSaveTimer = window.setTimeout(() => {
-      profileDoc.set({
-        profile: PVO.profile,
-        updatedAt: firebase.firestore.FieldValue.serverTimestamp()
-      }, { merge: true }).catch(error => {
-        console.error('Could not save Sky Keeper profile to Firestore:', error);
-      });
-    }, 500);
+  function profilesEqual(left, right) {
+    if (left === right) return true;
+    if (!left || !right || typeof left !== 'object' || typeof right !== 'object') {
+      return false;
+    }
+    const leftKeys = Object.keys(left);
+    const rightKeys = Object.keys(right);
+    if (leftKeys.length !== rightKeys.length) return false;
+    return leftKeys.every(key =>
+      Object.prototype.hasOwnProperty.call(right, key) &&
+      profilesEqual(left[key], right[key])
+    );
+  }
+
+  function persistPendingProfileMarker() {
+    if (!profilePendingKey) return;
+    try {
+      localStorage.setItem(profilePendingKey, String(Date.now()));
+    } catch (error) {
+      console.error('Could not mark the local Sky Keeper profile as pending:', error);
+    }
+  }
+
+  function readSyncedProfile(uid) {
+    try {
+      const rawProfile = localStorage.getItem(PROFILE_SYNCED_KEY_PREFIX + uid);
+      return rawProfile ? JSON.parse(rawProfile) : null;
+    } catch (error) {
+      console.error('Could not read the last synchronized Sky Keeper profile:', error);
+      return null;
+    }
+  }
+
+  function persistSyncedProfile(uid, profile) {
+    try {
+      localStorage.setItem(PROFILE_SYNCED_KEY_PREFIX + uid, JSON.stringify(profile));
+    } catch (error) {
+      console.error('Could not cache the synchronized Sky Keeper profile:', error);
+    }
+  }
+
+  function hasPendingProfileChanges() {
+    if (!profilePendingKey) return false;
+    try {
+      return !!localStorage.getItem(profilePendingKey);
+    } catch (error) {
+      console.error('Could not check the local Sky Keeper profile sync marker:', error);
+      return false;
+    }
+  }
+
+  function clearPendingProfileMarker(key) {
+    if (!key) return;
+    try {
+      localStorage.removeItem(key);
+    } catch (error) {
+      console.error('Could not clear the local Sky Keeper profile sync marker:', error);
+    }
+  }
+
+  function clearProfileSaveTimers() {
+    if (backgroundProfileSaveTimer) {
+      window.clearTimeout(backgroundProfileSaveTimer);
+      backgroundProfileSaveTimer = null;
+    }
+    if (urgentProfileSaveTimer) {
+      window.clearTimeout(urgentProfileSaveTimer);
+      urgentProfileSaveTimer = null;
+    }
+  }
+
+  function scheduleProfileSave(priority) {
+    if (!profileDoc || profileSyncInProgress) return;
+    if (priority === 'urgent') {
+      urgentSavePending = true;
+      if (backgroundProfileSaveTimer) {
+        window.clearTimeout(backgroundProfileSaveTimer);
+        backgroundProfileSaveTimer = null;
+      }
+      if (!urgentProfileSaveTimer) {
+        urgentProfileSaveTimer = window.setTimeout(() => {
+          urgentProfileSaveTimer = null;
+          flushServerProfileSave();
+        }, URGENT_SAVE_DELAY_MS);
+      }
+      return;
+    }
+    if (urgentProfileSaveTimer || backgroundProfileSaveTimer) return;
+    backgroundProfileSaveTimer = window.setTimeout(() => {
+      backgroundProfileSaveTimer = null;
+      flushServerProfileSave();
+    }, BACKGROUND_SAVE_INTERVAL_MS);
+  }
+
+  function queueServerProfileSave(priority) {
+    if (!profilePendingKey) return;
+    profileDirty = true;
+    profileSaveRevision += 1;
+    persistPendingProfileMarker();
+    scheduleProfileSave(priority);
+  }
+
+  function flushServerProfileSave(force) {
+    if (!profileDoc || !profileDirty || profileSyncInProgress) return Promise.resolve();
+    clearProfileSaveTimers();
+    if (profileWriteInFlight) {
+      if (force) flushAfterWrite = true;
+      return profileWritePromise || Promise.resolve();
+    }
+
+    const targetDoc = profileDoc;
+    const pendingKey = profilePendingKey;
+    const revision = profileSaveRevision;
+    const profileSnapshot = JSON.parse(JSON.stringify(PVO.profile));
+    profileWriteInFlight = true;
+    urgentSavePending = false;
+    profileWritePromise = targetDoc.set({
+      profile: profileSnapshot,
+      updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+    }, { merge: true }).then(() => {
+      if (profileUid && profileDoc === targetDoc) {
+        persistSyncedProfile(profileUid, profileSnapshot);
+      }
+      if (profileDoc === targetDoc && profilePendingKey === pendingKey &&
+          profileSaveRevision === revision) {
+        profileDirty = false;
+        clearPendingProfileMarker(pendingKey);
+      }
+    }).catch(error => {
+      console.error('Could not save Sky Keeper profile to Firestore:', error);
+    }).finally(() => {
+      profileWriteInFlight = false;
+      profileWritePromise = null;
+      if (profileDoc && profileDirty && !profileSyncInProgress) {
+        if (flushAfterWrite) {
+          flushAfterWrite = false;
+          return flushServerProfileSave(true);
+        }
+        scheduleProfileSave(urgentSavePending ? 'urgent' : 'background');
+      } else {
+        flushAfterWrite = false;
+      }
+    });
+    return profileWritePromise;
   }
 
   async function syncServerProfile(uid) {
     if (!firebase.firestore) return;
-    profileDoc = firebase.firestore().collection('profiles').doc(uid);
-    const localProfile = JSON.parse(JSON.stringify(PVO.profile));
+    const requestRevision = ++profileSyncRevision;
+    clearProfileSaveTimers();
+    profileDoc = null;
+    profileDirty = false;
+    profileUid = uid;
+    profilePendingKey = PROFILE_PENDING_KEY_PREFIX + uid;
+    profileSyncInProgress = true;
+    const targetDoc = firebase.firestore().collection('profiles').doc(uid);
     try {
-      const snapshot = await profileDoc.get();
-      let profileToUse = localProfile;
-      if (snapshot.exists) {
-        const serverProfile = snapshot.data() && snapshot.data().profile;
-        profileToUse = mergeProfiles(serverProfile, localProfile);
+      const snapshot = await targetDoc.get();
+      if (requestRevision !== profileSyncRevision ||
+          !auth || !auth.currentUser || auth.currentUser.uid !== uid) return;
+      const serverProfile = snapshot.exists && snapshot.data()
+        ? snapshot.data().profile
+        : null;
+      const localProfile = JSON.parse(JSON.stringify(PVO.profile));
+      const syncRevision = profileSaveRevision;
+      const hasLocalChanges = hasPendingProfileChanges();
+      const baselineProfile = hasLocalChanges ? readSyncedProfile(uid) : null;
+      const profileForSync = hasLocalChanges
+        ? localProfile
+        : PVO.createDefaultProfile();
+      if (isVip && !profileForSync.ownedVehicles.includes('strela10')) {
+        profileForSync.ownedVehicles.push('strela10');
       }
+      const profileToUse = snapshot.exists
+        ? mergeProfiles(serverProfile, profileForSync, hasLocalChanges, baselineProfile)
+        : profileForSync;
       PVO.profile = profileToUse;
-      PVO.saveProfile();
-      await profileDoc.set({
-        profile: PVO.profile,
-        updatedAt: firebase.firestore.FieldValue.serverTimestamp()
-      }, { merge: true });
-      const localSaveProfile = PVO.saveProfile;
-      PVO.saveProfile = function () {
-        localSaveProfile();
-        queueServerProfileSave();
-      };
+      if (PVO.quests && PVO.quests.activateProfile) PVO.quests.activateProfile();
+      localSaveProfile();
+      profileDoc = targetDoc;
+
+      const needsWrite = !snapshot.exists ||
+        !profilesEqual(profileToUse, serverProfile);
+      if (needsWrite) {
+        profileDirty = true;
+        if (profileSaveRevision === syncRevision) profileSaveRevision += 1;
+        persistPendingProfileMarker();
+        const revision = profileSaveRevision;
+        await targetDoc.set({
+          profile: profileToUse,
+          updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+        }, { merge: true });
+        if (requestRevision !== profileSyncRevision ||
+            !auth || !auth.currentUser || auth.currentUser.uid !== uid) return;
+        if (profileDoc === targetDoc && profileSaveRevision === revision) {
+          profileDirty = false;
+          urgentSavePending = false;
+          clearProfileSaveTimers();
+          clearPendingProfileMarker(profilePendingKey);
+        }
+        persistSyncedProfile(uid, profileToUse);
+      } else {
+        profileDirty = false;
+        urgentSavePending = false;
+        clearProfileSaveTimers();
+        clearPendingProfileMarker(profilePendingKey);
+        persistSyncedProfile(uid, profileToUse);
+      }
       if (PVO.updateMoneyUI) PVO.updateMoneyUI();
     } catch (error) {
+      if (requestRevision !== profileSyncRevision) return;
+      if (!profileDoc) profileDoc = targetDoc;
       console.error('Could not synchronize Sky Keeper profile:', error);
+      if (hasPendingProfileChanges() || profileDirty) {
+        profileDirty = true;
+        persistPendingProfileMarker();
+      }
+    } finally {
+      if (requestRevision === profileSyncRevision) {
+        profileSyncInProgress = false;
+        if (profileDoc === targetDoc && profileDirty) {
+          scheduleProfileSave(urgentSavePending ? 'urgent' : 'background');
+        }
+      }
     }
   }
+
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') flushServerProfileSave(true);
+  });
+  window.addEventListener('pagehide', () => flushServerProfileSave(true));
 
   async function handleAuthState(user) {
     authReady = true;
@@ -253,11 +803,66 @@ window.PVO = window.PVO || {};
       profileUnsubscribe = null;
     }
     if (user) {
-      hideAuthScreen();
-      renderProfile();
+      setAuthControlsDisabled(true);
+      profileSyncRevision += 1;
+      profileSyncInProgress = false;
+      clearProfileSaveTimers();
+      profileDoc = null;
+      profilePendingKey = null;
+      profileDirty = false;
+      urgentSavePending = false;
+      profileUid = null;
       if (PVO.activateProfileForUid) PVO.activateProfileForUid(user.uid);
+      const initialVipStatus = listenForVip(user);
+      await initialVipStatus;
+      if (!auth.currentUser || auth.currentUser.uid !== user.uid) return;
       await syncServerProfile(user.uid);
+      if (!auth.currentUser || auth.currentUser.uid !== user.uid) return;
+      if (vipStatusReady) {
+        const ownedVehicles = Array.isArray(PVO.profile.ownedVehicles)
+          ? PVO.profile.ownedVehicles
+          : [];
+        const hadStrela = ownedVehicles.includes('strela10');
+        const hadStrelaSelected = PVO.profile.selectedVehicle === 'strela10';
+        let profileChanged = false;
+        if (isVip && !hadStrela) {
+          ownedVehicles.push('strela10');
+          profileChanged = true;
+        }
+        if (!isVip && hadStrela) {
+          PVO.profile.ownedVehicles = ownedVehicles.filter(vehicleId => vehicleId !== 'strela10');
+          profileChanged = true;
+        }
+        if (!isVip && hadStrelaSelected) {
+          PVO.profile.selectedVehicle = 'standard';
+          profileChanged = true;
+        }
+        if (profileChanged) PVO.saveProfile('urgent');
+      }
+      if (PVO.applySelectedVehicle) PVO.applySelectedVehicle(true);
+      if (PVO.shop && PVO.shop.openGarage) PVO.shop.openGarage();
+      renderProfile();
+      setAuthControlsDisabled(false);
+      hideAuthScreen();
     } else {
+      profileSyncRevision += 1;
+      profileSyncInProgress = false;
+      stopVipListener();
+      vipStatusReady = false;
+      isVip = false;
+      garageVipStatus.hidden = true;
+      garageVipError.hidden = true;
+      updateVipUI();
+      closePaymentWindow();
+      closePaymentOverlay();
+      closePaymentWarning();
+      clearProfileSaveTimers();
+      profileDoc = null;
+      profilePendingKey = null;
+      profileDirty = false;
+      urgentSavePending = false;
+      profileUid = null;
+      if (PVO.deactivateProfileForUid) PVO.deactivateProfileForUid();
       revealAuthScreen();
     }
   }
@@ -318,6 +923,12 @@ window.PVO = window.PVO || {};
       }
 
       auth = firebase.auth();
+      try {
+        await loadScript('https://www.gstatic.com/firebasejs/10.14.1/firebase-database-compat.js');
+        database = firebase.database();
+      } catch (error) {
+        console.error('Firebase Realtime Database is unavailable for VIP status:', error);
+      }
       await auth.setPersistence(firebase.auth.Auth.Persistence.LOCAL);
       auth.onAuthStateChanged(handleAuthState, error => {
         console.error('Firebase authentication state could not be restored:', error);
@@ -460,25 +1071,44 @@ window.PVO = window.PVO || {};
     if (!auth) return;
     profileSignOut.disabled = true;
     try {
-      if (PVO.state) {
-        PVO.state.playing = false;
-        PVO.state.firing = false;
-        PVO.state.zoomed = false;
-        PVO.clearTouchMovement();
+      try {
+        if (PVO.state) {
+          PVO.state.playing = false;
+          PVO.state.firing = false;
+          PVO.state.zoomed = false;
+          PVO.clearTouchMovement();
+        }
+        if (PVO.sound && typeof PVO.sound.stopAll === 'function') PVO.sound.stopAll();
+        if (PVO.endMission && PVO.state && PVO.state.missionStarted) PVO.endMission();
+      } catch (error) {
+        console.error('Could not stop gameplay before sign-out:', error);
       }
-      if (PVO.sound) PVO.sound.stopAll();
-      if (PVO.endMission && PVO.state && PVO.state.missionStarted) PVO.endMission();
+      if (PVO.flushProfileSave) {
+        try {
+          PVO.flushProfileSave().catch(error => {
+            console.error('Could not finish saving the profile before sign-out:', error);
+          });
+        } catch (error) {
+          console.error('Could not start saving the profile before sign-out:', error);
+        }
+      }
       if (isNativeApp()) {
         const FirebaseAuthentication = getNativeFirebaseAuthentication();
         if (FirebaseAuthentication) {
-          await FirebaseAuthentication.signOut();
+          try {
+            FirebaseAuthentication.signOut().catch(error => {
+              console.error('Native Firebase sign-out failed:', error);
+            });
+          } catch (error) {
+            console.error('Native Firebase sign-out failed:', error);
+          }
         }
       }
       await auth.signOut();
       showProfileFeedback('', false);
     } catch (error) {
       console.error('Firebase sign-out failed:', error);
-      showProfileFeedback(translate(authErrorKey(error)), true);
+      showProfileFeedback(translate('authSignOutError'), true);
     } finally {
       profileSignOut.disabled = false;
     }
