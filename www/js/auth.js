@@ -91,10 +91,13 @@ window.PVO = window.PVO || {};
 
   function applyServerProfile(serverProfile) {
     if (!serverProfile || typeof serverProfile !== 'object') return;
+    const spawnGiftClaimed = PVO.profile.spawnGiftClaimed === true ||
+      serverProfile.spawnGiftClaimed === true;
     const serverKeys = [
       'dollars', 'totalKills', 'owned', 'questState', 'selectedVehicle',
       'ownedVehicles', 'selectedWeapon', 'ownedWeapons', 'ammoStock',
-      'zrkRocketStock', 'strela10RocketStock', 'selectedAmmoType'
+      'zrkRocketStock', 'strela10RocketStock', 'selectedAmmoType',
+      'spawnGiftClaimed'
     ];
     serverKeys.forEach(key => {
       if (Object.prototype.hasOwnProperty.call(serverProfile, key) &&
@@ -102,6 +105,7 @@ window.PVO = window.PVO || {};
         PVO.profile[key] = serverProfile[key];
       }
     });
+    PVO.profile.spawnGiftClaimed = spawnGiftClaimed;
     ['zrkRocketStock', 'strela10RocketStock'].forEach(key => {
       PVO.profile[key] = Number.isSafeInteger(PVO.profile[key]) && PVO.profile[key] > 0
         ? PVO.profile[key]
@@ -497,6 +501,8 @@ window.PVO = window.PVO || {};
       Number.isSafeInteger(serverProfile.totalKills) ? serverProfile.totalKills : 0,
       Number.isSafeInteger(localProfile.totalKills) ? localProfile.totalKills : 0
     );
+    merged.spawnGiftClaimed = serverProfile.spawnGiftClaimed === true ||
+      localProfile.spawnGiftClaimed === true;
     const serverOwned = serverProfile.owned || {};
     const localOwned = localProfile.owned || {};
     const ownedKeys = new Set([...Object.keys(serverOwned), ...Object.keys(localOwned)]);
@@ -507,7 +513,7 @@ window.PVO = window.PVO || {};
     merged.ownedVehicles = Array.from(new Set([
       ...(Array.isArray(localProfile.ownedVehicles) ? localProfile.ownedVehicles : []),
       ...(Array.isArray(serverProfile.ownedVehicles) ? serverProfile.ownedVehicles : [])
-    ]));
+    ])).filter(vehicleId => vehicleId !== 'tesla');
     merged.ownedWeapons = Array.from(new Set([
       ...(Array.isArray(localProfile.ownedWeapons) ? localProfile.ownedWeapons : []),
       ...(Array.isArray(serverProfile.ownedWeapons) ? serverProfile.ownedWeapons : [])
@@ -556,6 +562,7 @@ window.PVO = window.PVO || {};
       : [serverProfile.selectedVehicle, localProfile.selectedVehicle]
     ).find(vehicle => merged.ownedVehicles.includes(vehicle));
     if (selectedVehicle) merged.selectedVehicle = selectedVehicle;
+    else if (merged.selectedVehicle === 'tesla') merged.selectedVehicle = 'standard';
     if (preferLocal && localProfile.selectedAmmoType) {
       merged.selectedAmmoType = localProfile.selectedAmmoType;
     }
@@ -739,6 +746,9 @@ window.PVO = window.PVO || {};
         ? mergeProfiles(serverProfile, profileForSync, hasLocalChanges, baselineProfile)
         : profileForSync;
       PVO.profile = profileToUse;
+      if (PVO.applyExclusiveVehicleGrantsForUid) {
+        PVO.applyExclusiveVehicleGrantsForUid(uid);
+      }
       if (PVO.quests && PVO.quests.activateProfile) PVO.quests.activateProfile();
       localSaveProfile();
       profileDoc = targetDoc;
@@ -839,7 +849,9 @@ window.PVO = window.PVO || {};
         }
         if (profileChanged) PVO.saveProfile('urgent');
       }
-      if (PVO.applySelectedVehicle) PVO.applySelectedVehicle(true);
+      if (PVO.applySelectedVehicle && PVO.profile.selectedVehicle !== 'kraz6322') {
+        PVO.applySelectedVehicle(true);
+      }
       if (PVO.shop && PVO.shop.openGarage) PVO.shop.openGarage();
       renderProfile();
       setAuthControlsDisabled(false);
@@ -895,6 +907,14 @@ window.PVO = window.PVO || {};
 
   async function initializeAuth() {
     setAuthControlsDisabled(true);
+
+    const isLocalRecordingMode = new URLSearchParams(window.location.search).get('record') === '1' &&
+      ['localhost', '127.0.0.1', '[::1]'].includes(window.location.hostname);
+    if (isLocalRecordingMode) {
+      PVO.recordingMode = true;
+      hideAuthScreen();
+      return;
+    }
 
     if (window.location.protocol === 'file:') {
       revealAuthScreen();

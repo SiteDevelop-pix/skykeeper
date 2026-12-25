@@ -407,8 +407,127 @@ window.PVO = window.PVO || {};
 
     const pTex = createPickupTextures(textures);
     const vehicleModels = new Map();
+    let scheduledPreload = null;
+    let preloadTicket = 0;
+
+    function getPickupModelFactory(vehicleId) {
+      if (vehicleId === 'tauron4x4') return PVO.createTauron4x4Model;
+      if (vehicleId === 'newYearPickup') return PVO.createPickupModelNewYear;
+      if (vehicleId === 'armored') return PVO.createPickupModel2;
+      if (vehicleId === 'heavyTactical') return PVO.createPickupModel4;
+      if (vehicleId === 'landtrek') return PVO.createPickupModel3;
+      if (vehicleId === 'contentCreator') return PVO.createPickupContentCreator;
+      return PVO.createPickupModel1;
+    }
+
+    function cancelScheduledPreload() {
+      preloadTicket++;
+      if (!scheduledPreload) return;
+      if (scheduledPreload.kind === 'idle' && window.cancelIdleCallback) {
+        window.cancelIdleCallback(scheduledPreload.handle);
+      } else {
+        window.clearTimeout(scheduledPreload.handle);
+      }
+      scheduledPreload = null;
+    }
+
+    function createVehicleModel(vehicleId, weaponId) {
+      let pickupModel;
+      let weapon;
+      if (vehicleId === 'strela10') {
+        weapon = PVO.createStrela10Model({ baseHeight });
+        pickupModel = {
+          group: weapon.group,
+          materials: weapon.materials,
+          driveHeadingOffset: weapon.driveHeadingOffset,
+          updateTracks: weapon.updateTracks,
+          advanceTracks: weapon.advanceTracks,
+          updateSuspension: weapon.updateSuspension
+        };
+      } else {
+        if (vehicleId === 'kraz6322') {
+          pickupModel = PVO.createKraz6322Model({
+            baseHeight,
+            textures,
+            pickupTextures: pTex
+          });
+          pickupModel.group.rotation.y = Math.PI;
+        } else {
+          const factory = getPickupModelFactory(vehicleId);
+          if (typeof factory !== 'function') {
+            throw new Error(`Pickup model factory is unavailable for vehicle "${vehicleId}".`);
+          }
+          pickupModel = factory({
+            baseHeight,
+            textures,
+            pickupTextures: pTex,
+            addBox,
+            addCyl
+          });
+        }
+        const usesS60 = vehicleId === 'kraz6322' && weaponId === 's60';
+        weapon = usesS60
+          ? PVO.createS60Model({
+            parentGroup: pickupModel.weaponMountPoint,
+            onCasingBounce: intensity => PVO.sound.playS60CasingBounce(intensity)
+          })
+          : weaponId === 'zrk2m'
+            ? PVO.createZRKLauncherModel({
+              pickupGroup: pickupModel.group,
+              materials: pickupModel.materials,
+              textures,
+              addBox,
+              addCyl,
+              variant: 'compact'
+            })
+            : weaponId === 'machinegun2'
+              ? PVO.createMachineGun2Model({
+                pickupGroup: pickupModel.group,
+                materials: pickupModel.materials,
+                textures,
+                addBox
+              })
+              : weaponId === 'browning'
+                ? PVO.createBrowningM2Model({ pickupGroup: pickupModel.group })
+                : PVO.createMachineGunModel({
+                  pickupGroup: pickupModel.group,
+                  materials: pickupModel.materials,
+                  textures,
+                  addBox
+                });
+        if (!usesS60) pickupModel.attachMachineGun(weapon);
+      }
+      return { pickupModel, weapon };
+    }
+
+    PVO.preloadVehicleModel = function (vehicleId, weaponId) {
+      const selectedWeaponId = weaponId ||
+        (PVO.getSelectedWeaponId ? PVO.getSelectedWeaponId() : 'machinegun');
+      const modelKey = `${vehicleId}:${selectedWeaponId}`;
+      if (vehicleModels.has(modelKey)) return;
+
+      cancelScheduledPreload();
+      const ticket = preloadTicket;
+      const preload = () => {
+        if (ticket !== preloadTicket || vehicleModels.has(modelKey)) return;
+        scheduledPreload = null;
+        vehicleModels.set(modelKey, createVehicleModel(vehicleId, selectedWeaponId));
+      };
+      if (window.requestIdleCallback) {
+        scheduledPreload = {
+          kind: 'idle',
+          handle: window.requestIdleCallback(preload, { timeout: 800 })
+        };
+      } else {
+        scheduledPreload = {
+          kind: 'timeout',
+          handle: window.setTimeout(preload, 200)
+        };
+      }
+    };
 
     PVO.applySelectedVehicle = function (forceRebuild = false) {
+      cancelScheduledPreload();
       if (PVO.camera) {
         if (PVO.camera.parent) PVO.camera.parent.remove(PVO.camera);
       }
@@ -425,62 +544,10 @@ window.PVO = window.PVO || {};
       }
       let vehicle = vehicleModels.get(modelKey);
       if (!vehicle) {
-        let pickupModel;
-        let weapon;
-        if (vehicleId === 'strela10') {
-          weapon = PVO.createStrela10Model({ baseHeight });
-          pickupModel = {
-            group: weapon.group,
-            materials: weapon.materials,
-            driveHeadingOffset: weapon.driveHeadingOffset,
-            updateTracks: weapon.updateTracks,
-            advanceTracks: weapon.advanceTracks,
-            updateSuspension: weapon.updateSuspension
-          };
-          scene.add(pickupModel.group);
-        } else {
-          const factory = vehicleId === 'armored'
-            ? PVO.createPickupModel2
-            : vehicleId === 'landtrek'
-              ? PVO.createPickupModel3
-              : PVO.createPickupModel1;
-          pickupModel = factory({
-            scene,
-            baseHeight,
-            textures,
-            pickupTextures: pTex,
-            addBox,
-            addCyl
-          });
-          weapon = weaponId === 'zrk2m'
-            ? PVO.createZRKLauncherModel({
-              pickupGroup: pickupModel.group,
-              materials: pickupModel.materials,
-              textures,
-              addBox,
-              addCyl,
-              variant: 'compact'
-            })
-            : weaponId === 'machinegun2'
-              ? PVO.createMachineGun2Model({
-                pickupGroup: pickupModel.group,
-                materials: pickupModel.materials,
-                textures,
-                addBox
-              })
-              : PVO.createMachineGunModel({
-                pickupGroup: pickupModel.group,
-                materials: pickupModel.materials,
-                textures,
-                addBox
-              });
-          pickupModel.attachMachineGun(weapon);
-        }
-        vehicle = { pickupModel, weapon };
+        vehicle = createVehicleModel(vehicleId, weaponId);
         vehicleModels.set(modelKey, vehicle);
-      } else {
-        scene.add(vehicle.pickupModel.group);
       }
+      scene.add(vehicle.pickupModel.group);
 
       const pickupGroup = vehicle.pickupModel.group;
       const weaponModel = vehicle.weapon;
@@ -489,17 +556,19 @@ window.PVO = window.PVO || {};
       PVO.activeVehicleId = vehicleId;
       PVO.activeWeaponId = weaponId;
       PVO.activeWeaponModel = weaponModel;
+      PVO.activeS60 = weaponId === 's60' ? weaponModel : null;
+      PVO.activeBrowning = weaponId === 'browning' ? weaponModel : null;
       PVO.activeZRKLauncher = vehicleId === 'strela10' || weaponId === 'zrk2m' ? weaponModel : null;
       PVO.turretBase = weaponModel.turretBase;
       PVO.turretYaw = weaponModel.turretYaw;
       PVO.turretPitch = weaponModel.turretPitch;
       PVO.gunGroup = weaponModel.gunGroup;
-      PVO.barrelAssemblies = weaponModel.barrelAssemblies;
-      PVO.muzzleFlashMeshes = weaponModel.muzzleFlashMeshes;
-      PVO.muzzleLocalPositions = weaponModel.muzzleLocalPositions;
-      PVO.ammoBeltLinks = weaponModel.ammoBeltLinks;
-      PVO.muzzleLight = weaponModel.muzzleLight;
-      PVO.brassMat = weaponModel.brassMat;
+      PVO.barrelAssemblies = weaponModel.barrelAssemblies || [];
+      PVO.muzzleFlashMeshes = weaponModel.muzzleFlashMeshes || [];
+      PVO.muzzleLocalPositions = weaponModel.muzzleLocalPositions || [];
+      PVO.ammoBeltLinks = weaponModel.ammoBeltLinks || [];
+      PVO.muzzleLight = weaponModel.muzzleLight || null;
+      PVO.brassMat = weaponModel.brassMat || null;
       if (PVO.camera && PVO.state && PVO.state.onTurret) {
         if (PVO.attachCameraToTurret) {
           PVO.attachCameraToTurret();
@@ -519,11 +588,49 @@ window.PVO = window.PVO || {};
         preview.scale.setScalar(0.78);
         return preview;
       }
-      const factory = vehicleId === 'armored'
-        ? PVO.createPickupModel2
-        : vehicleId === 'landtrek'
-          ? PVO.createPickupModel3
-          : PVO.createPickupModel1;
+      if (vehicleId === 'kraz6322') {
+        const preview = PVO.createKraz6322Model({
+          baseHeight: 0,
+          preview: true,
+          textures,
+          pickupTextures: pTex
+        });
+        preview.group.scale.setScalar(1);
+        const weaponId = selectedWeaponId || (PVO.getSelectedWeaponId ? PVO.getSelectedWeaponId() : 'machinegun');
+        const usesS60 = weaponId === 's60';
+        const weapon = usesS60
+          ? PVO.createS60Model({ parentGroup: preview.weaponMountPoint })
+          : weaponId === 'zrk2m'
+            ? PVO.createZRKLauncherModel({
+              pickupGroup: preview.group,
+              materials: preview.materials,
+              textures,
+              addBox,
+              addCyl,
+              variant: 'compact'
+            })
+            : weaponId === 'machinegun2'
+              ? PVO.createMachineGun2Model({
+                pickupGroup: preview.group,
+                materials: preview.materials,
+                textures,
+                addBox
+              })
+              : weaponId === 'browning'
+                ? PVO.createBrowningM2Model({ pickupGroup: preview.group })
+                : PVO.createMachineGunModel({
+                  pickupGroup: preview.group,
+                  materials: preview.materials,
+                  textures,
+                  addBox
+                });
+        if (!usesS60) preview.attachMachineGun(weapon);
+        return preview.group;
+      }
+      const factory = getPickupModelFactory(vehicleId);
+      if (typeof factory !== 'function') {
+        throw new Error(`Pickup preview factory is unavailable for vehicle "${vehicleId}".`);
+      }
       const pickupModel = factory({
         baseHeight: 0,
         textures,
@@ -548,7 +655,9 @@ window.PVO = window.PVO || {};
             textures,
             addBox
           })
-          : PVO.createMachineGunModel({
+          : weaponId === 'browning'
+            ? PVO.createBrowningM2Model({ pickupGroup: pickupModel.group })
+            : PVO.createMachineGunModel({
               pickupGroup: pickupModel.group,
               materials: pickupModel.materials,
               textures,
@@ -617,35 +726,47 @@ window.PVO = window.PVO || {};
     }
 
     let customDroneTemplate = null;
-    if (THREE.GLTFLoader) {
+    let droneTemplatePromise = null;
+
+    PVO.preloadGeran2 = function () {
+      if (customDroneTemplate) return Promise.resolve(true);
+      if (droneTemplatePromise) return droneTemplatePromise;
+      if (!THREE.GLTFLoader) return Promise.resolve(false);
+
       const gltfLoader = new THREE.GLTFLoader();
-      gltfLoader.load(
-        'geran-2.gltf',
-        (gltf) => {
-          const model = gltf.scene;
-          model.scale.setScalar(1.0);
-          model.rotation.y = Math.PI;
-          model.updateMatrixWorld(true);
-          const bounds = new THREE.Box3().setFromObject(model);
-          if (!bounds.isEmpty()) {
-            model.position.sub(bounds.getCenter(new THREE.Vector3()));
+      droneTemplatePromise = new Promise((resolve, reject) => {
+        gltfLoader.load(
+          'geran-2.glb?v=20261221-blank-studio3',
+          (gltf) => {
+            const model = gltf.scene;
+            model.scale.setScalar(0.001);
             model.updateMatrixWorld(true);
-          }
-          model.traverse((child) => {
-            if (child.isMesh) {
-              child.castShadow = true;
-              child.receiveShadow = true;
+            const bounds = new THREE.Box3().setFromObject(model);
+            if (!bounds.isEmpty()) {
+              model.position.sub(bounds.getCenter(new THREE.Vector3()));
+              model.updateMatrixWorld(true);
             }
-          });
-          customDroneTemplate = model;
-          console.log('geran-2.gltf успешно загружен');
-        },
-        undefined,
-        (err) => {
-          console.warn('Не удалось загрузить geran-2.gltf (проверьте локальный сервер и файлы .bin/textures):', err);
-        }
-      );
-    }
+            model.traverse((child) => {
+              if (child.isMesh) {
+                child.castShadow = true;
+                child.receiveShadow = true;
+              }
+            });
+            customDroneTemplate = model;
+            console.log('geran-2.glb успешно загружен');
+            resolve(true);
+          },
+          undefined,
+          reject
+        );
+      }).catch((err) => {
+        droneTemplatePromise = null;
+        console.warn('Не удалось загрузить geran-2.glb, используется упрощённая модель:', err);
+        return false;
+      });
+
+      return droneTemplatePromise;
+    };
 
     PVO.createGeran2Mesh = function () {
       if (customDroneTemplate) {
@@ -655,6 +776,60 @@ window.PVO = window.PVO || {};
         return g;
       }
       return createFallbackGeran2();
+    };
+
+    let customGeran4Template = null;
+    let geran4TemplatePromise = null;
+
+    PVO.preloadGeran4 = function () {
+      if (customGeran4Template) return Promise.resolve(true);
+      if (geran4TemplatePromise) return geran4TemplatePromise;
+      if (!THREE.GLTFLoader) return Promise.resolve(false);
+
+      const gltfLoader = new THREE.GLTFLoader();
+      geran4TemplatePromise = new Promise((resolve, reject) => {
+        gltfLoader.load(
+          'js/geran-4.glb?v=20261221-wave',
+          (gltf) => {
+            const model = gltf.scene;
+            model.scale.setScalar(1.0);
+            model.updateMatrixWorld(true);
+            const bounds = new THREE.Box3().setFromObject(model);
+            if (!bounds.isEmpty()) {
+              model.position.sub(bounds.getCenter(new THREE.Vector3()));
+              model.updateMatrixWorld(true);
+            }
+            model.traverse((child) => {
+              if (child.isMesh) {
+                child.castShadow = true;
+                child.receiveShadow = true;
+              }
+            });
+            customGeran4Template = model;
+            console.log('geran-4.glb успешно загружен');
+            resolve(true);
+          },
+          undefined,
+          reject
+        );
+      }).catch((err) => {
+        geran4TemplatePromise = null;
+        console.warn('Не удалось загрузить geran-4.glb; в волну войдут только Geran-2:', err);
+        return false;
+      });
+
+      return geran4TemplatePromise;
+    };
+
+    PVO.createGeran4Mesh = function () {
+      if (!customGeran4Template) {
+        console.warn('Geran-4 requested before its model finished loading; using Geran-2.');
+        return PVO.createGeran2Mesh();
+      }
+      const g = new THREE.Group();
+      g.add(customGeran4Template.clone());
+      g.userData.prop = new THREE.Object3D();
+      return g;
     };
   };
 })(window.PVO);

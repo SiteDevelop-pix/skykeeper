@@ -1,0 +1,1993 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>57-мм С-60 (АЗП-57) — ПВО-гантрак на базе КрАЗ</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap');
+
+    * { box-sizing: border-box; user-select: none; -webkit-user-select: none; }
+    html, body {
+      margin: 0; padding: 0; width: 100%; height: 100%;
+      overflow: hidden; background: #141814;
+      font-family: 'Inter', sans-serif; color: #e8ecdf;
+    }
+
+    #canvas-container {
+      position: fixed; inset: 0; width: 100%; height: 100%;
+      cursor: grab;
+    }
+    #canvas-container:active { cursor: grabbing; }
+    body.sight-mode #canvas-container { cursor: crosshair; }
+
+    .mono { font-family: 'JetBrains Mono', monospace; }
+
+    .hud-panel {
+      background: rgba(20, 26, 18, 0.82);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      border: 1px solid rgba(142, 158, 108, 0.36);
+      box-shadow: 0 8px 26px rgba(0, 0, 0, 0.45);
+    }
+
+    .tac-btn {
+      background: rgba(44, 52, 37, 0.88);
+      border: 1px solid rgba(152, 168, 116, 0.40);
+      color: #e6ead8;
+      transition: all 0.14s ease;
+      cursor: pointer;
+    }
+    .tac-btn:hover {
+      background: rgba(66, 78, 54, 0.95);
+      border-color: rgba(224, 188, 92, 0.78);
+      color: #fff8de;
+    }
+    .tac-btn.active {
+      background: rgba(132, 104, 38, 0.92);
+      border-color: #f4c854;
+      color: #fffbe8;
+      box-shadow: 0 0 12px rgba(244, 200, 84, 0.32);
+    }
+
+    .fire-btn {
+      background: linear-gradient(180deg, #cf3c27 0%, #8e1e11 100%);
+      border: 2px solid #ff7d63;
+      color: #fff8f2;
+      box-shadow: 0 4px 18px rgba(207, 60, 39, 0.50), inset 0 1px 0 rgba(255,255,255,0.28);
+      transition: transform 0.08s ease, box-shadow 0.12s ease, filter 0.12s ease;
+      cursor: pointer;
+    }
+    .fire-btn:hover { filter: brightness(1.08); }
+    .fire-btn:active, .fire-btn.firing {
+      transform: scale(0.96);
+      filter: brightness(1.18);
+      box-shadow: 0 2px 14px rgba(255, 118, 60, 0.85);
+    }
+
+    input[type="range"] {
+      -webkit-appearance: none; appearance: none;
+      height: 6px; border-radius: 999px;
+      background: rgba(82, 96, 68, 0.75); outline: none;
+    }
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none; appearance: none;
+      width: 15px; height: 15px; border-radius: 50%;
+      background: #ecc258; border: 2px solid #22281d; cursor: pointer;
+    }
+
+    .clip-round {
+      width: 11px; height: 30px; border-radius: 3px 3px 2px 2px;
+      background: linear-gradient(180deg, #be3122 0%, #be3122 20%, #4b5438 20%, #4b5438 42%, #c9833a 42%, #d9ad4c 48%, #d9ad4c 100%);
+      border: 1px solid rgba(255, 238, 180, 0.48);
+      transition: all 0.2s ease;
+    }
+    .clip-round.empty {
+      background: rgba(38, 44, 34, 0.55);
+      border-color: rgba(120, 130, 105, 0.26);
+      opacity: 0.35; transform: translateY(4px);
+    }
+
+    .hud-hidden .hud-collapsible {
+      opacity: 0; pointer-events: none; transform: translateY(10px);
+    }
+    .hud-collapsible { transition: opacity 0.22s ease, transform 0.22s ease; }
+
+    /* Transparent AZP-57 Optical Sight Overlay */
+    #sight-overlay {
+      position: fixed; inset: 0; pointer-events: none; z-index: 12;
+      opacity: 0; transition: opacity 0.2s ease;
+    }
+    #sight-overlay.active { opacity: 1; }
+    .sight-ring-vignette {
+      position: absolute; inset: 0;
+      background: radial-gradient(circle at center, transparent 48%, rgba(6, 10, 6, 0.22) 66%, rgba(4, 7, 4, 0.72) 86%, rgba(2, 4, 2, 0.92) 100%);
+    }
+  </style>
+</head>
+<body>
+  <!-- 3D WebGL Canvas -->
+  <div id="canvas-container"></div>
+
+  <!-- Transparent AZP-57 AA Sight HUD Overlay (NEVER blocks center!) -->
+  <div id="sight-overlay">
+    <div class="sight-ring-vignette"></div>
+    <svg id="sight-svg" class="absolute inset-0 w-full h-full" viewBox="0 0 1000 1000" preserveAspectRatio="xMidYMid meet">
+      <g id="sight-reticle-group" stroke="#56ff9f" fill="none" stroke-linecap="round">
+        <!-- Concentric Lead Rings (100 / 200 / 300 m/s) -->
+        <circle cx="500" cy="500" r="85" stroke-width="1.8" stroke-opacity="0.88" />
+        <circle cx="500" cy="500" r="170" stroke-width="1.6" stroke-opacity="0.78" stroke-dasharray="10 6" />
+        <circle cx="500" cy="500" r="255" stroke-width="1.8" stroke-opacity="0.85" />
+        <!-- Outer optical ring -->
+        <circle cx="500" cy="500" r="390" stroke-width="2.5" stroke-opacity="0.45" />
+
+        <!-- Crosshair axes with clear center gap -->
+        <line x1="110" y1="500" x2="474" y2="500" stroke-width="1.7" stroke-opacity="0.85" />
+        <line x1="526" y1="500" x2="890" y2="500" stroke-width="1.7" stroke-opacity="0.85" />
+        <line x1="500" y1="110" x2="500" y2="474" stroke-width="1.7" stroke-opacity="0.85" />
+        <line x1="500" y1="526" x2="500" y2="890" stroke-width="1.7" stroke-opacity="0.85" />
+
+        <!-- Mil-scale ticks -->
+        <g stroke-width="1.5" stroke-opacity="0.82">
+          <line x1="330" y1="490" x2="330" y2="510" />
+          <line x1="415" y1="492" x2="415" y2="508" />
+          <line x1="585" y1="492" x2="585" y2="508" />
+          <line x1="670" y1="490" x2="670" y2="510" />
+          <line x1="490" y1="330" x2="510" y2="330" />
+          <line x1="492" y1="415" x2="508" y2="415" />
+          <line x1="492" y1="585" x2="508" y2="585" />
+          <line x1="490" y1="670" x2="510" y2="670" />
+        </g>
+
+        <!-- Center glowing dot -->
+        <circle id="sight-dot" cx="500" cy="500" r="3.2" fill="#56ff9f" stroke="none" />
+
+        <!-- Lead Ring Speed Labels -->
+        <g id="sight-labels" fill="#56ff9f" stroke="none" font-family="JetBrains Mono, monospace" font-size="14" font-weight="700" opacity="0.85">
+          <text x="590" y="492">100</text>
+          <text x="676" y="492">200</text>
+          <text x="760" y="492">300 м/с</text>
+        </g>
+      </g>
+    </svg>
+
+    <!-- Top-center Sight Readout -->
+    <div class="absolute top-20 left-1/2 -translate-x-1/2 flex items-center gap-4 px-4 py-1.5 rounded-full bg-black/45 border border-emerald-400/35 mono text-xs text-emerald-300">
+      <span>ПРИЦЕЛ АЗП-57</span>
+      <span>КРАТНОСТЬ: <b id="sight-zoom-lbl">1.0x</b></span>
+      <span class="text-stone-300">МЫШЬ — НАВЕДЕНИЕ • ЛКМ/SPACE — ОГОНЬ • V/ESC — ВЫХОД</span>
+    </div>
+  </div>
+
+  <!-- Top Tactical HUD Bar -->
+  <div class="fixed top-3 left-3 right-3 z-20 flex flex-wrap items-center justify-between gap-2 pointer-events-none">
+    <div class="hud-panel hud-collapsible rounded-xl px-3.5 py-2 flex flex-wrap items-center gap-3 pointer-events-auto">
+      <div>
+        <div class="text-[11px] uppercase tracking-widest text-amber-400/95 font-bold mono">ПВО-ГАНТРАК КрАЗ • 57×348 мм</div>
+        <div class="text-sm sm:text-base font-extrabold tracking-tight text-stone-100 leading-tight">АЗП С-60 — Кузовная установка 360°</div>
+      </div>
+      <div class="h-7 w-px bg-stone-600/50 hidden sm:block"></div>
+      <div class="flex flex-wrap items-center gap-2 text-xs mono">
+        <div class="bg-black/35 px-2.5 py-1 rounded-lg border border-stone-600/40">
+          <span class="text-stone-400">АЗМ:</span>
+          <span id="hud-yaw" class="text-amber-300 font-bold ml-1">0.0°</span>
+        </div>
+        <div class="bg-black/35 px-2.5 py-1 rounded-lg border border-stone-600/40">
+          <span class="text-stone-400">ВОЗВ:</span>
+          <span id="hud-pitch" class="text-emerald-300 font-bold ml-1">24.0°</span>
+        </div>
+        <div class="bg-black/35 px-2.5 py-1 rounded-lg border border-stone-600/40">
+          <span class="text-stone-400">СБИТО:</span>
+          <span id="hud-kills" class="text-rose-400 font-bold ml-1">0</span>
+        </div>
+        <div class="bg-black/35 px-2.5 py-1 rounded-lg border border-stone-600/40 hidden lg:block">
+          <span class="text-stone-400">ТЕМП:</span>
+          <span id="hud-rpm" class="text-stone-200 font-bold ml-1">115 / ~70 в/м</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Quick Toggles -->
+    <div class="flex flex-wrap items-center gap-1.5 pointer-events-auto">
+      <button id="btn-sight" class="tac-btn rounded-xl px-3 py-2 text-xs font-bold flex items-center gap-1.5">
+        <span>🎯</span><span>Прицел ПВО [V]</span>
+      </button>
+      <button id="btn-reticle-color" class="tac-btn rounded-xl px-2.5 py-2 text-xs font-bold hidden sm:inline-flex" title="Цвет сетки прицела">
+        Сетка: ЗЕЛ
+      </button>
+      <button id="btn-kraz" class="tac-btn active rounded-xl px-3 py-2 text-xs font-bold">
+        Кузов КрАЗ
+      </button>
+      <button id="btn-compare" class="tac-btn rounded-xl px-3 py-2 text-xs font-bold">
+        Сравнить с ЗУ-23-2
+      </button>
+      <button id="btn-sound" class="tac-btn active rounded-xl px-3 py-2 text-xs font-bold">
+        <span id="sound-icon">🔊</span>
+      </button>
+      <button id="btn-hud" class="tac-btn rounded-xl px-2.5 py-2 text-xs font-bold">
+        HUD
+      </button>
+    </div>
+  </div>
+
+  <!-- Toast Notification (replaces alert) -->
+  <div id="status-toast" class="fixed top-20 left-1/2 -translate-x-1/2 z-30 hud-panel rounded-xl px-4 py-2 text-xs sm:text-sm font-semibold text-amber-200 opacity-0 pointer-events-none transition-opacity duration-300">
+    Готово к бою
+  </div>
+
+  <!-- Bottom Control Deck -->
+  <div class="fixed bottom-3 left-3 right-3 z-20 flex flex-col lg:flex-row items-stretch lg:items-end justify-between gap-2.5 pointer-events-none">
+    <!-- Left: Aiming Sliders & Camera Presets -->
+    <div class="hud-panel hud-collapsible rounded-2xl p-3 flex flex-col gap-2.5 pointer-events-auto lg:max-w-xl">
+      <div class="flex flex-wrap gap-1.5">
+        <button data-cam="hero" class="cam-btn tac-btn active rounded-lg px-2.5 py-1.5 text-xs font-semibold">Обзор 360°</button>
+        <button data-cam="breech" class="cam-btn tac-btn rounded-lg px-2.5 py-1.5 text-xs font-semibold">Казённик и обойма</button>
+        <button data-cam="muzzle" class="cam-btn tac-btn rounded-lg px-2.5 py-1.5 text-xs font-semibold">Дульный тормоз</button>
+        <button data-cam="mount" class="cam-btn tac-btn rounded-lg px-2.5 py-1.5 text-xs font-semibold">Погон в кузове</button>
+      </div>
+
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+        <div class="flex items-center gap-2">
+          <span class="mono text-stone-300 w-14 shrink-0">АЗИМУТ</span>
+          <input id="slider-yaw" type="range" min="0" max="360" step="0.5" value="0" class="w-full" />
+        </div>
+        <div class="flex items-center gap-2">
+          <span class="mono text-stone-300 w-14 shrink-0">УГОЛ</span>
+          <input id="slider-pitch" type="range" min="-4" max="87" step="0.5" value="24" class="w-full" />
+        </div>
+      </div>
+
+      <div class="text-[11px] text-stone-400 flex flex-wrap gap-x-3 gap-y-1 mono">
+        <span><b class="text-stone-200">WASD/Стрелки</b> Наведение</span>
+        <span><b class="text-stone-200">V</b> Прицел</span>
+        <span><b class="text-stone-200">1/2/3</b> Режим</span>
+        <span><b class="text-stone-200">SPACE</b> Огонь</span>
+        <span><b class="text-stone-200">R</b> Обойма</span>
+      </div>
+    </div>
+
+    <!-- Right: Fire Modes, 4-Round Clip, Fast Feed & Fire Button -->
+    <div class="hud-panel hud-collapsible rounded-2xl p-3 flex flex-wrap items-center justify-between sm:justify-end gap-3 pointer-events-auto">
+      <!-- 4-Round Clip Visual + Reload Bar -->
+      <div class="flex flex-col gap-1.5 bg-black/35 px-3 py-2 rounded-xl border border-stone-600/40">
+        <div class="flex items-center gap-2.5">
+          <div class="flex items-end gap-1.5" id="clip-visual">
+            <div class="clip-round"></div>
+            <div class="clip-round"></div>
+            <div class="clip-round"></div>
+            <div class="clip-round"></div>
+          </div>
+          <div class="mono text-xs leading-tight">
+            <div class="text-stone-400 text-[10px]">ОБОЙМА 57мм</div>
+            <div id="hud-ammo" class="text-amber-300 font-bold text-sm">4 / 4</div>
+          </div>
+        </div>
+        <div class="w-full h-1.5 bg-stone-800 rounded-full overflow-hidden">
+          <div id="reload-bar" class="h-full bg-amber-400 transition-all duration-75" style="width: 100%"></div>
+        </div>
+      </div>
+
+      <!-- 3 Fire Modes + Fast Feed -->
+      <div class="flex flex-col gap-1.5">
+        <div class="flex gap-1">
+          <button data-mode="single" class="mode-btn tac-btn active rounded-lg px-2 py-1 text-[11px] font-bold mono">1: ОДИН</button>
+          <button data-mode="burst" class="mode-btn tac-btn rounded-lg px-2 py-1 text-[11px] font-bold mono">2: КОР (2)</button>
+          <button data-mode="auto" class="mode-btn tac-btn rounded-lg px-2 py-1 text-[11px] font-bold mono">3: АВТО</button>
+        </div>
+        <div class="flex items-center justify-between gap-2">
+          <label class="flex items-center gap-1.5 text-[11px] text-stone-300 cursor-pointer mono">
+            <input id="chk-fast-feed" type="checkbox" class="accent-amber-400" />
+            <span>Без пауз (120)</span>
+          </label>
+          <button id="btn-reload" class="tac-btn rounded-lg px-2 py-1 text-[11px] font-bold mono">
+            ОБОЙМА [R]
+          </button>
+        </div>
+      </div>
+
+      <!-- Fire Button -->
+      <button id="btn-fire" class="fire-btn rounded-xl px-6 py-3.5 text-sm sm:text-base font-extrabold tracking-wider uppercase mono">
+        ОГОНЬ
+      </button>
+    </div>
+  </div>
+
+  <script>
+    // =========================================================================
+    // 1. MODULAR PVO ARCHITECTURE (COMPATIBLE WITH machinegun2-model.js / KrAZ)
+    // =========================================================================
+    window.PVO = window.PVO || {};
+
+    (function (PVO) {
+      'use strict';
+
+      function getOrCreateS60Textures() {
+        if (PVO._s60Textures) return PVO._s60Textures;
+
+        function makeCanvas(size) {
+          const canvas = document.createElement('canvas');
+          canvas.width = size;
+          canvas.height = size;
+          return { canvas, ctx: canvas.getContext('2d') };
+        }
+
+        function configureTex(canvas, repeatX, repeatY, isSRGB) {
+          const tex = new THREE.CanvasTexture(canvas);
+          tex.wrapS = THREE.RepeatWrapping;
+          tex.wrapT = THREE.RepeatWrapping;
+          tex.repeat.set(repeatX || 1, repeatY || 1);
+          tex.anisotropy = 4;
+          tex.minFilter = THREE.LinearMipmapLinearFilter;
+          tex.magFilter = THREE.LinearFilter;
+          tex.generateMipmaps = true;
+          if (isSRGB && THREE.sRGBEncoding !== undefined) {
+            tex.encoding = THREE.sRGBEncoding;
+          }
+          tex.needsUpdate = true;
+          return tex;
+        }
+
+        let seed = 576322;
+        function rand() {
+          seed = (seed * 1664525 + 1013904223) >>> 0;
+          return seed / 4294967296;
+        }
+
+        // 1. Soviet 4BO Olive Paint (512x512 diffuse, 256x256 bump & roughness)
+        const DIFF_SIZE = 512;
+        const { canvas: oliveDiffC, ctx: oCtx } = makeCanvas(DIFF_SIZE);
+        oCtx.fillStyle = '#535b3c';
+        oCtx.fillRect(0, 0, DIFF_SIZE, DIFF_SIZE);
+
+        for (let i = 0; i < 105; i++) {
+          const cx = rand() * DIFF_SIZE;
+          const cy = rand() * DIFF_SIZE;
+          const r = 18 + rand() * 72;
+          const g = oCtx.createRadialGradient(cx, cy, 2, cx, cy, r);
+          g.addColorStop(0, rand() > 0.48 ? 'rgba(98, 108, 70, 0.17)' : 'rgba(40, 44, 28, 0.19)');
+          g.addColorStop(1, 'rgba(83, 91, 60, 0)');
+          oCtx.fillStyle = g;
+          oCtx.beginPath();
+          oCtx.arc(cx, cy, r, 0, Math.PI * 2);
+          oCtx.fill();
+        }
+        for (let i = 0; i < 85; i++) {
+          oCtx.fillStyle = rand() > 0.5 ? 'rgba(64, 58, 42, 0.13)' : 'rgba(130, 128, 102, 0.08)';
+          oCtx.fillRect(rand() * DIFF_SIZE, rand() * DIFF_SIZE, 1 + rand() * 3, 22 + rand() * 88);
+        }
+        for (let i = 0; i < 260; i++) {
+          const isEdge = rand() > 0.83;
+          oCtx.fillStyle = isEdge ? 'rgba(154, 158, 148, 0.24)' : 'rgba(28, 32, 20, 0.15)';
+          oCtx.fillRect(rand() * DIFF_SIZE, rand() * DIFF_SIZE, 6 + rand() * 38, isEdge ? 1.3 : 1.0);
+        }
+
+        const MAP_SIZE = 256;
+        const { canvas: bumpC, ctx: bCtx } = makeCanvas(MAP_SIZE);
+        const { canvas: roughC, ctx: rCtx } = makeCanvas(MAP_SIZE);
+        bCtx.fillStyle = '#808080';
+        bCtx.fillRect(0, 0, MAP_SIZE, MAP_SIZE);
+        rCtx.fillStyle = '#a8a8a8';
+        rCtx.fillRect(0, 0, MAP_SIZE, MAP_SIZE);
+        for (let i = 0; i < 290; i++) {
+          const x = rand() * MAP_SIZE, y = rand() * MAP_SIZE, len = 4 + rand() * 24;
+          const worn = rand() > 0.82;
+          bCtx.fillStyle = worn ? 'rgba(55, 55, 55, 0.36)' : 'rgba(165, 165, 165, 0.16)';
+          bCtx.fillRect(x, y, len, 1.2);
+          if (worn) {
+            rCtx.fillStyle = 'rgba(72, 72, 72, 0.42)';
+            rCtx.fillRect(x, y, len, 2);
+          }
+        }
+
+        // 2. Dark Blued Steel
+        const { canvas: darkDiffC, ctx: dCtx } = makeCanvas(MAP_SIZE);
+        dCtx.fillStyle = '#252929';
+        dCtx.fillRect(0, 0, MAP_SIZE, MAP_SIZE);
+        for (let i = 0; i < 200; i++) {
+          dCtx.fillStyle = rand() > 0.78 ? 'rgba(132, 138, 140, 0.19)' : 'rgba(14, 16, 16, 0.26)';
+          dCtx.fillRect(rand() * MAP_SIZE, rand() * MAP_SIZE, 8 + rand() * 44, 1 + rand() * 2);
+        }
+
+        // 3. Stamped 57mm Ammo Crate Texture
+        const { canvas: boxDiffC, ctx: bxCtx } = makeCanvas(MAP_SIZE);
+        const { canvas: boxBumpC, ctx: bxbCtx } = makeCanvas(MAP_SIZE);
+        bxCtx.fillStyle = '#4e5638';
+        bxCtx.fillRect(0, 0, MAP_SIZE, MAP_SIZE);
+        bxbCtx.fillStyle = '#808080';
+        bxbCtx.fillRect(0, 0, MAP_SIZE, MAP_SIZE);
+        bxCtx.strokeStyle = '#313822';
+        bxCtx.lineWidth = 6;
+        bxCtx.strokeRect(16, 20, MAP_SIZE - 32, MAP_SIZE - 40);
+        bxbCtx.strokeStyle = '#d4d4d4';
+        bxbCtx.lineWidth = 7;
+        bxbCtx.strokeRect(16, 20, MAP_SIZE - 32, MAP_SIZE - 40);
+        bxCtx.fillStyle = 'rgba(232, 224, 182, 0.86)';
+        bxCtx.font = 'bold 26px monospace';
+        bxCtx.textAlign = 'center';
+        bxCtx.fillText('57-мм С-60', MAP_SIZE * 0.5, 118);
+        bxCtx.font = 'bold 14px monospace';
+        bxCtx.fillText('УОР-281У • ОЗТ • 4 ШТ', MAP_SIZE * 0.5, 144);
+
+        // 4. Bakelite / Rubber
+        const { canvas: padC, ctx: pCtx } = makeCanvas(128);
+        pCtx.fillStyle = '#1b1d1c';
+        pCtx.fillRect(0, 0, 128, 128);
+        for (let i = 0; i < 220; i++) {
+          pCtx.fillStyle = rand() > 0.5 ? 'rgba(65, 65, 60, 0.15)' : 'rgba(10, 10, 10, 0.28)';
+          pCtx.fillRect(rand() * 128, rand() * 128, 2 + rand() * 4, 2 + rand() * 4);
+        }
+
+        // 5. Azimuth & Elevation Scale Dial
+        const { canvas: dialC, ctx: dlCtx } = makeCanvas(256);
+        dlCtx.fillStyle = '#1d201d';
+        dlCtx.fillRect(0, 0, 256, 256);
+        dlCtx.strokeStyle = '#ebe5cc';
+        dlCtx.fillStyle = '#ebe5cc';
+        dlCtx.lineWidth = 2;
+        dlCtx.beginPath();
+        dlCtx.arc(128, 128, 114, 0, Math.PI * 2);
+        dlCtx.stroke();
+        dlCtx.font = 'bold 14px monospace';
+        dlCtx.textAlign = 'center';
+        dlCtx.textBaseline = 'middle';
+        for (let deg = 0; deg < 360; deg += 10) {
+          const rad = (deg * Math.PI) / 180;
+          const isMaj = deg % 30 === 0;
+          dlCtx.beginPath();
+          dlCtx.moveTo(128 + Math.cos(rad) * (isMaj ? 88 : 100), 128 + Math.sin(rad) * (isMaj ? 88 : 100));
+          dlCtx.lineTo(128 + Math.cos(rad) * 114, 128 + Math.sin(rad) * 114);
+          dlCtx.stroke();
+          if (isMaj) dlCtx.fillText(String(deg), 128 + Math.cos(rad) * 70, 128 + Math.sin(rad) * 70);
+        }
+
+        // 6. Soft Smoke/Flash Puff
+        const { canvas: flashC, ctx: fCtx } = makeCanvas(128);
+        const fg = fCtx.createRadialGradient(64, 64, 4, 64, 64, 60);
+        fg.addColorStop(0.0, 'rgba(255, 255, 255, 1.0)');
+        fg.addColorStop(0.32, 'rgba(245, 240, 224, 0.78)');
+        fg.addColorStop(0.68, 'rgba(205, 200, 188, 0.25)');
+        fg.addColorStop(1.0, 'rgba(180, 180, 175, 0.0)');
+        fCtx.fillStyle = fg;
+        fCtx.fillRect(0, 0, 128, 128);
+
+        // 7. Glowing AA Sight Reticle Texture (transparent background!)
+        const { canvas: retC, ctx: rtCtx } = makeCanvas(256);
+        rtCtx.clearRect(0, 0, 256, 256);
+        rtCtx.strokeStyle = '#56ff9f';
+        rtCtx.lineWidth = 3;
+        [98, 64, 32].forEach((r) => {
+          rtCtx.beginPath();
+          rtCtx.arc(128, 128, r, 0, Math.PI * 2);
+          rtCtx.stroke();
+        });
+        rtCtx.lineWidth = 2;
+        rtCtx.beginPath();
+        rtCtx.moveTo(14, 128); rtCtx.lineTo(106, 128);
+        rtCtx.moveTo(150, 128); rtCtx.lineTo(242, 128);
+        rtCtx.moveTo(128, 14); rtCtx.lineTo(128, 106);
+        rtCtx.moveTo(128, 150); rtCtx.lineTo(128, 242);
+        rtCtx.stroke();
+        rtCtx.fillStyle = '#a8ffd0';
+        rtCtx.beginPath();
+        rtCtx.arc(128, 128, 4.5, 0, Math.PI * 2);
+        rtCtx.fill();
+
+        // 8. Wooden Plank Texture for KrAZ Cargo Bed
+        const { canvas: woodC, ctx: wCtx } = makeCanvas(256);
+        wCtx.fillStyle = '#5a4d3a';
+        wCtx.fillRect(0, 0, 256, 256);
+        for (let y = 0; y < 256; y += 32) {
+          wCtx.fillStyle = 'rgba(28, 24, 18, 0.65)';
+          wCtx.fillRect(0, y, 256, 3);
+          for (let i = 0; i < 20; i++) {
+            wCtx.fillStyle = rand() > 0.5 ? 'rgba(110, 96, 72, 0.16)' : 'rgba(35, 30, 22, 0.18)';
+            wCtx.fillRect(rand() * 256, y + 3 + rand() * 26, 24 + rand() * 70, 2);
+          }
+        }
+
+        PVO._s60Textures = {
+          oliveDiff: configureTex(oliveDiffC, 1, 1, true),
+          steelBump: configureTex(bumpC, 1, 1, false),
+          steelRough: configureTex(roughC, 1, 1, false),
+          darkDiff: configureTex(darkDiffC, 1, 1, true),
+          boxDiff: configureTex(boxDiffC, 1, 1, true),
+          boxBump: configureTex(boxBumpC, 1, 1, false),
+          padDiff: configureTex(padC, 1, 1, true),
+          dialTex: configureTex(dialC, 1, 1, true),
+          puffTex: configureTex(flashC, 1, 1, true),
+          reticleTex: configureTex(retC, 1, 1, true),
+          woodDiff: configureTex(woodC, 3, 4, true)
+        };
+        return PVO._s60Textures;
+      }
+
+      PVO.createS60Model = function (options) {
+        const { parentGroup, onCasingBounce } = options || {};
+        const tx = getOrCreateS60Textures();
+
+        const mats = {
+          olive: new THREE.MeshStandardMaterial({
+            map: tx.oliveDiff, bumpMap: tx.steelBump, bumpScale: 0.011,
+            roughnessMap: tx.steelRough, color: 0xffffff, roughness: 0.68, metalness: 0.25
+          }),
+          oliveDark: new THREE.MeshStandardMaterial({
+            map: tx.oliveDiff, bumpMap: tx.steelBump, bumpScale: 0.012,
+            color: 0xc2c6b6, roughness: 0.74, metalness: 0.28
+          }),
+          darkMetal: new THREE.MeshStandardMaterial({
+            map: tx.darkDiff, bumpMap: tx.steelBump, bumpScale: 0.008,
+            color: 0x3b4040, roughness: 0.42, metalness: 0.78
+          }),
+          wornSteel: new THREE.MeshStandardMaterial({
+            map: tx.darkDiff, color: 0x868d90, roughness: 0.30, metalness: 0.90
+          }),
+          chrome: new THREE.MeshStandardMaterial({
+            color: 0xd8dfe2, roughness: 0.16, metalness: 0.96
+          }),
+          ammoBox: new THREE.MeshStandardMaterial({
+            map: tx.boxDiff, bumpMap: tx.boxBump, bumpScale: 0.014, roughness: 0.66, metalness: 0.26
+          }),
+          pad: new THREE.MeshStandardMaterial({
+            map: tx.padDiff, roughness: 0.90, metalness: 0.05
+          }),
+          dial: new THREE.MeshStandardMaterial({
+            map: tx.dialTex, roughness: 0.45, metalness: 0.40
+          }),
+          brass: new THREE.MeshStandardMaterial({
+            color: 0xd8aa46, roughness: 0.26, metalness: 0.88
+          }),
+          bronze: new THREE.MeshStandardMaterial({
+            color: 0x9c7838, roughness: 0.36, metalness: 0.82
+          }),
+          copper: new THREE.MeshStandardMaterial({
+            color: 0xb96c38, roughness: 0.32, metalness: 0.84
+          }),
+          redBand: new THREE.MeshStandardMaterial({
+            color: 0xa6261d, roughness: 0.42, metalness: 0.22
+          }),
+          boreBlack: new THREE.MeshBasicMaterial({ color: 0x070808 })
+        };
+
+        function addBox(parent, w, h, d, mat, x, y, z, rx, ry, rz) {
+          const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+          m.position.set(x || 0, y || 0, z || 0);
+          if (rx || ry || rz) m.rotation.set(rx || 0, ry || 0, rz || 0);
+          m.castShadow = true;
+          m.receiveShadow = true;
+          parent.add(m);
+          return m;
+        }
+
+        function addCyl(parent, rt, rb, h, segs, mat, x, y, z, rx, ry, rz) {
+          const m = new THREE.Mesh(new THREE.CylinderGeometry(rt, rb, h, segs || 16), mat);
+          m.position.set(x || 0, y || 0, z || 0);
+          if (rx || ry || rz) m.rotation.set(rx || 0, ry || 0, rz || 0);
+          m.castShadow = true;
+          m.receiveShadow = true;
+          parent.add(m);
+          return m;
+        }
+
+        function addTube(parent, pts, radius, mat, segs) {
+          const curve = new THREE.CatmullRomCurve3(pts);
+          const m = new THREE.Mesh(new THREE.TubeGeometry(curve, segs || 14, radius, 8, false), mat);
+          m.castShadow = true;
+          m.receiveShadow = true;
+          parent.add(m);
+          return m;
+        }
+
+        function addHandwheel(parent, radius, x, y, z, rx, ry, rz) {
+          const hw = new THREE.Group();
+          hw.position.set(x, y, z);
+          hw.rotation.set(rx || 0, ry || 0, rz || 0);
+          const rim = new THREE.Mesh(new THREE.TorusGeometry(radius, 0.015, 10, 24), mats.darkMetal);
+          rim.castShadow = true;
+          hw.add(rim);
+          addCyl(hw, 0.026, 0.026, 0.048, 12, mats.olive, 0, 0, 0, Math.PI / 2, 0, 0);
+          for (let i = 0; i < 4; i++) {
+            const a = (i / 4) * Math.PI * 2;
+            addCyl(hw, 0.009, 0.009, radius, 6, mats.oliveDark, Math.cos(a) * radius * 0.5, Math.sin(a) * radius * 0.5, 0, 0, 0, a - Math.PI / 2);
+          }
+          addCyl(hw, 0.012, 0.012, 0.075, 8, mats.pad, radius, 0, 0.038, Math.PI / 2, 0, 0);
+          parent.add(hw);
+          return hw;
+        }
+
+        // =====================================================================
+        // 1. KrAZ CARGO-BED MOUNTING PLATFORM (NO WHEELS, NO AXLES, NO OUTRIGGERS!)
+        // =====================================================================
+        const turretBase = new THREE.Group();
+        turretBase.name = 's60_turret_base';
+        if (parentGroup) parentGroup.add(turretBase);
+
+        // Welded Steel Channel/I-Beam Subframe (1.85m wide x 2.15m long — fits KrAZ 2.45m bed)
+        [-0.86, 0.86].forEach((sx) => {
+          addBox(turretBase, 0.14, 0.14, 2.15, mats.oliveDark, sx, 0.07, 0);
+        });
+        [-1.00, -0.45, 0.45, 1.00].forEach((sz) => {
+          addBox(turretBase, 1.85, 0.12, 0.14, mats.olive, 0, 0.06, sz);
+        });
+        // Diagonal X-bracing & corner gusset plates with anchor U-bolts
+        [-1, 1].forEach((sx) => {
+          [-1, 1].forEach((sz) => {
+            addBox(turretBase, 0.32, 0.03, 0.32, mats.darkMetal, sx * 0.78, 0.145, sz * 0.92);
+            // 4 heavy anchor bolts per corner
+            [-0.09, 0.09].forEach((bx) => {
+              [-0.09, 0.09].forEach((bz) => {
+                addCyl(turretBase, 0.016, 0.016, 0.055, 6, mats.wornSteel, sx * 0.78 + bx, 0.175, sz * 0.92 + bz);
+              });
+            });
+          });
+        });
+
+        // Massive Central Pedestal & Ball-Bearing Turret Ring with 48 Exposed Gear Teeth
+        addCyl(turretBase, 0.68, 0.78, 0.18, 28, mats.oliveDark, 0, 0.21, 0);
+        addCyl(turretBase, 0.60, 0.65, 0.22, 24, mats.olive, 0, 0.40, 0);
+        // 8 pedestal stiffening gussets
+        for (let i = 0; i < 8; i++) {
+          const a = (i / 8) * Math.PI * 2;
+          const g = addBox(turretBase, 0.04, 0.24, 0.24, mats.oliveDark, Math.cos(a) * 0.64, 0.36, Math.sin(a) * 0.64);
+          g.rotation.y = -a + Math.PI / 2;
+        }
+        // Exposed 48-Tooth Azimuth Gear Ring
+        addCyl(turretBase, 0.64, 0.64, 0.075, 48, mats.wornSteel, 0, 0.54, 0);
+        for (let i = 0; i < 48; i++) {
+          const a = (i / 48) * Math.PI * 2;
+          const tooth = addBox(turretBase, 0.022, 0.070, 0.032, mats.darkMetal, Math.cos(a) * 0.652, 0.54, Math.sin(a) * 0.652);
+          tooth.rotation.y = -a;
+        }
+        // Travel-lock lever on pedestal
+        addCyl(turretBase, 0.014, 0.014, 0.24, 8, mats.wornSteel, 0.70, 0.44, 0.16, 0, 0, -0.5);
+        addCyl(turretBase, 0.026, 0.026, 0.05, 10, mats.pad, 0.76, 0.54, 0.16, 0, 0, -0.5);
+
+        // =====================================================================
+        // 2. ROTATING UPPER CARRIAGE (turretYaw — FULL 360° TRAVERSE)
+        // =====================================================================
+        const turretYaw = new THREE.Group();
+        turretYaw.name = 's60_turret_yaw';
+        turretYaw.position.set(0, 0.58, 0);
+        turretBase.add(turretYaw);
+
+        // Turntable deck & compact gunner/loader platform
+        addCyl(turretYaw, 0.68, 0.70, 0.08, 28, mats.oliveDark, 0, 0.04, 0);
+        addBox(turretYaw, 1.82, 0.05, 1.56, mats.olive, 0, 0.08, 0.12);
+        // Spinning Azimuth Drive Pinion Gear engaging the 48-tooth ring
+        const pinionGear = addCyl(turretYaw, 0.085, 0.085, 0.09, 12, mats.wornSteel, 0.71, -0.04, 0.0);
+
+        // Twin Massive Cast-Steel Side Cheeks (trunnion height 1.12m above yawGroup)
+        const trunnionY = 1.12;
+        [-0.41, 0.41].forEach((sx) => {
+          addBox(turretYaw, 0.11, 1.12, 0.62, mats.olive, sx, 0.63, -0.05);
+          addBox(turretYaw, 0.09, 0.84, 0.32, mats.oliveDark, sx, 0.47, -0.42, 0.38, 0, 0);
+          addCyl(turretYaw, 0.145, 0.145, 0.16, 18, mats.oliveDark, sx, trunnionY, 0, 0, 0, Math.PI / 2);
+          addCyl(turretYaw, 0.082, 0.082, 0.21, 16, mats.bronze, sx, trunnionY, 0, 0, 0, Math.PI / 2);
+          addCyl(turretYaw, 0.046, 0.046, 0.25, 14, mats.wornSteel, sx, trunnionY, 0, 0, 0, Math.PI / 2);
+        });
+
+        // Front Armored Split Gun Shield (classic S-60 look)
+        [-0.54, 0.54].forEach((sx) => {
+          addBox(turretYaw, 0.48, 1.28, 0.042, mats.olive, sx, 0.84, -0.56, -0.14, 0, 0);
+          addBox(turretYaw, 0.44, 0.38, 0.20, mats.oliveDark, sx, 0.32, -0.52);
+        });
+
+        // ESP-57 Electro-Hydraulic Drive Unit + Braided Hydraulic Hoses
+        addCyl(turretYaw, 0.135, 0.135, 0.44, 18, mats.darkMetal, 0.30, 0.32, 0.66, 0, 0, Math.PI / 2);
+        for (let f = -0.16; f <= 0.16; f += 0.045) {
+          addCyl(turretYaw, 0.152, 0.152, 0.014, 16, mats.oliveDark, 0.30 + f, 0.32, 0.66, 0, 0, Math.PI / 2);
+        }
+        addBox(turretYaw, 0.22, 0.26, 0.26, mats.olive, 0.56, 0.35, 0.64);
+        addCyl(turretYaw, 0.042, 0.042, 0.03, 12, mats.dial, 0.56, 0.41, 0.77, Math.PI / 2, 0, 0);
+        addTube(turretYaw, [
+          new THREE.Vector3(0.42, 0.42, 0.62),
+          new THREE.Vector3(0.46, 0.68, 0.40),
+          new THREE.Vector3(0.40, 0.78, 0.14)
+        ], 0.017, mats.pad, 12);
+
+        // Ready-Use Stenciled 57mm Ammo Crates on Rear Loader Platform
+        addBox(turretYaw, 0.44, 0.30, 0.56, mats.ammoBox, -0.62, 0.26, 0.58);
+        addBox(turretYaw, 0.46, 0.036, 0.58, mats.oliveDark, -0.62, 0.42, 0.58);
+
+        // Dual Gunner Seats (Left: Elevation & Firing, Right: Azimuth)
+        [-1, 1].forEach((side) => {
+          const sg = new THREE.Group();
+          sg.position.set(side * 0.74, 0.40, 0.22);
+          addTube(turretYaw, [
+            new THREE.Vector3(side * 0.50, 0.12, 0.22),
+            new THREE.Vector3(side * 0.70, 0.18, 0.22),
+            new THREE.Vector3(side * 0.74, 0.38, 0.22)
+          ], 0.022, mats.oliveDark, 10);
+          addCyl(sg, 0.18, 0.15, 0.038, 14, mats.olive, 0, 0.02, 0);
+          addCyl(sg, 0.165, 0.165, 0.03, 14, mats.pad, 0, 0.046, 0);
+          addTube(sg, [
+            new THREE.Vector3(0, 0.02, 0.13),
+            new THREE.Vector3(0, 0.18, 0.21),
+            new THREE.Vector3(0, 0.34, 0.22)
+          ], 0.015, mats.oliveDark, 8);
+          addBox(sg, 0.24, 0.11, 0.028, mats.olive, 0, 0.32, 0.22);
+          addBox(sg, 0.22, 0.095, 0.02, mats.pad, 0, 0.32, 0.20);
+          turretYaw.add(sg);
+        });
+
+        // Elevation & Azimuth Handwheels + Dials + Firing Pedal
+        addBox(turretYaw, 0.16, 0.20, 0.20, mats.oliveDark, -0.54, 0.70, 0.06);
+        const elevHandwheel = addHandwheel(turretYaw, 0.145, -0.64, 0.72, 0.08, 0, Math.PI / 2, 0);
+        addCyl(turretYaw, 0.088, 0.088, 0.038, 18, mats.dial, -0.54, 0.85, 0.06, 0, 0, Math.PI / 2);
+        addBox(turretYaw, 0.12, 0.024, 0.22, mats.darkMetal, -0.70, 0.14, -0.18, 0.26, 0, 0);
+
+        addBox(turretYaw, 0.16, 0.20, 0.20, mats.oliveDark, 0.54, 0.70, 0.06);
+        const azimHandwheel = addHandwheel(turretYaw, 0.145, 0.64, 0.72, 0.08, 0, -Math.PI / 2, 0);
+        addCyl(turretYaw, 0.088, 0.088, 0.038, 18, mats.dial, 0.54, 0.85, 0.06, 0, 0, Math.PI / 2);
+
+        // =====================================================================
+        // 3. WORKING AZP-57 AA SIGHT (LEFT SIDE, TRANSPARENT RETICLE + CLEAN ANCHOR!)
+        // =====================================================================
+        const sightPivot = new THREE.Group();
+        sightPivot.position.set(-0.58, 1.08, -0.02);
+        turretYaw.add(sightPivot);
+        addBox(turretYaw, 0.075, 0.34, 0.075, mats.oliveDark, -0.58, 0.90, -0.02);
+
+        const sightOptics = new THREE.Group();
+        sightOptics.position.set(0, 0.16, 0);
+        sightPivot.add(sightOptics);
+
+        // Parts that could occlude first-person sight camera are grouped so we hide them cleanly in Sight Mode
+        const sightOccludingParts = new THREE.Group();
+        sightOptics.add(sightOccludingParts);
+        addBox(sightOccludingParts, 0.20, 0.18, 0.24, mats.olive, 0, -0.06, 0.02);
+        addCyl(sightOccludingParts, 0.044, 0.040, 0.36, 16, mats.darkMetal, 0, 0.02, -0.02, Math.PI / 2, 0, 0);
+        addCyl(sightOccludingParts, 0.040, 0.034, 0.06, 14, mats.pad, 0, 0.02, 0.18, Math.PI / 2, 0, 0);
+
+        // Open Collimator Ring Frame (hollow, never black!) + Glowing Additive Reticle
+        const colFrame = new THREE.Mesh(new THREE.TorusGeometry(0.082, 0.009, 10, 24), mats.darkMetal);
+        colFrame.position.set(0, 0.13, -0.10);
+        sightOptics.add(colFrame);
+
+        const reticleMat3D = new THREE.MeshBasicMaterial({
+          map: tx.reticleTex,
+          color: 0x56ff9f,
+          transparent: true,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false,
+          toneMapped: false,
+          side: THREE.DoubleSide
+        });
+        const reticleMesh3D = new THREE.Mesh(new THREE.PlaneGeometry(0.145, 0.145), reticleMat3D);
+        reticleMesh3D.position.set(0, 0.13, -0.10);
+        sightOptics.add(reticleMesh3D);
+
+        // Clean First-Person Sight Camera Anchor (positioned right in front of the lens, unobstructed!)
+        const sightCameraAnchor = new THREE.Object3D();
+        sightCameraAnchor.name = 's60_sight_camera_anchor';
+        sightCameraAnchor.position.set(0.18, 0.24, -0.34);
+        sightOptics.add(sightCameraAnchor);
+
+        // Parallelogram linkage rod
+        const linkageRod = addCyl(turretYaw, 0.011, 0.011, 0.52, 8, mats.wornSteel, -0.49, 1.12, -0.10, 0, 0, Math.PI / 2);
+
+        // =====================================================================
+        // 4. ELEVATING CRADLE, EQUILIBRATORS & 57mm BARREL (turretPitch)
+        // =====================================================================
+        const turretPitch = new THREE.Group();
+        turretPitch.name = 's60_turret_pitch';
+        turretPitch.position.set(0, trunnionY, 0);
+        turretYaw.add(turretPitch);
+
+        const gunGroup = new THREE.Group();
+        gunGroup.name = 's60_gun_group';
+        turretPitch.add(gunGroup);
+
+        // Trunnion shaft & heavy trough cradle
+        addCyl(gunGroup, 0.062, 0.062, 0.94, 16, mats.wornSteel, 0, 0, 0, 0, 0, Math.PI / 2);
+        addBox(gunGroup, 0.42, 0.24, 1.62, mats.olive, 0, -0.06, -0.34);
+        addBox(gunGroup, 0.46, 0.075, 1.66, mats.oliveDark, 0, -0.18, -0.34);
+        [-0.19, 0.19].forEach((rx) => {
+          addBox(gunGroup, 0.030, 0.042, 1.54, mats.brass, rx, 0.07, -0.34);
+        });
+
+        // Hydraulic Recoil Brake & Hydropneumatic Recuperator Cylinders
+        [-0.13, 0.13].forEach((cx) => {
+          addCyl(gunGroup, 0.074, 0.074, 1.46, 18, mats.olive, cx, -0.15, -0.42, Math.PI / 2, 0, 0);
+          addCyl(gunGroup, 0.066, 0.066, 0.08, 14, mats.bronze, cx, -0.15, -1.16, Math.PI / 2, 0, 0);
+          addCyl(gunGroup, 0.066, 0.066, 0.08, 14, mats.bronze, cx, -0.15, 0.32, Math.PI / 2, 0, 0);
+        });
+
+        // Twin Telescoping Push-Type Equilibrator Cylinders
+        const equilibrators = [];
+        [-0.30, 0.30].forEach((ex) => {
+          const lowerAnchor = new THREE.Vector3(ex, 0.38, -0.40);
+          const upperLocal = new THREE.Vector3(ex, 0.12, -0.56);
+          const cylOuter = new THREE.Group();
+          cylOuter.position.copy(lowerAnchor);
+          addCyl(cylOuter, 0.056, 0.060, 0.60, 14, mats.oliveDark, 0, 0.30, 0);
+          turretYaw.add(cylOuter);
+
+          const pistonRod = new THREE.Group();
+          pistonRod.position.copy(lowerAnchor);
+          addCyl(pistonRod, 0.028, 0.028, 0.88, 12, mats.chrome, 0, 0.44, 0);
+          turretYaw.add(pistonRod);
+
+          equilibrators.push({ lowerAnchor, upperLocal, cylOuter, pistonRod });
+        });
+
+        // =====================================================================
+        // 5. RECOILING 57mm BARREL (4.39m), PERFORATED BRAKE, BREECH & 4-RD CLIP
+        // =====================================================================
+        const recoilGroup = new THREE.Group();
+        recoilGroup.name = 's60_recoil_group';
+        recoilGroup.position.set(0, 0.09, 0);
+        gunGroup.add(recoilGroup);
+
+        // Breech Ring & Animated Vertical-Wedge Breechblock
+        addBox(recoilGroup, 0.26, 0.28, 0.44, mats.darkMetal, 0, 0.02, 0.32);
+        addBox(recoilGroup, 0.29, 0.06, 0.46, mats.oliveDark, 0, 0.16, 0.32);
+        const breechWedge = addBox(recoilGroup, 0.16, 0.22, 0.14, mats.wornSteel, 0, 0.01, 0.46);
+
+        // Rear Shell-Deflector Chute (гильзоотвод)
+        addBox(recoilGroup, 0.24, 0.032, 0.72, mats.oliveDark, 0, -0.14, 0.84, 0.22, 0, 0);
+        [-0.12, 0.12].forEach((cx) => {
+          addBox(recoilGroup, 0.024, 0.14, 0.70, mats.olive, cx, -0.07, 0.84, 0.22, 0, 0);
+        });
+
+        // 4.39m Stepped & Tapered 57mm Barrel
+        addCyl(recoilGroup, 0.068, 0.076, 0.95, 22, mats.olive, 0, 0, -0.38, Math.PI / 2, 0, 0);
+        addCyl(recoilGroup, 0.074, 0.074, 0.14, 20, mats.oliveDark, 0, 0, -0.90, Math.PI / 2, 0, 0);
+        addCyl(recoilGroup, 0.044, 0.062, 2.95, 22, mats.olive, 0, 0, -2.44, Math.PI / 2, 0, 0);
+        addCyl(recoilGroup, 0.056, 0.048, 0.10, 18, mats.oliveDark, 0, 0, -3.95, Math.PI / 2, 0, 0);
+
+        // 0.46m Perforated Cylindrical Muzzle Brake (32 staggered radial ports)
+        const brakeGroup = new THREE.Group();
+        brakeGroup.position.set(0, 0, -4.23);
+        recoilGroup.add(brakeGroup);
+        addCyl(brakeGroup, 0.072, 0.072, 0.46, 24, mats.darkMetal, 0, 0, 0, Math.PI / 2, 0, 0);
+        addCyl(brakeGroup, 0.079, 0.079, 0.042, 24, mats.oliveDark, 0, 0, 0.21, Math.PI / 2, 0, 0);
+        addCyl(brakeGroup, 0.079, 0.079, 0.042, 24, mats.oliveDark, 0, 0, -0.21, Math.PI / 2, 0, 0);
+        addCyl(brakeGroup, 0.032, 0.032, 0.06, 16, mats.boreBlack, 0, 0, -0.22, Math.PI / 2, 0, 0);
+        for (let row = 0; row < 4; row++) {
+          const pz = 0.13 - row * 0.085;
+          const phase = (row % 2) * (Math.PI / 8);
+          for (let p = 0; p < 8; p++) {
+            const a = (p / 8) * Math.PI * 2 + phase;
+            const port = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, 0.02, 8), mats.boreBlack);
+            port.position.set(Math.cos(a) * 0.068, Math.sin(a) * 0.068, pz);
+            port.rotation.z = a - Math.PI / 2;
+            brakeGroup.add(port);
+          }
+        }
+
+        // Left-Side Angled Automatic Loading Tray & 4-Round 57x348mm Clip
+        const trayGroup = new THREE.Group();
+        trayGroup.position.set(-0.34, 0.22, 0.24);
+        trayGroup.rotation.z = -0.32;
+        recoilGroup.add(trayGroup);
+        addBox(trayGroup, 0.46, 0.045, 0.56, mats.ammoBox, 0, -0.05, 0);
+        addBox(trayGroup, 0.46, 0.08, 0.035, mats.oliveDark, 0, 0.0, -0.28);
+        addBox(trayGroup, 0.46, 0.08, 0.035, mats.oliveDark, 0, 0.0, 0.28);
+
+        const clipGroup = new THREE.Group();
+        clipGroup.position.set(0, 0.04, 0);
+        trayGroup.add(clipGroup);
+        const clipStrip = addBox(clipGroup, 0.34, 0.035, 0.055, mats.darkMetal, 0, 0.0, 0.24);
+        const clipRounds = [];
+        for (let r = 0; r < 4; r++) {
+          const round = new THREE.Group();
+          round.position.set(0.12 - r * 0.08, 0.02, 0.02);
+          addCyl(round, 0.029, 0.035, 0.35, 12, mats.brass, 0, 0, 0.06, Math.PI / 2, 0, 0);
+          addCyl(round, 0.039, 0.039, 0.014, 12, mats.brass, 0, 0, 0.235, Math.PI / 2, 0, 0);
+          addCyl(round, 0.029, 0.029, 0.024, 12, mats.copper, 0, 0, -0.12, Math.PI / 2, 0, 0);
+          addCyl(round, 0.018, 0.0285, 0.14, 12, mats.oliveDark, 0, 0, -0.19, Math.PI / 2, 0, 0);
+          addCyl(round, 0.008, 0.018, 0.045, 10, mats.redBand, 0, 0, -0.275, Math.PI / 2, 0, 0);
+          addCyl(round, 0.002, 0.008, 0.024, 8, mats.wornSteel, 0, 0, -0.308, Math.PI / 2, 0, 0);
+          clipGroup.add(round);
+          clipRounds.push(round);
+        }
+
+        // Multi-Directional Muzzle Brake Flash (forward + side-back brake jets)
+        const flashGroup = new THREE.Group();
+        flashGroup.position.set(0, 0, -4.40);
+        recoilGroup.add(flashGroup);
+        const flashJetMat = new THREE.MeshBasicMaterial({
+          color: 0xffc852, transparent: true, opacity: 0.94,
+          blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide
+        });
+        const fwdJetGeo = new THREE.PlaneGeometry(1.75, 0.62);
+        fwdJetGeo.rotateY(Math.PI / 2);
+        for (let p = 0; p < 3; p++) {
+          const jet = new THREE.Mesh(fwdJetGeo, flashJetMat);
+          jet.rotation.z = (p * Math.PI) / 3;
+          jet.position.z = -0.78;
+          flashGroup.add(jet);
+        }
+        const sideJetGeo = new THREE.PlaneGeometry(1.45, 0.40);
+        for (let a = 0; a < 6; a++) {
+          const ang = (a / 6) * Math.PI * 2;
+          const sj = new THREE.Mesh(sideJetGeo, flashJetMat);
+          sj.position.set(Math.cos(ang) * 0.52, Math.sin(ang) * 0.52, 0.16);
+          sj.rotation.z = ang;
+          sj.rotation.y = Math.cos(ang) * 0.25;
+          flashGroup.add(sj);
+        }
+        const flashHalo = new THREE.Sprite(
+          new THREE.SpriteMaterial({
+            map: tx.puffTex, color: 0xffa638, transparent: true, opacity: 0.92,
+            blending: THREE.AdditiveBlending, depthWrite: false
+          })
+        );
+        flashHalo.scale.set(2.3, 2.3, 1);
+        flashGroup.add(flashHalo);
+        flashGroup.visible = false;
+
+        const muzzleLight = new THREE.PointLight(0xffaa3b, 0, 32, 1.5);
+        muzzleLight.position.set(0, 0.15, -4.46);
+        recoilGroup.add(muzzleLight);
+
+        // =====================================================================
+        // 6. INTERNAL EFFECTS (RECOIL, BREECH, CASINGS, EQUILIBRATORS)
+        // =====================================================================
+        let recoilOffset = 0;
+        let flashTimer = 0;
+        const shellCasings = [];
+        const casingGeo = new THREE.CylinderGeometry(0.029, 0.035, 0.35, 10);
+        casingGeo.rotateX(Math.PI / 2);
+
+        const tmpA = new THREE.Vector3();
+        const tmpB = new THREE.Vector3();
+        const tmpUp = new THREE.Vector3(0, 1, 0);
+
+        function spawnShellCasing() {
+          turretBase.updateWorldMatrix(true, false);
+          recoilGroup.updateWorldMatrix(true, false);
+          const ejectWorld = new THREE.Vector3(0, -0.06, 0.78).applyMatrix4(recoilGroup.matrixWorld);
+          const localPos = turretBase.worldToLocal(ejectWorld);
+
+          const casing = new THREE.Mesh(casingGeo, mats.brass);
+          casing.position.copy(localPos);
+          casing.castShadow = true;
+          turretBase.add(casing);
+
+          const q = recoilGroup.getWorldQuaternion(new THREE.Quaternion());
+          const invBaseQ = turretBase.getWorldQuaternion(new THREE.Quaternion()).invert();
+          const outVel = new THREE.Vector3((Math.random() - 0.5) * 0.7, 0.45 + Math.random() * 0.4, 2.3 + Math.random() * 0.7)
+            .applyQuaternion(q).applyQuaternion(invBaseQ);
+
+          shellCasings.push({
+            mesh: casing, vel: outVel,
+            ang: new THREE.Vector3((Math.random() - 0.5) * 10, (Math.random() - 0.5) * 10, (Math.random() - 0.5) * 10),
+            age: 0, life: 6.5, bounces: 0
+          });
+        }
+
+        function triggerShot() {
+          recoilOffset = 0.34;
+          flashTimer = 0.075;
+          flashGroup.visible = true;
+          flashGroup.rotation.z = Math.random() * Math.PI * 2;
+          const sc = 0.92 + Math.random() * 0.28;
+          flashGroup.scale.set(sc, sc, 0.95 + Math.random() * 0.35);
+          muzzleLight.intensity = 16.0;
+          setTimeout(() => spawnShellCasing(), 160);
+        }
+
+        function updateEffects(dt, dYaw, dPitch) {
+          const step = Math.min(dt || 0.016, 0.05);
+
+          // Spin handwheels & pinion gear
+          if (dYaw) {
+            azimHandwheel.rotation.z += dYaw * 0.16;
+            pinionGear.rotation.y -= dYaw * 0.13;
+          }
+          if (dPitch) {
+            elevHandwheel.rotation.z += dPitch * 0.22;
+          }
+
+          // Sync sight & linkage
+          sightOptics.rotation.x = turretPitch.rotation.x;
+          linkageRod.rotation.x = turretPitch.rotation.x * 0.65;
+
+          // Dynamically telescope equilibrators
+          turretPitch.updateMatrix();
+          for (let i = 0; i < equilibrators.length; i++) {
+            const eq = equilibrators[i];
+            tmpA.copy(eq.upperLocal).applyMatrix4(turretPitch.matrix);
+            tmpB.subVectors(tmpA, eq.lowerAnchor);
+            const dist = tmpB.length();
+            tmpB.normalize();
+            eq.cylOuter.quaternion.setFromUnitVectors(tmpUp, tmpB);
+            eq.pistonRod.quaternion.setFromUnitVectors(tmpUp, tmpB);
+            eq.pistonRod.scale.y = dist / 0.88;
+          }
+
+          // Barrel recoil & vertical breechblock drop
+          if (recoilOffset > 0.0005) recoilOffset *= Math.exp(-9.5 * step);
+          else recoilOffset = 0;
+          recoilGroup.position.z = recoilOffset;
+          breechWedge.position.y = 0.01 - Math.min(0.14, recoilOffset * 0.65);
+
+          // Flash decay
+          if (flashTimer > 0) {
+            flashTimer -= step;
+            if (flashTimer <= 0) flashGroup.visible = false;
+          }
+          if (muzzleLight.intensity > 0.05) muzzleLight.intensity *= Math.exp(-22 * step);
+          else muzzleLight.intensity = 0;
+
+          // 57mm brass casings bouncing on KrAZ bed floor (local y = 0.036)
+          for (let i = shellCasings.length - 1; i >= 0; i--) {
+            const c = shellCasings[i];
+            c.age += step;
+            if (c.age >= c.life) {
+              turretBase.remove(c.mesh);
+              shellCasings.splice(i, 1);
+              continue;
+            }
+            c.vel.y -= 9.8 * step;
+            c.mesh.position.addScaledVector(c.vel, step);
+            if (c.mesh.position.y < 0.036) {
+              c.mesh.position.y = 0.036;
+              if (Math.abs(c.vel.y) > 0.65 && c.bounces < 3) {
+                if (onCasingBounce) onCasingBounce(Math.abs(c.vel.y) / 4.0);
+                c.bounces++;
+              }
+              c.vel.y *= -0.34;
+              c.vel.x *= 0.64;
+              c.vel.z *= 0.64;
+              c.ang.multiplyScalar(0.55);
+            }
+            c.mesh.rotation.x += c.ang.x * step;
+            c.mesh.rotation.y += c.ang.y * step;
+            c.mesh.rotation.z += c.ang.z * step;
+          }
+        }
+
+        return {
+          turretBase, turretYaw, turretPitch, gunGroup, recoilGroup,
+          sightCameraAnchor, sightOccludingParts, reticleMat3D,
+          clipGroup, clipRounds, clipStrip,
+          mats, tx, triggerShot, updateEffects
+        };
+      };
+    })(window.PVO);
+
+    // =========================================================================
+    // 2. PROCEDURAL WEB AUDIO API SOUND ENGINE (57mm ARTILLERY + ESP-57)
+    // =========================================================================
+    class S60AudioEngine {
+      constructor() {
+        this.ctx = null;
+        this.enabled = true;
+      }
+
+      unlock() {
+        if (!this.ctx) {
+          const AC = window.AudioContext || window.webkitAudioContext;
+          if (!AC) return;
+          this.ctx = new AC();
+          this.compressor = this.ctx.createDynamicsCompressor();
+          this.compressor.threshold.value = -10;
+          this.compressor.ratio.value = 8;
+
+          this.masterGain = this.ctx.createGain();
+          this.masterGain.gain.value = this.enabled ? 0.85 : 0.0;
+          this.compressor.connect(this.masterGain);
+          this.masterGain.connect(this.ctx.destination);
+
+          const len = Math.floor(this.ctx.sampleRate * 2.4);
+          this.noiseBuffer = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
+          const data = this.noiseBuffer.getChannelData(0);
+          for (let i = 0; i < len; i++) data[i] = Math.random() * 2 - 1;
+
+          // ESP-57 Servo Hum
+          this.motorGain = this.ctx.createGain();
+          this.motorGain.gain.value = 0.0001;
+          this.motorFilter = this.ctx.createBiquadFilter();
+          this.motorFilter.type = 'bandpass';
+          this.motorFilter.frequency.value = 250;
+          this.motorFilter.Q.value = 2.0;
+
+          this.motorOsc = this.ctx.createOscillator();
+          this.motorOsc.type = 'sawtooth';
+          this.motorOsc.frequency.value = 130;
+          this.motorOsc.connect(this.motorFilter);
+          this.motorFilter.connect(this.motorGain);
+          this.motorGain.connect(this.compressor);
+          this.motorOsc.start();
+        }
+        if (this.ctx && this.ctx.state === 'suspended') this.ctx.resume();
+      }
+
+      setEnabled(flag) {
+        this.enabled = flag;
+        if (this.masterGain && this.ctx) {
+          this.masterGain.gain.setTargetAtTime(flag ? 0.85 : 0.0, this.ctx.currentTime, 0.04);
+        }
+      }
+
+      updateMotor(speedNorm) {
+        if (!this.ctx || !this.motorGain || !this.enabled) return;
+        const now = this.ctx.currentTime;
+        const s = Math.min(1, Math.max(0, speedNorm));
+        this.motorGain.gain.setTargetAtTime(s > 0.01 ? 0.025 + s * 0.08 : 0.0001, now, 0.06);
+        this.motorOsc.frequency.setTargetAtTime(112 + s * 95, now, 0.08);
+      }
+
+      playShot() {
+        if (!this.enabled) return;
+        this.unlock();
+        if (!this.ctx) return;
+        const now = this.ctx.currentTime;
+
+        // Sub-bass 57mm punch (115Hz -> 26Hz)
+        const sub = this.ctx.createOscillator();
+        const subG = this.ctx.createGain();
+        sub.type = 'sine';
+        sub.frequency.setValueAtTime(115, now);
+        sub.frequency.exponentialRampToValueAtTime(26, now + 0.40);
+        subG.gain.setValueAtTime(1.2, now);
+        subG.gain.exponentialRampToValueAtTime(0.001, now + 0.45);
+        sub.connect(subG); subG.connect(this.compressor);
+        sub.start(now); sub.stop(now + 0.48);
+
+        // Muzzle brake blast crack
+        const crack = this.ctx.createBufferSource();
+        crack.buffer = this.noiseBuffer;
+        const cf = this.ctx.createBiquadFilter();
+        cf.type = 'bandpass'; cf.frequency.setValueAtTime(1600, now);
+        cf.frequency.exponentialRampToValueAtTime(420, now + 0.18);
+        const cg = this.ctx.createGain();
+        cg.gain.setValueAtTime(1.05, now);
+        cg.gain.exponentialRampToValueAtTime(0.001, now + 0.24);
+        crack.connect(cf); cf.connect(cg); cg.connect(this.compressor);
+        crack.start(now); crack.stop(now + 0.26);
+
+        // Deep outdoor artillery boom & echo
+        const boom = this.ctx.createBufferSource();
+        boom.buffer = this.noiseBuffer;
+        const bf = this.ctx.createBiquadFilter();
+        bf.type = 'lowpass'; bf.frequency.setValueAtTime(600, now);
+        bf.frequency.exponentialRampToValueAtTime(90, now + 2.1);
+        const bg = this.ctx.createGain();
+        bg.gain.setValueAtTime(0.95, now);
+        bg.gain.exponentialRampToValueAtTime(0.001, now + 2.2);
+        boom.connect(bf); bf.connect(bg); bg.connect(this.compressor);
+        boom.start(now); boom.stop(now + 2.25);
+
+        // Delayed breech clank & recuperator hiss
+        const tM = now + 0.16;
+        const clank = this.ctx.createOscillator();
+        const clG = this.ctx.createGain();
+        clank.type = 'square';
+        clank.frequency.setValueAtTime(240, tM);
+        clank.frequency.exponentialRampToValueAtTime(92, tM + 0.08);
+        clG.gain.setValueAtTime(0.18, tM);
+        clG.gain.exponentialRampToValueAtTime(0.001, tM + 0.09);
+        clank.connect(clG); clG.connect(this.compressor);
+        clank.start(tM); clank.stop(tM + 0.10);
+      }
+
+      playCasingBounce(intensity) {
+        if (!this.enabled || !this.ctx) return;
+        const now = this.ctx.currentTime;
+        const vol = Math.min(0.22, 0.05 + intensity * 0.15);
+        [1380, 2140, 3360].forEach((f, i) => {
+          const osc = this.ctx.createOscillator();
+          const g = this.ctx.createGain();
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(f * (0.97 + Math.random() * 0.06), now);
+          g.gain.setValueAtTime(vol / (i + 1), now);
+          g.gain.exponentialRampToValueAtTime(0.0005, now + 0.22);
+          osc.connect(g); g.connect(this.compressor);
+          osc.start(now); osc.stop(now + 0.24);
+        });
+      }
+
+      playClipReload() {
+        if (!this.enabled) return;
+        this.unlock();
+        if (!this.ctx) return;
+        const now = this.ctx.currentTime;
+        [0.0, 0.22].forEach((off, i) => {
+          const t = now + off;
+          const osc = this.ctx.createOscillator();
+          const g = this.ctx.createGain();
+          osc.type = i === 0 ? 'sawtooth' : 'triangle';
+          osc.frequency.setValueAtTime(i === 0 ? 310 : 520, t);
+          osc.frequency.exponentialRampToValueAtTime(i === 0 ? 130 : 175, t + 0.10);
+          g.gain.setValueAtTime(i === 0 ? 0.16 : 0.26, t);
+          g.gain.exponentialRampToValueAtTime(0.001, t + 0.12);
+          osc.connect(g); g.connect(this.compressor);
+          osc.start(t); osc.stop(t + 0.13);
+        });
+      }
+
+      playFlakAirburst(isHit) {
+        if (!this.enabled || !this.ctx) return;
+        const now = this.ctx.currentTime;
+        const src = this.ctx.createBufferSource();
+        src.buffer = this.noiseBuffer;
+        const flt = this.ctx.createBiquadFilter();
+        flt.type = 'bandpass'; flt.frequency.value = isHit ? 220 : 350;
+        const g = this.ctx.createGain();
+        g.gain.setValueAtTime(isHit ? 0.45 : 0.25, now);
+        g.gain.exponentialRampToValueAtTime(0.001, now + (isHit ? 0.75 : 0.42));
+        src.connect(flt); flt.connect(g); g.connect(this.compressor);
+        src.start(now); src.stop(now + 0.8);
+      }
+    }
+
+    // =========================================================================
+    // 3. SCENE, LIGHTING, PROVING GROUND & KrAZ-255B/6322 CARGO BED MOCKUP
+    // =========================================================================
+    const container = document.getElementById('canvas-container');
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x9ab4c6);
+    scene.fog = new THREE.FogExp2(0x9ab4c6, 0.0042);
+
+    const camera = new THREE.PerspectiveCamera(46, window.innerWidth / window.innerHeight, 0.05, 500);
+    const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.08;
+    if (THREE.sRGBEncoding !== undefined) renderer.outputEncoding = THREE.sRGBEncoding;
+    container.appendChild(renderer.domElement);
+
+    scene.add(new THREE.HemisphereLight(0xdcebf7, 0x4b523e, 0.82));
+    const sun = new THREE.DirectionalLight(0xfff2d8, 1.85);
+    sun.position.set(16, 28, 14);
+    sun.castShadow = true;
+    sun.shadow.mapSize.set(2048, 2048);
+    sun.shadow.camera.near = 2; sun.shadow.camera.far = 75;
+    sun.shadow.camera.left = -14; sun.shadow.camera.right = 14;
+    sun.shadow.camera.top = 14; sun.shadow.camera.bottom = -14;
+    sun.shadow.bias = -0.0004;
+    scene.add(sun);
+
+    const audio = new S60AudioEngine();
+
+    // Instantiate S-60 via window.PVO.createS60Model()
+    const krazBedHeight = 1.32; // Real KrAZ-255B/6322 cargo bed floor height above ground
+    const s60Container = new THREE.Group();
+    s60Container.position.set(0, krazBedHeight, 0);
+    scene.add(s60Container);
+
+    const s60 = window.PVO.createS60Model({
+      parentGroup: s60Container,
+      onCasingBounce: (v) => audio.playCasingBounce(v)
+    });
+    const mats = s60.mats;
+    const tx = s60.tx;
+
+    // Ground & Proving Ground
+    const ground = new THREE.Mesh(
+      new THREE.CircleGeometry(240, 48),
+      new THREE.MeshStandardMaterial({ color: 0x4f593d, roughness: 0.96 })
+    );
+    ground.rotation.x = -Math.PI / 2;
+    ground.receiveShadow = true;
+    scene.add(ground);
+
+    const pad = new THREE.Mesh(
+      new THREE.CylinderGeometry(12.5, 12.8, 0.04, 36),
+      new THREE.MeshStandardMaterial({ color: 0x62665e, roughness: 0.90 })
+    );
+    pad.position.y = 0.01;
+    pad.receiveShadow = true;
+    scene.add(pad);
+
+    // Distant treeline & soft clouds
+    const hillMat = new THREE.MeshStandardMaterial({ color: 0x3b4938, roughness: 1.0 });
+    for (let i = 0; i < 28; i++) {
+      const a = (i / 28) * Math.PI * 2;
+      const r = 105 + (i % 3) * 18;
+      const h = 8 + (i % 4) * 3.5;
+      const c = new THREE.Mesh(new THREE.ConeGeometry(14, h, 7), hillMat);
+      c.position.set(Math.cos(a) * r, h * 0.45, Math.sin(a) * r);
+      scene.add(c);
+    }
+    const cloudMat = new THREE.SpriteMaterial({
+      map: tx.puffTex, color: 0xf4f8fc, transparent: true, opacity: 0.34, depthWrite: false
+    });
+    for (let i = 0; i < 22; i++) {
+      const a = (i / 22) * Math.PI * 2;
+      const r = 75 + (i % 4) * 28;
+      const sp = new THREE.Sprite(cloudMat);
+      sp.position.set(Math.cos(a) * r, 42 + (i % 3) * 14, Math.sin(a) * r);
+      sp.scale.set(36, 15, 1);
+      scene.add(sp);
+    }
+
+    // =========================================================================
+    // 4. KrAZ-255B/6322 CARGO BED & CAB SILHOUETTE (TOGGLEABLE)
+    // =========================================================================
+    const krazGroup = new THREE.Group();
+    scene.add(krazGroup);
+
+    function buildKrAZMockup() {
+      const woodMat = new THREE.MeshStandardMaterial({ map: tx.woodDiff, roughness: 0.88, metalness: 0.05 });
+      const cabGhostMat = new THREE.MeshStandardMaterial({
+        color: 0x4b5539, roughness: 0.72, metalness: 0.2, transparent: true, opacity: 0.42
+      });
+
+      function box(w, h, d, mat, x, y, z, rx, ry, rz) {
+        const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+        m.position.set(x, y, z);
+        if (rx || ry || rz) m.rotation.set(rx || 0, ry || 0, rz || 0);
+        m.castShadow = true; m.receiveShadow = true;
+        krazGroup.add(m);
+        return m;
+      }
+
+      // Main Truck Frame Rails (length 7.6m)
+      [-0.45, 0.45].forEach((fx) => {
+        box(0.14, 0.26, 7.6, mats.darkMetal, fx, 1.02, -0.8);
+      });
+      // Cargo Bed Floor (2.45m wide x 4.55m long, top at y = 1.32m)
+      box(2.45, 0.14, 4.55, woodMat, 0, krazBedHeight - 0.07, 0.15);
+      // Steel perimeter edge trim
+      box(2.50, 0.16, 0.08, mats.oliveDark, 0, krazBedHeight - 0.07, 2.43);
+      box(2.50, 0.16, 0.08, mats.oliveDark, 0, krazBedHeight - 0.07, -2.13);
+
+      // Folded-Down Side Drop Gates (open for 360° combat operation!)
+      [-1.26, 1.26].forEach((sx) => {
+        box(0.06, 0.56, 4.50, mats.olive, sx + (sx > 0 ? 0.06 : -0.06), krazBedHeight - 0.34, 0.15, 0, 0, sx > 0 ? -0.18 : 0.18);
+      });
+      // Front Bulkhead / Headache Rack
+      box(2.45, 0.92, 0.08, mats.oliveDark, 0, krazBedHeight + 0.46, -2.12);
+
+      // 6 Huge KrAZ-255B Off-Road Tires (1.28m diameter)
+      const wheelZ = [-3.65, -0.15, 1.35];
+      wheelZ.forEach((wz) => {
+        [-1.12, 1.12].forEach((wx) => {
+          const tire = new THREE.Mesh(new THREE.TorusGeometry(0.46, 0.18, 12, 24), mats.pad);
+          tire.rotation.y = Math.PI / 2;
+          tire.position.set(wx, 0.64, wz);
+          tire.castShadow = true;
+          krazGroup.add(tire);
+          const rim = new THREE.Mesh(new THREE.CylinderGeometry(0.30, 0.30, 0.24, 14), mats.oliveDark);
+          rim.rotation.z = Math.PI / 2;
+          rim.position.set(wx, 0.64, wz);
+          krazGroup.add(rim);
+        });
+      });
+
+      // Semi-transparent KrAZ Cab & Hood Silhouette in front (so user sees firing clearance over cab)
+      box(2.26, 1.48, 1.55, cabGhostMat, 0, 1.98, -3.05);
+      box(1.55, 0.98, 1.75, cabGhostMat, 0, 1.62, -4.65);
+    }
+    buildKrAZMockup();
+
+    // =========================================================================
+    // 5. 1:1 SCALE COMPARISON: 23mm ZU-23-2 + 1.78m SOLDIER (OFFSET X = 4.2m)
+    // =========================================================================
+    const compareGroup = new THREE.Group();
+    compareGroup.visible = false;
+    scene.add(compareGroup);
+
+    function makeLabel(text, sub) {
+      const c = document.createElement('canvas');
+      c.width = 512; c.height = 136;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = 'rgba(20, 26, 18, 0.88)';
+      ctx.strokeStyle = 'rgba(236, 194, 88, 0.88)';
+      ctx.lineWidth = 4;
+      ctx.beginPath(); ctx.roundRect(8, 8, 496, 120, 16); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#f5d276'; ctx.font = 'bold 32px monospace'; ctx.textAlign = 'center';
+      ctx.fillText(text, 256, 58);
+      ctx.fillStyle = '#dde4d2'; ctx.font = '600 23px monospace';
+      ctx.fillText(sub, 256, 100);
+      const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), transparent: true, depthTest: false }));
+      sp.scale.set(2.2, 0.58, 1);
+      return sp;
+    }
+
+    function buildCompareGroup() {
+      // 23mm ZU-23-2 on pedestal (1:1 scale, barrel length 2.01m)
+      const zu = new THREE.Group();
+      zu.position.set(4.2, 0, 0.2);
+      compareGroup.add(zu);
+
+      const addC = (p, rt, rb, h, m, x, y, z, rx) => {
+        const mesh = new THREE.Mesh(new THREE.CylinderGeometry(rt, rb, h, 14), m);
+        mesh.position.set(x, y, z); if (rx) mesh.rotation.x = rx;
+        mesh.castShadow = true; p.add(mesh);
+      };
+      const addB = (p, w, h, d, m, x, y, z) => {
+        const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m);
+        mesh.position.set(x, y, z); mesh.castShadow = true; p.add(mesh);
+      };
+
+      addC(zu, 0.34, 0.38, 0.08, mats.oliveDark, 0, 0.04, 0);
+      addC(zu, 0.10, 0.13, 1.24, mats.oliveDark, 0, 0.70, 0);
+      addB(zu, 0.56, 0.08, 0.48, mats.olive, 0, 1.38, 0);
+      [-0.42, 0.42].forEach((sx) => addB(zu, 0.19, 0.28, 0.35, mats.oliveDark, sx, 1.58, 0.10));
+
+      const zuPitch = new THREE.Group();
+      zuPitch.position.set(0, 1.66, 0);
+      zuPitch.rotation.x = THREE.MathUtils.degToRad(24);
+      zu.add(zuPitch);
+      [-0.145, 0.145].forEach((ox) => {
+        addB(zuPitch, 0.12, 0.13, 0.56, mats.olive, ox, 0, -0.04);
+        addC(zuPitch, 0.022, 0.032, 1.44, mats.olive, ox, 0, -1.02, Math.PI / 2);
+        addC(zuPitch, 0.052, 0.024, 0.30, mats.oliveDark, ox, 0, -1.89, Math.PI / 2);
+      });
+
+      // 1.78m Soldier Silhouette
+      const man = new THREE.Group();
+      man.position.set(2.6, 0, 1.0);
+      compareGroup.add(man);
+      const sMat = new THREE.MeshStandardMaterial({ color: 0x384232, roughness: 0.86 });
+      addC(man, 0.06, 0.055, 0.86, sMat, -0.09, 0.43, 0);
+      addC(man, 0.06, 0.055, 0.86, sMat, 0.09, 0.43, 0);
+      addB(man, 0.36, 0.56, 0.20, sMat, 0, 1.14, 0);
+      const head = new THREE.Mesh(new THREE.SphereGeometry(0.12, 12, 12), sMat);
+      head.position.set(0, 1.60, 0); man.add(head);
+
+      const l1 = makeLabel('57-мм С-60 (на КрАЗ)', 'Ствол: 4.39 м + тормоз 0.46 м');
+      l1.position.set(0, 4.9, -1.4); compareGroup.add(l1);
+      const l2 = makeLabel('23-мм ЗУ-23-2', 'Стволы: 2.01 м • Вес: 950 кг');
+      l2.position.set(4.2, 2.8, -0.4); compareGroup.add(l2);
+      const l3 = makeLabel('Боец: 1.78 м', 'Масштаб 1:1');
+      l3.scale.set(1.4, 0.40, 1); l3.position.set(2.6, 2.2, 1.0); compareGroup.add(l3);
+    }
+    buildCompareGroup();
+
+    // =========================================================================
+    // 6. AERIAL PVO TARGETS, TRACERS, FLAK AIRBURSTS & SMOKE
+    // =========================================================================
+    const targets = [];
+    const tMat = new THREE.MeshStandardMaterial({ color: 0xd94624, roughness: 0.45 });
+    for (let i = 0; i < 4; i++) {
+      const g = new THREE.Group();
+      const body = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.28, 3.0, 12), tMat);
+      body.rotation.x = Math.PI / 2; g.add(body);
+      const wing = new THREE.Mesh(new THREE.BoxGeometry(3.8, 0.10, 0.72), tMat);
+      g.add(wing);
+      const tail = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.10, 0.40), tMat);
+      tail.position.set(0, 0.28, 1.25); g.add(tail);
+      scene.add(g);
+      targets.push({
+        mesh: g, angle: (i / 4) * Math.PI * 2,
+        radius: 52 + i * 13, height: 22 + (i % 3) * 10,
+        speed: (i % 2 === 0 ? 1 : -1) * (0.14 + i * 0.025),
+        respawnTimer: 0
+      });
+    }
+
+    const projectiles = [];
+    const smokePuffs = [];
+    const tracerGeo = new THREE.CylinderGeometry(0.04, 0.025, 2.1, 8);
+    tracerGeo.rotateX(Math.PI / 2);
+    const tracerMat = new THREE.MeshBasicMaterial({ color: 0xffe484 });
+
+    function spawnSmoke(pos, vel, s0, s1, life, colorHex, opacity) {
+      const sp = new THREE.Sprite(new THREE.SpriteMaterial({
+        map: tx.puffTex, color: colorHex, transparent: true, opacity, depthWrite: false
+      }));
+      sp.position.copy(pos);
+      sp.scale.set(s0, s0, 1);
+      scene.add(sp);
+      smokePuffs.push({ sp, vel: vel.clone(), s0, s1, age: 0, life, baseOp: opacity });
+    }
+
+    function spawnFlak(pos, isHit) {
+      audio.playFlakAirburst(isHit);
+      spawnSmoke(pos, new THREE.Vector3(), 1.8, isHit ? 8.5 : 5.5, 0.28, 0xffaa33, 0.96);
+      const count = isHit ? 10 : 6;
+      for (let i = 0; i < count; i++) {
+        spawnSmoke(
+          pos,
+          new THREE.Vector3((Math.random() - 0.5) * 5, (Math.random() - 0.5) * 5 + 0.8, (Math.random() - 0.5) * 5),
+          2.0, isHit ? 10.5 : 7.5, 2.6 + Math.random() * 1.4,
+          isHit && i < 3 ? 0xff6622 : 0x262827, 0.82
+        );
+      }
+    }
+
+    // =========================================================================
+    // 7. STATE, 3 FIRE MODES, 4-ROUND CLIPS (~115 TECH / ~70 PRACT RPM)
+    // =========================================================================
+    const state = {
+      yawDeg: 0, pitchDeg: 24,
+      targetYawDeg: 0, targetPitchDeg: 24,
+      ammo: 4, fireMode: 'single', // 'single' | 'burst' | 'auto'
+      burstRemaining: 0,
+      fireCooldown: 0,
+      isHoldingFire: false,
+      reloading: false,
+      reloadTimer: 0,
+      reloadDuration: 1.35, // Realistic manual 4-round clip feed -> ~70 RPM practical!
+      fastFeed: false,
+      kills: 0,
+      sightMode: false,
+      sightZoomIdx: 0, // 0: 1.0x, 1: 2.5x, 2: 4.0x
+      reticleAmber: false,
+      krazVisible: true,
+      cameraShake: 0,
+      krazKick: 0,
+      hudHidden: false
+    };
+    const zoomLevels = [1.0, 2.5, 4.0];
+    const keys = {};
+
+    // DOM Elements
+    const elYaw = document.getElementById('hud-yaw');
+    const elPitch = document.getElementById('hud-pitch');
+    const elKills = document.getElementById('hud-kills');
+    const elRpm = document.getElementById('hud-rpm');
+    const elAmmo = document.getElementById('hud-ammo');
+    const elReloadBar = document.getElementById('reload-bar');
+    const elClipRounds = document.querySelectorAll('#clip-visual .clip-round');
+    const sliderYaw = document.getElementById('slider-yaw');
+    const sliderPitch = document.getElementById('slider-pitch');
+    const btnFire = document.getElementById('btn-fire');
+    const btnSight = document.getElementById('btn-sight');
+    const btnRetColor = document.getElementById('btn-reticle-color');
+    const btnKraz = document.getElementById('btn-kraz');
+    const btnCompare = document.getElementById('btn-compare');
+    const btnSound = document.getElementById('btn-sound');
+    const btnHud = document.getElementById('btn-hud');
+    const btnReload = document.getElementById('btn-reload');
+    const chkFastFeed = document.getElementById('chk-fast-feed');
+    const sightOverlay = document.getElementById('sight-overlay');
+    const sightZoomLbl = document.getElementById('sight-zoom-lbl');
+    const toastEl = document.getElementById('status-toast');
+
+    let toastTimer = null;
+    function showToast(msg) {
+      toastEl.textContent = msg;
+      toastEl.style.opacity = '1';
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => { toastEl.style.opacity = '0'; }, 2100);
+    }
+
+    function updateClipUI() {
+      elAmmo.textContent = `${state.ammo} / 4`;
+      elClipRounds.forEach((el, idx) => el.classList.toggle('empty', idx >= state.ammo));
+      s60.clipRounds.forEach((m, idx) => { m.visible = idx < state.ammo; });
+      s60.clipStrip.visible = state.ammo > 0;
+      s60.clipGroup.position.x = (4 - state.ammo) * 0.08;
+    }
+
+    function startReload() {
+      if (state.reloading || state.ammo === 4) return;
+      state.reloading = true;
+      state.reloadTimer = state.fastFeed ? 0.15 : state.reloadDuration;
+      audio.playClipReload();
+      if (!state.fastFeed) showToast('Досылание обоймы 4×57-мм...');
+    }
+
+    function fireSingleRound() {
+      if (state.fireCooldown > 0 || state.reloading) return;
+      if (state.ammo <= 0) {
+        startReload();
+        return;
+      }
+
+      state.ammo--;
+      state.fireCooldown = 0.52; // ~115 RPM technical cyclic rate
+      state.cameraShake = 0.28;
+      state.krazKick = 0.045;
+      updateClipUI();
+
+      s60.triggerShot();
+      audio.playShot();
+
+      // Spawn 57mm Tracer Projectile
+      s60.recoilGroup.updateWorldMatrix(true, false);
+      const muzzlePos = new THREE.Vector3(0, 0, -4.46).applyMatrix4(s60.recoilGroup.matrixWorld);
+      const q = s60.recoilGroup.getWorldQuaternion(new THREE.Quaternion());
+      const dir = new THREE.Vector3(0, 0, -1).applyQuaternion(q).normalize();
+
+      const tracer = new THREE.Mesh(tracerGeo, tracerMat);
+      tracer.position.copy(muzzlePos);
+      tracer.quaternion.copy(q);
+      scene.add(tracer);
+      projectiles.push({
+        mesh: tracer,
+        vel: dir.clone().multiplyScalar(120),
+        age: 0,
+        fuseTime: 0.58 + Math.random() * 0.24
+      });
+
+      // Muzzle smoke clouds
+      for (let i = 0; i < 5; i++) {
+        const v = dir.clone().multiplyScalar(3.5 + Math.random() * 4).add(
+          new THREE.Vector3((Math.random() - 0.5) * 3.5, (Math.random() - 0.5) * 2.5 + 0.6, (Math.random() - 0.5) * 3.5)
+        );
+        spawnSmoke(muzzlePos, v, 0.5, 2.9, 1.5, 0xd8d5cc, 0.45);
+      }
+
+      if (state.ammo === 0) {
+        setTimeout(() => startReload(), state.fastFeed ? 120 : 320);
+      }
+    }
+
+    function triggerFireAction() {
+      audio.unlock();
+      if (state.fireMode === 'single') {
+        fireSingleRound();
+      } else if (state.fireMode === 'burst') {
+        state.burstRemaining = 2;
+        fireSingleRound();
+        if (state.fireCooldown > 0) state.burstRemaining = Math.max(0, state.burstRemaining - 1);
+      } else {
+        fireSingleRound();
+      }
+    }
+
+    // =========================================================================
+    // 8. CAMERA SYSTEM (ORBIT + WORKING UNOBSTRUCTED AZP-57 SIGHT MODE)
+    // =========================================================================
+    const camState = {
+      theta: 0.72, phi: 1.24, radius: 8.6,
+      target: new THREE.Vector3(0, 2.6, -0.4),
+      curTheta: 0.72, curPhi: 1.24, curRadius: 8.6,
+      curTarget: new THREE.Vector3(0, 2.6, -0.4),
+      dragging: false, lastX: 0, lastY: 0
+    };
+
+    const camPresets = {
+      hero:   { theta: 0.72, phi: 1.24, radius: 8.6, target: new THREE.Vector3(0, 2.6, -0.4) },
+      breech: { theta: -1.15, phi: 1.20, radius: 2.5, target: new THREE.Vector3(-0.15, 3.05, 0.45) },
+      muzzle: { theta: 0.85, phi: 1.35, radius: 2.4, target: new THREE.Vector3(0, 4.3, -3.4) },
+      mount:  { theta: 0.65, phi: 1.30, radius: 4.2, target: new THREE.Vector3(0, 1.75, 0.0) }
+    };
+
+    function setSightMode(enabled) {
+      state.sightMode = enabled;
+      document.body.classList.toggle('sight-mode', enabled);
+      sightOverlay.classList.toggle('active', enabled);
+      btnSight.classList.toggle('active', enabled);
+      // Hide nearby eyecup/housing so camera NEVER sees black interior!
+      s60.sightOccludingParts.visible = !enabled;
+      if (!enabled) {
+        camera.fov = 46;
+        camera.updateProjectionMatrix();
+      } else {
+        camera.fov = 46 / zoomLevels[state.sightZoomIdx];
+        camera.updateProjectionMatrix();
+        showToast('Режим прицела АЗП-57: ведите мышью для наведения');
+      }
+    }
+
+    function setReticleColor(amber) {
+      state.reticleAmber = amber;
+      const col = amber ? '#ffb84d' : '#56ff9f';
+      document.getElementById('sight-reticle-group').setAttribute('stroke', col);
+      document.getElementById('sight-dot').setAttribute('fill', col);
+      document.getElementById('sight-labels').setAttribute('fill', col);
+      s60.reticleMat3D.color.set(col);
+      btnRetColor.textContent = amber ? 'Сетка: ЯНТ' : 'Сетка: ЗЕЛ';
+    }
+
+    // Pointer Events
+    const domEl = renderer.domElement;
+    domEl.addEventListener('pointerdown', (e) => {
+      audio.unlock();
+      if (state.sightMode) {
+        if (e.button === 0) {
+          state.isHoldingFire = true;
+          btnFire.classList.add('firing');
+          triggerFireAction();
+        }
+        return;
+      }
+      camState.dragging = true;
+      camState.lastX = e.clientX;
+      camState.lastY = e.clientY;
+    });
+
+    window.addEventListener('pointermove', (e) => {
+      if (state.sightMode) {
+        // Direct smooth mouse aiming in Sight Mode
+        const dx = e.movementX || (e.clientX - camState.lastX);
+        const dy = e.movementY || (e.clientY - camState.lastY);
+        camState.lastX = e.clientX;
+        camState.lastY = e.clientY;
+        const sens = 0.14 / zoomLevels[state.sightZoomIdx];
+        state.targetYawDeg -= dx * sens;
+        state.targetPitchDeg = Math.max(-4, Math.min(87, state.targetPitchDeg - dy * sens));
+        return;
+      }
+      if (!camState.dragging) return;
+      const dx = e.clientX - camState.lastX;
+      const dy = e.clientY - camState.lastY;
+      camState.lastX = e.clientX;
+      camState.lastY = e.clientY;
+      camState.theta -= dx * 0.0065;
+      camState.phi = Math.max(0.16, Math.min(Math.PI * 0.485, camState.phi - dy * 0.0065));
+    });
+
+    window.addEventListener('pointerup', () => {
+      camState.dragging = false;
+      state.isHoldingFire = false;
+      btnFire.classList.remove('firing');
+    });
+
+    domEl.addEventListener('wheel', (e) => {
+      e.preventDefault();
+      if (state.sightMode) {
+        state.sightZoomIdx = Math.max(0, Math.min(2, state.sightZoomIdx + (e.deltaY < 0 ? 1 : -1)));
+        const z = zoomLevels[state.sightZoomIdx];
+        camera.fov = 46 / z;
+        camera.updateProjectionMatrix();
+        sightZoomLbl.textContent = `${z.toFixed(1)}x`;
+      } else {
+        camState.radius = Math.max(1.8, Math.min(24, camState.radius * (1 + e.deltaY * 0.001)));
+      }
+    }, { passive: false });
+
+    // =========================================================================
+    // 9. UI & KEYBOARD BINDINGS
+    // =========================================================================
+    document.querySelectorAll('.cam-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        setSightMode(false);
+        document.querySelectorAll('.cam-btn').forEach((b) => b.classList.remove('active'));
+        btn.classList.add('active');
+        const p = camPresets[btn.dataset.cam];
+        if (p) {
+          camState.theta = p.theta; camState.phi = p.phi;
+          camState.radius = p.radius; camState.target.copy(p.target);
+        }
+      });
+    });
+
+    function setFireMode(mode) {
+      state.fireMode = mode;
+      document.querySelectorAll('.mode-btn').forEach((b) => b.classList.toggle('active', b.dataset.mode === mode));
+    }
+    document.querySelectorAll('.mode-btn').forEach((b) => b.addEventListener('click', () => setFireMode(b.dataset.mode)));
+
+    sliderYaw.addEventListener('input', (e) => { state.targetYawDeg = parseFloat(e.target.value); });
+    sliderPitch.addEventListener('input', (e) => { state.targetPitchDeg = parseFloat(e.target.value); });
+
+    btnFire.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      state.isHoldingFire = true;
+      btnFire.classList.add('firing');
+      triggerFireAction();
+    });
+    btnReload.addEventListener('click', () => startReload());
+    btnSight.addEventListener('click', () => { audio.unlock(); setSightMode(!state.sightMode); });
+    btnRetColor.addEventListener('click', () => setReticleColor(!state.reticleAmber));
+
+    btnKraz.addEventListener('click', () => {
+      state.krazVisible = !state.krazVisible;
+      krazGroup.visible = state.krazVisible;
+      s60Container.position.y = state.krazVisible ? krazBedHeight : 0.02;
+      btnKraz.classList.toggle('active', state.krazVisible);
+    });
+
+    btnCompare.addEventListener('click', () => {
+      compareGroup.visible = !compareGroup.visible;
+      btnCompare.classList.toggle('active', compareGroup.visible);
+      if (compareGroup.visible) {
+        setSightMode(false);
+        camState.theta = 0.25; camState.phi = 1.32; camState.radius = 9.8;
+        camState.target.set(1.8, 2.0, 0);
+        showToast('Масштаб 1:1 — 57-мм С-60 против 23-мм ЗУ-23-2');
+      }
+    });
+
+    chkFastFeed.addEventListener('change', (e) => {
+      state.fastFeed = e.target.checked;
+      elRpm.textContent = state.fastFeed ? '120 в/м (тест)' : '115 / ~70 в/м';
+    });
+
+    btnSound.addEventListener('click', () => {
+      audio.unlock();
+      const next = !audio.enabled;
+      audio.setEnabled(next);
+      btnSound.classList.toggle('active', next);
+      document.getElementById('sound-icon').textContent = next ? '🔊' : '🔇';
+    });
+
+    btnHud.addEventListener('click', () => {
+      state.hudHidden = !state.hudHidden;
+      document.body.classList.toggle('hud-hidden', state.hudHidden);
+      btnHud.classList.toggle('active', state.hudHidden);
+    });
+
+    window.addEventListener('keydown', (e) => {
+      audio.unlock();
+      keys[e.code] = true;
+      if (e.code === 'Space') {
+        e.preventDefault();
+        if (!state.isHoldingFire) {
+          state.isHoldingFire = true;
+          btnFire.classList.add('firing');
+          triggerFireAction();
+        }
+      } else if (e.code === 'KeyV') setSightMode(!state.sightMode);
+      else if (e.code === 'Escape' && state.sightMode) setSightMode(false);
+      else if (e.code === 'KeyR') startReload();
+      else if (e.code === 'Digit1') setFireMode('single');
+      else if (e.code === 'Digit2') setFireMode('burst');
+      else if (e.code === 'Digit3') setFireMode('auto');
+    });
+
+    window.addEventListener('keyup', (e) => {
+      keys[e.code] = false;
+      if (e.code === 'Space') {
+        state.isHoldingFire = false;
+        btnFire.classList.remove('firing');
+      }
+    });
+
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    // =========================================================================
+    // 10. MAIN 60 FPS ANIMATION LOOP
+    // =========================================================================
+    const clock = new THREE.Clock();
+
+    function animate() {
+      requestAnimationFrame(animate);
+      const dt = Math.min(clock.getDelta(), 0.05);
+
+      // 1. Turret Aiming (360° Azimuth, -4°..+87° Elevation)
+      const yawSpd = 50, pitchSpd = 36;
+      if (keys['KeyA'] || keys['ArrowLeft']) state.targetYawDeg += yawSpd * dt;
+      if (keys['KeyD'] || keys['ArrowRight']) state.targetYawDeg -= yawSpd * dt;
+      if (keys['KeyW'] || keys['ArrowUp']) state.targetPitchDeg += pitchSpd * dt;
+      if (keys['KeyS'] || keys['ArrowDown']) state.targetPitchDeg -= pitchSpd * dt;
+      state.targetPitchDeg = Math.max(-4, Math.min(87, state.targetPitchDeg));
+
+      const prevYaw = state.yawDeg, prevPitch = state.pitchDeg;
+      state.yawDeg += (state.targetYawDeg - state.yawDeg) * Math.min(1, dt * 10);
+      state.pitchDeg += (state.targetPitchDeg - state.pitchDeg) * Math.min(1, dt * 10);
+
+      const dYaw = state.yawDeg - prevYaw;
+      const dPitch = state.pitchDeg - prevPitch;
+      audio.updateMotor((Math.abs(dYaw) + Math.abs(dPitch)) / (dt * 45 + 0.001));
+
+      s60.turretYaw.rotation.y = THREE.MathUtils.degToRad(state.yawDeg);
+      s60.turretPitch.rotation.x = THREE.MathUtils.degToRad(state.pitchDeg);
+      s60.updateEffects(dt, dYaw, dPitch);
+
+      // Subtle KrAZ suspension recoil kick
+      if (state.krazKick > 0.0005) state.krazKick *= Math.exp(-10 * dt);
+      else state.krazKick = 0;
+      const baseH = state.krazVisible ? krazBedHeight : 0.02;
+      s60Container.position.y = baseH - state.krazKick;
+      krazGroup.position.y = -state.krazKick;
+
+      // Normalized 0..360 HUD azimuth
+      const normYaw = ((state.yawDeg % 360) + 360) % 360;
+      elYaw.textContent = `${normYaw.toFixed(1)}°`;
+      elPitch.textContent = `${state.pitchDeg.toFixed(1)}°`;
+      sliderYaw.value = normYaw.toFixed(1);
+      sliderPitch.value = state.targetPitchDeg.toFixed(1);
+
+      // 2. Firing Cooldown, Short Burst, Auto Fire & Manual 4-Round Clip Reload
+      if (state.fireCooldown > 0) state.fireCooldown -= dt;
+      if (state.fireCooldown <= 0 && !state.reloading) {
+        if (state.burstRemaining > 0) {
+          state.burstRemaining--;
+          fireSingleRound();
+        } else if (state.fireMode === 'auto' && state.isHoldingFire) {
+          fireSingleRound();
+        }
+      }
+
+      if (state.reloading) {
+        state.reloadTimer -= dt;
+        const dur = state.fastFeed ? 0.15 : state.reloadDuration;
+        const prog = Math.max(0, Math.min(1, 1 - state.reloadTimer / dur));
+        elReloadBar.style.width = `${(prog * 100).toFixed(0)}%`;
+        // Drop new 4-round clip from above into tray
+        s60.clipGroup.position.y = 0.04 + (1 - prog) * 0.42;
+        if (state.reloadTimer <= 0) {
+          state.reloading = false;
+          state.ammo = 4;
+          s60.clipGroup.position.y = 0.04;
+          elReloadBar.style.width = '100%';
+          updateClipUI();
+        }
+      }
+
+      // 3. Aerial Targets
+      for (let i = 0; i < targets.length; i++) {
+        const t = targets[i];
+        if (t.respawnTimer > 0) {
+          t.respawnTimer -= dt;
+          if (t.respawnTimer <= 0) t.mesh.visible = true;
+          continue;
+        }
+        t.angle += t.speed * dt;
+        t.mesh.position.set(Math.cos(t.angle) * t.radius, t.height, Math.sin(t.angle) * t.radius);
+        t.mesh.rotation.y = -t.angle + (t.speed > 0 ? 0 : Math.PI);
+      }
+
+      // 4. 57mm Tracers & Flak Airbursts
+      for (let i = projectiles.length - 1; i >= 0; i--) {
+        const p = projectiles[i];
+        p.age += dt;
+        p.vel.y -= 9.8 * dt;
+        p.mesh.position.addScaledVector(p.vel, dt);
+
+        let hit = false;
+        for (let j = 0; j < targets.length; j++) {
+          const t = targets[j];
+          if (t.respawnTimer <= 0 && p.mesh.position.distanceTo(t.mesh.position) < 5.0) {
+            hit = true;
+            t.mesh.visible = false;
+            t.respawnTimer = 6.5;
+            state.kills++;
+            elKills.textContent = String(state.kills);
+            showToast(`🎯 Цель сбита! Всего сбито: ${state.kills}`);
+            break;
+          }
+        }
+        if (hit || p.age >= p.fuseTime || p.mesh.position.y < 0.2) {
+          spawnFlak(p.mesh.position, hit);
+          scene.remove(p.mesh);
+          projectiles.splice(i, 1);
+        }
+      }
+
+      // 5. Smoke Puffs
+      for (let i = smokePuffs.length - 1; i >= 0; i--) {
+        const s = smokePuffs[i];
+        s.age += dt;
+        if (s.age >= s.life) {
+          scene.remove(s.sp);
+          s.sp.material.dispose();
+          smokePuffs.splice(i, 1);
+          continue;
+        }
+        const k = s.age / s.life;
+        s.sp.position.addScaledVector(s.vel, dt);
+        s.vel.multiplyScalar(Math.exp(-1.8 * dt));
+        const sc = s.s0 + (s.s1 - s.s0) * k;
+        s.sp.scale.set(sc, sc, 1);
+        s.sp.material.opacity = s.baseOp * (1 - k);
+      }
+
+      // 6. Camera Update (Orbit or Unobstructed AZP-57 Sight)
+      if (state.cameraShake > 0.002) state.cameraShake *= Math.exp(-14 * dt);
+      else state.cameraShake = 0;
+      const sx = (Math.random() - 0.5) * state.cameraShake;
+      const sy = (Math.random() - 0.5) * state.cameraShake;
+
+      if (state.sightMode) {
+        s60.sightCameraAnchor.updateWorldMatrix(true, false);
+        const eye = new THREE.Vector3().setFromMatrixPosition(s60.sightCameraAnchor.matrixWorld);
+        const q = s60.sightCameraAnchor.getWorldQuaternion(new THREE.Quaternion());
+        const look = new THREE.Vector3(0, 0, -50).applyQuaternion(q).add(eye);
+        camera.position.copy(eye).add(new THREE.Vector3(sx * 0.15, sy * 0.15, 0));
+        camera.lookAt(look);
+      } else {
+        const d = Math.min(1, dt * 8);
+        camState.curTheta += (camState.theta - camState.curTheta) * d;
+        camState.curPhi += (camState.phi - camState.curPhi) * d;
+        camState.curRadius += (camState.radius - camState.curRadius) * d;
+        camState.curTarget.lerp(camState.target, d);
+        const sinP = Math.sin(camState.curPhi);
+        camera.position.set(
+          camState.curTarget.x + camState.curRadius * sinP * Math.sin(camState.curTheta) + sx,
+          camState.curTarget.y + camState.curRadius * Math.cos(camState.curPhi) + sy,
+          camState.curTarget.z + camState.curRadius * sinP * Math.cos(camState.curTheta)
+        );
+        camera.lookAt(camState.curTarget);
+      }
+
+      renderer.render(scene, camera);
+    }
+
+    window.onload = function () {
+      updateClipUI();
+      animate();
+    };
+  </script>
+</body>
+</html>

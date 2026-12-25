@@ -5,6 +5,7 @@
   const hasFinePointer = window.matchMedia && window.matchMedia('(pointer: fine)').matches;
   PVO.isTouchDevice = !!hasCoarsePointer ||
     (!hasFinePointer && (navigator.maxTouchPoints > 0 || 'ontouchstart' in window));
+  document.documentElement.classList.toggle('touch-device', PVO.isTouchDevice);
   PVO.initWorld();
   PVO.initEntities();
   PVO.ui.initMenuBindings();
@@ -14,6 +15,7 @@
   const canvas = PVO.canvas;
   const sound = PVO.sound;
   const baseHeight = PVO.baseHeight;
+  const terrainGroundHeightAt = (x, z) => PVO.getTerrainSurfaceHeight(x, z);
 
   const camera = new THREE.PerspectiveCamera(PVO.profile.settings.fov, window.innerWidth / window.innerHeight, 0.08, 2200);
   PVO.camera = camera;
@@ -38,6 +40,8 @@
     hard: { minSpeed: 32, maxSpeed: 44, attackChance: 0.5, deathChance: 0.24 },
     dangerous: { minSpeed: 48, maxSpeed: 65, attackChance: 0.82, deathChance: 0.4 }
   };
+  const CRITICAL_12_7_HIT_CHANCE = 0.04;
+  const DRONE_IGNITION_CHANCE = 0.4;
 
   const state = {
     playing: false,
@@ -119,16 +123,63 @@
   menuShowcaseRimLight.position.set(5, 4, -6);
   menuShowcaseScene.add(menuShowcaseRimLight);
 
+  function createMenuShowcasePlatformTexture() {
+    const size = PVO.isTouchDevice ? 256 : 512;
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = size;
+    const context = canvas.getContext('2d');
+    const image = context.createImageData(size, size);
+    let seed = 93751;
+    for (let index = 0; index < image.data.length; index += 4) {
+      seed = (seed * 1664525 + 1013904223) >>> 0;
+      const grain = (seed & 15) - 7;
+      image.data[index] = 126 + grain;
+      image.data[index + 1] = 131 + grain;
+      image.data[index + 2] = 136 + grain;
+      image.data[index + 3] = 255;
+    }
+    context.putImageData(image, 0, 0);
+
+    const center = size / 2;
+    context.lineWidth = Math.max(1, size / 320);
+    context.strokeStyle = 'rgba(38, 44, 49, .24)';
+    [0.3, 0.58, 0.88].forEach(radius => {
+      context.beginPath();
+      context.arc(center, center, center * radius, 0, Math.PI * 2);
+      context.stroke();
+    });
+    for (let index = 0; index < 12; index++) {
+      const angle = index * Math.PI / 6;
+      const inner = center * 0.61;
+      const outer = center * 0.86;
+      context.beginPath();
+      context.moveTo(center + Math.cos(angle) * inner, center + Math.sin(angle) * inner);
+      context.lineTo(center + Math.cos(angle) * outer, center + Math.sin(angle) * outer);
+      context.stroke();
+    }
+
+    const texture = new THREE.CanvasTexture(canvas);
+    if (THREE.SRGBColorSpace) texture.colorSpace = THREE.SRGBColorSpace;
+    else texture.encoding = THREE.sRGBEncoding;
+    return texture;
+  }
+
   const menuShowcasePlatform = new THREE.Group();
   const platformBase = new THREE.Mesh(
     new THREE.CylinderGeometry(3.55, 3.72, 0.28, 64),
-    new THREE.MeshStandardMaterial({ color: 0x101714, metalness: 0.48, roughness: 0.72 })
+    new THREE.MeshStandardMaterial({ color: 0x555a5f, metalness: 0.24, roughness: 0.82 })
   );
   platformBase.position.y = -0.18;
   menuShowcasePlatform.add(platformBase);
+  const platformSurfaceTexture = createMenuShowcasePlatformTexture();
   const platformTop = new THREE.Mesh(
     new THREE.CylinderGeometry(3.28, 3.5, 0.08, 64),
-    new THREE.MeshStandardMaterial({ color: 0x1b2420, metalness: 0.42, roughness: 0.72 })
+    new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      map: platformSurfaceTexture,
+      metalness: 0.16,
+      roughness: 0.9
+    })
   );
   platformTop.position.y = -0.01;
   menuShowcasePlatform.add(platformTop);
@@ -137,10 +188,10 @@
   const platformRing = new THREE.Mesh(
     new THREE.TorusGeometry(3.36, 0.035, 8, 96),
     new THREE.MeshStandardMaterial({
-      color: 0x4d8068,
-      emissive: 0x06150d,
-      metalness: 0.42,
-      roughness: 0.58
+      color: 0x9ba1a5,
+      emissive: 0x101316,
+      metalness: 0.34,
+      roughness: 0.68
     })
   );
   platformRing.rotation.x = Math.PI / 2;
@@ -148,11 +199,23 @@
   platformTrim.add(platformRing);
   const platformInnerRing = new THREE.Mesh(
     new THREE.TorusGeometry(2.98, 0.012, 6, 96),
-    new THREE.MeshStandardMaterial({ color: 0x806c3b, metalness: 0.5, roughness: 0.64 })
+    new THREE.MeshStandardMaterial({ color: 0x777e83, metalness: 0.3, roughness: 0.76 })
   );
   platformInnerRing.rotation.x = Math.PI / 2;
   platformInnerRing.position.y = 0.036;
   platformTrim.add(platformInnerRing);
+  const platformBoltGeometry = new THREE.CylinderGeometry(0.035, 0.035, 0.018, 8);
+  const platformBoltMaterial = new THREE.MeshStandardMaterial({
+    color: 0xb5b9bb,
+    metalness: 0.62,
+    roughness: 0.42
+  });
+  for (let index = 0; index < 16; index++) {
+    const angle = index * Math.PI / 8;
+    const bolt = new THREE.Mesh(platformBoltGeometry, platformBoltMaterial);
+    bolt.position.set(Math.cos(angle) * 3.08, 0.044, Math.sin(angle) * 3.08);
+    platformTrim.add(bolt);
+  }
   menuShowcaseScene.add(menuShowcasePlatform);
 
   const menuShowcaseVehicle = new THREE.Group();
@@ -334,7 +397,9 @@
   const particlePool = [];
   const particleLimit = PVO.isTouchDevice ? 120 : 260;
   const shockwaves = [];
+  const EXPLOSION_SIZE_MULTIPLIER = 3.5;
   const impactSites = [];
+  const droneAttackTarget = new THREE.Vector3();
   const pickupFireLocalPos = new THREE.Vector3();
   let pickupFireRemaining = 0;
   let pickupFireTimer = 0;
@@ -460,6 +525,11 @@
   }
 
   function spawnExplosion(pos, isMidAir = false) {
+    const durationScale = 1.28;
+    const spawnExplosionParticle = (particlePos, velocity, color, size, life, gravity, isSmoke, opacity) => {
+      velocity.multiplyScalar(0.84);
+      spawnParticle(particlePos, velocity, color, size * EXPLOSION_SIZE_MULTIPLIER, life * durationScale, gravity, isSmoke, opacity);
+    };
     const camWorld = new THREE.Vector3();
     camera.getWorldPosition(camWorld);
     const dist = pos.distanceTo(camWorld);
@@ -472,26 +542,32 @@
       side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false
     });
     const ring = new THREE.Mesh(ringGeo, rMat);
+    ring.scale.setScalar(EXPLOSION_SIZE_MULTIPLIER);
     ring.position.copy(pos);
     ring.lookAt(camWorld);
     scene.add(ring);
-    shockwaves.push({ mesh: ring, life: 0.52, maxLife: 0.52 });
+    shockwaves.push({
+      mesh: ring,
+      life: 0.52 * durationScale,
+      maxLife: 0.52 * durationScale,
+      sizeScale: EXPLOSION_SIZE_MULTIPLIER
+    });
 
-    const fireCount = isMidAir ? 18 : 14;
+    const fireCount = isMidAir ? 12 : 10;
     for (let i = 0; i < fireCount; i++) {
       const v = new THREE.Vector3(Math.random() - 0.5, Math.random() - 0.35, Math.random() - 0.5)
         .normalize().multiplyScalar(10 + Math.random() * 32);
-      spawnParticle(pos, v, i % 2 ? 0xff7b1a : 0xffe066, 1.6 + Math.random() * 2.7, 0.6 + Math.random() * 0.45, isMidAir ? -1.5 : 2.5, true);
+      spawnExplosionParticle(pos, v, i % 2 ? 0xff7b1a : 0xffe066, 1.6 + Math.random() * 2.7, 0.6 + Math.random() * 0.45, isMidAir ? -1.5 : 2.5, true);
     }
-    for (let i = 0; i < 12; i++) {
+    for (let i = 0; i < 8; i++) {
       const v = new THREE.Vector3(Math.random() - 0.5, Math.random() * 0.7, Math.random() - 0.5)
         .normalize().multiplyScalar(5 + Math.random() * 18);
-      spawnParticle(pos, v, 0x22201e, 2.2 + Math.random() * 3.2, 1.7 + Math.random() * 1.4, 2.8, true);
+      spawnExplosionParticle(pos, v, 0x22201e, 2.2 + Math.random() * 3.2, 1.7 + Math.random() * 1.4, 2.8, true);
     }
-    for (let i = 0; i < 10; i++) {
+    for (let i = 0; i < 7; i++) {
       const v = new THREE.Vector3(Math.random() - 0.5, Math.random() * 0.6, Math.random() - 0.5)
         .normalize().multiplyScalar(18 + Math.random() * 48);
-      spawnParticle(pos, v, 0xffaa33, 1.0 + Math.random() * 0.85, 1.3 + Math.random() * 1.1, -18, false);
+      spawnExplosionParticle(pos, v, 0xffaa33, 1.0 + Math.random() * 0.85, 1.3 + Math.random() * 1.1, -18, false);
     }
   }
 
@@ -701,21 +777,27 @@
       sound.playReloadCool();
     }
 
-    PVO.barrelAssemblies[idx].recoil = 0.14;
-    const flash = PVO.muzzleFlashMeshes[idx];
-    flash.visible = true;
-    flash.rotation.z = Math.random() * Math.PI;
-    flash.scale.setScalar(0.85 + Math.random() * 0.45);
-    setTimeout(() => { flash.visible = false; }, 38);
+    const isBrowning = PVO.activeWeaponId === 'browning';
+    if (isBrowning) {
+      PVO.activeWeaponModel.triggerShot();
+      sound.playBrowningShot();
+    } else {
+      PVO.barrelAssemblies[idx].recoil = 0.14;
+      const flash = PVO.muzzleFlashMeshes[idx];
+      flash.visible = true;
+      flash.rotation.z = Math.random() * Math.PI;
+      flash.scale.setScalar(0.85 + Math.random() * 0.45);
+      setTimeout(() => { flash.visible = false; }, 38);
+      PVO.muzzleLight.intensity = 7.5;
+      sound.playShot(idx);
+      spawnCasing(idx);
+    }
+    state.shake = Math.min(isBrowning ? 0.14 : 0.10, state.shake + (isBrowning ? 0.03 : 0.018));
 
-    PVO.muzzleLight.intensity = 7.5;
-    state.shake = Math.min(0.10, state.shake + 0.018);
-
-    sound.playShot(idx);
-    spawnCasing(idx);
-
-    const startPos = PVO.muzzleLocalPositions[idx].clone();
-    PVO.gunGroup.localToWorld(startPos);
+    const startPos = isBrowning
+      ? PVO.activeWeaponModel.getMuzzleWorldPositionAndDir().pos
+      : PVO.muzzleLocalPositions[idx].clone();
+    if (!isBrowning) PVO.gunGroup.localToWorld(startPos);
 
     const aimPoint = new THREE.Vector3(0, 0.20, -240);
     PVO.turretPitch.localToWorld(aimPoint);
@@ -780,9 +862,6 @@
 
   function takeImpactDamage() {
     if (state.dead) return;
-    pickupFireRemaining = 12;
-    pickupFireTimer = 0;
-    blackenPickup();
     state.missed++;
     const difficulty = difficultyPresets[state.difficulty] || difficultyPresets.medium;
     const armor = !!PVO.profile.owned.armor;
@@ -807,6 +886,12 @@
     } else {
       PVO.ui.showInjured();
     }
+  }
+
+  function damagePickup() {
+    pickupFireRemaining = 12;
+    pickupFireTimer = 0;
+    blackenPickup();
   }
 
   function blackenPickup() {
@@ -863,7 +948,7 @@
     PVO.profile.dollars += amount;
     if (state.missionStarted) state.shiftEarnings += amount;
     PVO.profile.totalKills++;
-    PVO.saveProfile();
+    PVO.saveProfile('background');
     PVO.quests.addProgress('kills', 1);
     PVO.quests.addProgress('earnings', amount);
     PVO.updateMoneyUI();
@@ -874,10 +959,11 @@
     state.kills++;
     PVO.ui.triggerHitmarker(true);
     sound.playHit(true);
-    if (drone.mode === 'attack') PVO.quests.addProgress('attack', 1, false);
+    const isAttackingTarget = drone.mode === 'attack';
+    if (isAttackingTarget) PVO.quests.addProgress('attack', 1);
     awardKillDollars(
-      drone.mode === 'attack' ? PVO.KILL_REWARDS.attack : PVO.KILL_REWARDS.standard,
-      drone.mode === 'attack' ? 'attack' : 'standard'
+      isAttackingTarget ? PVO.KILL_REWARDS.attack : PVO.KILL_REWARDS.standard,
+      isAttackingTarget ? 'attack' : 'standard'
     );
   }
 
@@ -986,7 +1072,7 @@
     state.reserveAmmo = Math.max(0, missionAmmo - state.ammo);
     state.freeAmmo = zrkSelected ? 0 : freeAmmo;
     if (ammoType) PVO.profile.selectedAmmoType = ammoType.id;
-    PVO.saveProfile();
+    PVO.saveProfile('background');
     PVO.ui.updateHealth(state.health);
     startWave(1);
     return true;
@@ -1014,6 +1100,7 @@
     state.waveCooldown = 0;
     clearMissionEntities();
     if (PVO.ammunition) PVO.ammunition.flush();
+    PVO.saveProfile('urgent');
     PVO.ui.showMenuScreen('main');
     PVO.ui.refreshLanguage();
     PVO.ui.showShiftResults({
@@ -1057,7 +1144,8 @@
     const passAngle = spawnAngle + Math.PI / 2;
     const passOffset = mode === 'attack' ? 0 : (Math.random() < 0.5 ? -1 : 1) * (35 + Math.random() * 85);
     const selectedAmmo = PVO.AMMUNITION_BY_ID[state.ammoType];
-    const droneMaxHp = Math.max(1, selectedAmmo.hitsToDestroy - (PVO.profile.owned.bzt ? 1 : 0));
+    const bztReduction = PVO.profile.owned.bzt && state.ammoType !== '12-7x108' ? 1 : 0;
+    const droneMaxHp = Math.max(1, selectedAmmo.hitsToDestroy - bztReduction);
 
     for (let i = 0; i < groupSize; i++) {
       state.dronesToSpawn--;
@@ -1096,6 +1184,8 @@
         phase: Math.random() * Math.PI * 2,
         alive: true,
         dying: false,
+        burning: false,
+        hitsTaken: 0,
         spinRate: 0,
         smokeTimer: 0,
         age: 0
@@ -1297,6 +1387,12 @@
 
   window.addEventListener('contextmenu', (e) => e.preventDefault());
 
+  PVO.jump = function () {
+    if (!state.playing || state.onTurret || !state.grounded) return;
+    state.walkVelY = 7.2;
+    state.grounded = false;
+  };
+
   window.addEventListener('keydown', (e) => {
     keys[e.code] = true;
     if (!state.playing) return;
@@ -1326,10 +1422,7 @@
     if (e.code === 'KeyR' && state.onTurret) startReload();
     if (e.code === 'KeyE' || e.code === 'KeyF') PVO.toggleTurret();
 
-    if (e.code === 'Space' && !state.onTurret && state.grounded) {
-      state.walkVelY = 7.2;
-      state.grounded = false;
-    }
+    if (e.code === 'Space') PVO.jump();
   });
 
   window.addEventListener('keyup', (e) => { keys[e.code] = false; });
@@ -1518,6 +1611,7 @@
     const fired = launcher.fireTube(tubeIndex, {
       fxRoot: scene,
       groundY: baseHeight,
+      groundHeightAt: terrainGroundHeightAt,
       maxFlightSeconds: 10,
       turnRate: 3.0,
       guidanceTarget: missile => outcome === 'hit' && target.alive && !target.dying
@@ -1536,7 +1630,7 @@
       zrkMission.freeRocketsRemaining--;
     } else {
       PVO.profile.zrkRocketStock--;
-      PVO.saveProfile();
+      PVO.saveProfile('background');
     }
     const remainingRockets = zrkMission.freeRocketsRemaining +
       Math.max(0, PVO.profile.zrkRocketStock || 0);
@@ -1672,11 +1766,19 @@
       camera.rotation.x = state.pitch;
     }
 
-    PVO.muzzleLight.intensity = Math.max(0, PVO.muzzleLight.intensity - dt * 75);
+    const hasBrowningEffects = PVO.activeWeaponId === 'browning' &&
+      PVO.activeWeaponModel && typeof PVO.activeWeaponModel.updateEffects === 'function';
+    if (hasBrowningEffects) {
+      PVO.activeWeaponModel.updateEffects(dt);
+    } else {
+      PVO.muzzleLight.intensity = Math.max(0, PVO.muzzleLight.intensity - dt * 75);
+    }
     for (let i = 0; i < PVO.barrelAssemblies.length; i++) {
       const ba = PVO.barrelAssemblies[i];
-      ba.recoil = THREE.MathUtils.lerp(ba.recoil, 0, dt * 22);
-      ba.group.position.z = ba.recoil;
+      if (!hasBrowningEffects) {
+        ba.recoil = THREE.MathUtils.lerp(ba.recoil, 0, dt * 22);
+        ba.group.position.z = ba.recoil;
+      }
       const beltLink = PVO.ammoBeltLinks[i];
       if (beltLink) {
         beltLink.position.y = (state.onTurret && state.firing && state.ammo > 0 && !state.reloading && !state.overheated)
@@ -1697,7 +1799,10 @@
           PVO.activeZRKLauncher.resetAll(Math.min(2, remainingRockets));
           zrkMission.reloadRequired = false;
         }
-        PVO.activeZRKLauncher.updateFX(dt, { groundY: baseHeight });
+        PVO.activeZRKLauncher.updateFX(dt, {
+          groundY: baseHeight,
+          groundHeightAt: terrainGroundHeightAt
+        });
         updateZRKTargeting(dt);
         updateZRKMissileImpacts();
         if (zrkMission.ammoOut && PVO.activeZRKLauncher.getActiveMissiles().length === 0) {
@@ -1728,7 +1833,9 @@
       state.fireTimer -= dt;
       if (state.onTurret && state.firing && !PVO.isZRKSelected() && state.fireTimer <= 0) {
         fireShot();
-        state.fireTimer = PVO.profile.owned.rapidFeed ? 0.075 : 0.092;
+        state.fireTimer = PVO.activeWeaponId === 'browning'
+          ? (PVO.profile.owned.rapidFeed ? 0.092 : 0.109)
+          : PVO.profile.owned.rapidFeed ? 0.075 : 0.092;
       }
 
       if (state.dronesToSpawn > 0) {
@@ -1792,8 +1899,8 @@
             const sway = Math.sin(d.age * 1.15 + d.phase) * 14;
             d.vel.copy(d.baseDir).multiplyScalar(d.speed).addScaledVector(perp, sway);
           } else if (d.mode === 'attack') {
-            const target = new THREE.Vector3(0, baseHeight + 2.2, 0);
-            const desired = target.sub(d.pos).normalize().multiplyScalar(d.speed * 1.08);
+            camera.getWorldPosition(droneAttackTarget);
+            const desired = droneAttackTarget.clone().sub(d.pos).normalize().multiplyScalar(d.speed * 1.08);
             d.vel.lerp(desired, dt * 1.6);
           }
 
@@ -1813,15 +1920,34 @@
           if (d.hp < d.maxHp) {
             d.smokeTimer -= dt;
             if (d.smokeTimer <= 0) {
-              d.smokeTimer = 0.06;
-              spawnParticle(d.pos, new THREE.Vector3(0, 1.5, 0), 0x3b3835, 0.9, 0.9, 1.0, true);
+              d.smokeTimer = d.burning ? 0.22 : 0.4;
+              if (d.burning) {
+                const flameVelocity = new THREE.Vector3(
+                  (Math.random() - 0.5) - d.vel.x * 0.06,
+                  1.1 + Math.random() * 0.7,
+                  (Math.random() - 0.5) - d.vel.z * 0.06
+                );
+                spawnParticle(d.pos, flameVelocity, 0xff6b14, 1.05, 0.48, 1.4, true, 0.88);
+              } else {
+                spawnParticle(d.pos, new THREE.Vector3(0, 1.5, 0), 0x3b3835, 0.9, 0.9, 1.0, true);
+              }
             }
           }
 
-          if (d.mode === 'attack' && d.pos.distanceTo(PVO.pickupGroup.position) < 9.5) {
-            spawnExplosion(d.pos, true);
-            takeImpactDamage();
-            d.alive = false;
+          if (d.mode === 'attack') {
+            camera.getWorldPosition(droneAttackTarget);
+            const hitPlayer = d.pos.distanceTo(droneAttackTarget) < 9.5;
+            const hitPickup = d.pos.distanceTo(PVO.pickupGroup.position) < 5.5;
+            if (hitPlayer || hitPickup) {
+              spawnExplosion(d.pos, true);
+              if (hitPickup) damagePickup();
+              if (hitPlayer) takeImpactDamage();
+              else state.missed++;
+              d.alive = false;
+            } else if (d.pos.length() > 740 && d.age > 5) {
+              state.missed++;
+              d.alive = false;
+            }
           } else if (d.pos.length() > 740 && d.age > 5) {
             state.missed++;
             d.alive = false;
@@ -1943,7 +2069,16 @@
           if (!d.alive) continue;
           if (segmentHitsSphere(b.prevPos, b.pos, d.pos, 3.3, bulletImpact)) {
             hit = true;
-            d.hp--;
+            d.hitsTaken++;
+            const isLuckyHit = state.ammoType === '12-7x108' && d.hitsTaken <= 2 &&
+              Math.random() < CRITICAL_12_7_HIT_CHANCE;
+            if (isLuckyHit) d.hp = d.hitsTaken === 1 ? 1 : 0;
+            else d.hp--;
+            if (d.hp > 0 && !d.burning && Math.random() < DRONE_IGNITION_CHANCE) {
+              d.burning = true;
+              d.speed *= 0.65;
+              d.vel.multiplyScalar(0.65);
+            }
             for (let s = 0; s < 8; s++) {
               const sv = new THREE.Vector3(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5)
                 .normalize().multiplyScalar(14 + Math.random() * 24);
@@ -2036,7 +2171,7 @@
           continue;
         }
         const p = 1 - s.life / s.maxLife;
-        s.mesh.scale.setScalar(1 + p * 28);
+        s.mesh.scale.setScalar((1 + p * 28) * (s.sizeScale || 1));
         s.mesh.material.opacity = (1 - p) * 0.78;
       }
 

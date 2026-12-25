@@ -9,7 +9,9 @@ window.PVO = window.PVO || {};
   if (!PVO.profile.ownedVehicles.includes('standard')) {
     PVO.profile.ownedVehicles.unshift('standard');
   }
-  if (!PVO.profile.ownedVehicles.includes(PVO.profile.selectedVehicle)) {
+  const savedSelectedVehicle = PVO.VEHICLES.find(vehicle => vehicle.id === PVO.profile.selectedVehicle);
+  if (!PVO.profile.ownedVehicles.includes(PVO.profile.selectedVehicle) &&
+      !(savedSelectedVehicle && savedSelectedVehicle.temporaryAvailable)) {
     PVO.profile.selectedVehicle = 'standard';
   }
 
@@ -24,12 +26,34 @@ window.PVO = window.PVO || {};
   const garagePanel = document.getElementById('panel-garage');
   const garagePlaceholder = document.getElementById('garage-vehicle-placeholder');
   const garageRarityBadge = document.getElementById('garage-rarity-badge');
+  const garageExclusiveBadge = document.getElementById('garage-exclusive-badge');
   const garageVipStatus = document.getElementById('garage-vip-status');
   const garageVipError = document.getElementById('garage-vip-error');
   const garagePreviewCanvas = document.getElementById('menu-pickup-canvas');
+  const promoDialog = document.getElementById('vehicle-promo-dialog');
+  const promoForm = document.getElementById('vehicle-promo-form');
+  const promoCodeInput = document.getElementById('vehicle-promo-code');
+  const promoCodeError = document.getElementById('vehicle-promo-error');
+  const promoSubmitButton = promoForm.querySelector('button[type="submit"]');
+  const promoCloseButton = document.getElementById('vehicle-promo-close');
+  const promoCancelButton = promoDialog.querySelector('.vehicle-promo-actions .secondary');
+  const PROMO_GUARD_KEY = 'pvo_new_year_promo_guard_v1';
+  const PROMO_ATTEMPT_INTERVAL_MS = 5 * 60 * 1000;
+  const PROMO_MAX_FAILURES = 10;
   let garageIndex = 0;
   let stockSaveTimeout = null;
   let consumableCategory = 'ammo';
+  let promoGuardInterval = null;
+  let promoGuardUnavailable = false;
+
+  function getGarageVehicles() {
+    return PVO.VEHICLES.filter(vehicle =>
+      !vehicle.hiddenUnlessOwned ||
+      vehicle.promoCodeRequired ||
+      vehicle.temporaryAvailable ||
+      PVO.profile.ownedVehicles.includes(vehicle.id)
+    );
+  }
 
   function vehicleName(vehicle) {
     const language = PVO.profile.settings.language;
@@ -39,23 +63,35 @@ window.PVO = window.PVO || {};
   function selectVehicle(vehicleId) {
     const vehicle = PVO.VEHICLES.find(item => item.id === vehicleId);
     if (!vehicle || !vehicle.preview) return false;
+    const temporary = vehicle.temporaryAvailable === true;
+    if (vehicle.hiddenUnlessOwned &&
+        !temporary &&
+        !PVO.profile.ownedVehicles.includes(vehicle.id)) return false;
 
     const owned = PVO.profile.ownedVehicles.includes(vehicle.id);
-    if (owned && PVO.profile.selectedVehicle === vehicle.id) return true;
-    if (!owned && PVO.profile.dollars < vehicle.price) return false;
-    if (!owned) {
+    if ((owned || temporary) && PVO.profile.selectedVehicle === vehicle.id) return true;
+    if (!owned && !temporary && PVO.profile.dollars < vehicle.price) return false;
+    if (!owned && !temporary) {
       PVO.profile.dollars -= vehicle.price;
       PVO.profile.ownedVehicles.push(vehicle.id);
     }
     PVO.profile.selectedVehicle = vehicle.id;
+    if (PVO.profile.selectedWeapon === 's60' &&
+        !PVO.isWeaponCompatible('s60', vehicle.id)) {
+      PVO.profile.selectedWeapon = 'machinegun';
+      if (PVO.profile.selectedAmmoType === '57x348sr') {
+        PVO.profile.selectedAmmoType = PVO.FREE_MISSION_AMMO.id;
+      }
+    }
     PVO.saveProfile('urgent');
-    if (PVO.applySelectedVehicle) PVO.applySelectedVehicle();
+    if (PVO.applySelectedVehicle && vehicle.id !== 'kraz6322') PVO.applySelectedVehicle();
     PVO.updateMoneyUI();
     return true;
   }
 
   function renderGarage() {
-    const vehicle = PVO.VEHICLES[garageIndex];
+    const garageVehicles = getGarageVehicles();
+    const vehicle = garageVehicles[garageIndex];
     if (!vehicle) return;
 
     const language = PVO.profile.settings.language;
@@ -66,13 +102,28 @@ window.PVO = window.PVO || {};
     garageName.textContent = vehicleName(vehicle);
     garageDescription.textContent = vehicle.description[language] || vehicle.description.ru;
     if (vipProduct) garagePrice.textContent = vipPriceLabel;
+    else if (vehicle.promoCodeRequired) {
+      garagePrice.textContent = PVO.t(owned ? 'vehicleOwned' : 'vehiclePromoPrice');
+    }
     else if (vehicle.price) PVO.setMoneyText(garagePrice, `$${vehicle.price.toLocaleString('en-US')}`);
+    else if (vehicle.driveOnly) garagePrice.textContent = PVO.t('vehicleDriveOnly');
     else garagePrice.textContent = PVO.t('vehicleFree');
-    garageCounter.textContent = `${garageIndex + 1} / ${PVO.VEHICLES.length}`;
+    garageCounter.textContent = `${garageIndex + 1} / ${garageVehicles.length}`;
     garagePanel.classList.toggle('is-coming-soon', !vehicle.preview && !vipProduct);
     garagePanel.classList.toggle('has-vip-vehicle', vipProduct);
     if (garagePlaceholder) garagePlaceholder.hidden = true;
-    if (garageRarityBadge) garageRarityBadge.hidden = !vehicle.rare;
+    if (garageRarityBadge) {
+      garageRarityBadge.hidden = !vehicle.rare && !vehicle.premium;
+      const badgeLabel = garageRarityBadge.querySelector('[data-i18n="vehicleRare"]');
+      if (badgeLabel) {
+        badgeLabel.dataset.i18n = vehicle.premium ? 'vehiclePremium' : 'vehicleRare';
+        badgeLabel.textContent = PVO.t(vehicle.premium ? 'vehiclePremium' : 'vehicleRare');
+      }
+    }
+    if (garageExclusiveBadge) {
+      garageExclusiveBadge.hidden = vehicle.id !== 'newYearPickup';
+    }
+    garagePanel.classList.toggle('has-premium-vehicle', vehicle.premium === true);
     if (garageVipStatus) {
       garageVipStatus.hidden = !vipProduct || !PVO.isVip;
       garageVipStatus.textContent = PVO.t('vipOwned');
@@ -86,6 +137,13 @@ window.PVO = window.PVO || {};
         garageAction.disabled = !PVO.vipStatusReady;
         garageAction.textContent = PVO.t('vipBuy');
       }
+    } else if (vehicle.promoCodeRequired && !owned) {
+      garageAction.disabled = false;
+      const lockIcon = document.createElement('i');
+      lockIcon.className = 'fa-solid fa-lock';
+      lockIcon.setAttribute('aria-hidden', 'true');
+      garageAction.replaceChildren(lockIcon, document.createTextNode(` ${PVO.t('vehiclePromoLocked')}`));
+      garageAction.classList.add('is-promo-locked');
     } else if (!vehicle.preview) {
       garageAction.disabled = true;
       garageAction.textContent = PVO.t('vehicleSoon');
@@ -95,10 +153,14 @@ window.PVO = window.PVO || {};
     } else if (owned) {
       garageAction.disabled = false;
       garageAction.textContent = PVO.t('vehicleChoose');
+    } else if (vehicle.temporaryAvailable) {
+      garageAction.disabled = false;
+      garageAction.textContent = PVO.t('vehicleChoose');
     } else {
       garageAction.disabled = PVO.profile.dollars < vehicle.price;
       PVO.setMoneyText(garageAction, `${PVO.t('vehicleBuy')} $${vehicle.price.toLocaleString('en-US')}`);
     }
+    if (!vehicle.promoCodeRequired || owned) garageAction.classList.remove('is-promo-locked');
     if (garagePreviewCanvas) garagePreviewCanvas.hidden = !vehicle.preview;
     if (vehicle.preview && PVO.setMenuShowcaseVehicle) {
       PVO.setMenuShowcaseVehicle(vehicle.id);
@@ -106,18 +168,110 @@ window.PVO = window.PVO || {};
   }
 
   function openGarage() {
-    const selectedIndex = PVO.VEHICLES.findIndex(vehicle => vehicle.id === PVO.profile.selectedVehicle);
+    const garageVehicles = getGarageVehicles();
+    const selectedIndex = garageVehicles.findIndex(vehicle => vehicle.id === PVO.profile.selectedVehicle);
     garageIndex = selectedIndex >= 0 ? selectedIndex : 0;
     renderGarage();
   }
 
   function moveGarageSelection(direction) {
-    garageIndex = (garageIndex + direction + PVO.VEHICLES.length) % PVO.VEHICLES.length;
+    const garageVehicles = getGarageVehicles();
+    garageIndex = (garageIndex + direction + garageVehicles.length) % garageVehicles.length;
     renderGarage();
   }
 
+  function readPromoGuard() {
+    try {
+      const serialized = localStorage.getItem(PROMO_GUARD_KEY);
+      if (!serialized) return { consecutiveFailures: 0, nextAttemptAt: 0, locked: false };
+      const state = JSON.parse(serialized);
+      if (!state || !Number.isSafeInteger(state.consecutiveFailures) ||
+          state.consecutiveFailures < 0 || !Number.isSafeInteger(state.nextAttemptAt) ||
+          state.nextAttemptAt < 0 || typeof state.locked !== 'boolean') {
+        throw new Error('Stored promo-code protection state is invalid.');
+      }
+      return state;
+    } catch (error) {
+      promoGuardUnavailable = true;
+      console.error('Unable to read New Year pickup promo protection state:', error);
+      return null;
+    }
+  }
+
+  function writePromoGuard(state) {
+    try {
+      localStorage.setItem(PROMO_GUARD_KEY, JSON.stringify(state));
+      return true;
+    } catch (error) {
+      promoGuardUnavailable = true;
+      console.error('Unable to save New Year pickup promo protection state:', error);
+      return false;
+    }
+  }
+
+  function formatPromoWait(milliseconds) {
+    const totalSeconds = Math.ceil(milliseconds / 1000);
+    const minutes = Math.floor(totalSeconds / 60);
+    const seconds = String(totalSeconds % 60).padStart(2, '0');
+    return `${minutes}:${seconds}`;
+  }
+
+  function refreshPromoGuardUi() {
+    if (promoGuardInterval !== null) {
+      clearInterval(promoGuardInterval);
+      promoGuardInterval = null;
+    }
+
+    const state = promoGuardUnavailable ? null : readPromoGuard();
+    if (!state) {
+      promoCodeInput.disabled = true;
+      promoSubmitButton.disabled = true;
+      promoCodeError.textContent = PVO.t('vehiclePromoStorageError');
+      promoCodeError.hidden = false;
+      return;
+    }
+
+    if (state.locked) {
+      promoCodeInput.disabled = true;
+      promoSubmitButton.disabled = true;
+      promoCodeError.textContent = PVO.t('vehiclePromoLockedOut');
+      promoCodeError.hidden = false;
+      return;
+    }
+
+    const wait = state.nextAttemptAt - Date.now();
+    if (wait > 0) {
+      promoCodeInput.disabled = true;
+      promoSubmitButton.disabled = true;
+      const waitText = formatPromoWait(wait);
+      promoCodeError.textContent = PVO.t(
+        state.consecutiveFailures > 0 ? 'vehiclePromoInvalidCooldown' : 'vehiclePromoCooldown',
+        { time: waitText }
+      );
+      promoCodeError.hidden = false;
+      promoGuardInterval = setInterval(refreshPromoGuardUi, 1000);
+      return;
+    }
+
+    promoCodeInput.disabled = false;
+    promoSubmitButton.disabled = false;
+    promoCodeError.hidden = true;
+    promoCodeError.textContent = '';
+  }
+
   function chooseGarageVehicle() {
-    const vehicle = PVO.VEHICLES[garageIndex];
+    const garageVehicles = getGarageVehicles();
+    const vehicle = garageVehicles[garageIndex];
+    if (vehicle && vehicle.promoCodeRequired &&
+        !PVO.profile.ownedVehicles.includes(vehicle.id)) {
+      promoCodeInput.value = '';
+      promoCodeError.hidden = true;
+      promoCodeError.textContent = '';
+      promoDialog.hidden = false;
+      refreshPromoGuardUi();
+      if (!promoCodeInput.disabled) promoCodeInput.focus();
+      return;
+    }
     if (vehicle && vehicle.vipProduct && !PVO.isVip) {
       if (PVO.purchaseVip) PVO.purchaseVip();
       else if (garageVipError) {
@@ -132,6 +286,75 @@ window.PVO = window.PVO || {};
   document.getElementById('btn-garage-prev').addEventListener('click', () => moveGarageSelection(-1));
   document.getElementById('btn-garage-next').addEventListener('click', () => moveGarageSelection(1));
   garageAction.addEventListener('click', chooseGarageVehicle);
+
+  function closePromoDialog() {
+    if (promoGuardInterval !== null) {
+      clearInterval(promoGuardInterval);
+      promoGuardInterval = null;
+    }
+    promoDialog.hidden = true;
+    promoForm.reset();
+    promoCodeError.hidden = true;
+    promoCodeError.textContent = '';
+  }
+
+  promoForm.addEventListener('submit', event => {
+    event.preventDefault();
+    const vehicle = PVO.VEHICLES.find(item => item.id === 'newYearPickup');
+    if (!vehicle || !vehicle.promoCodeRequired) {
+      console.error('New Year pickup promo is not configured.');
+      return;
+    }
+    const guard = readPromoGuard();
+    if (!guard) {
+      refreshPromoGuardUi();
+      return;
+    }
+    const now = Date.now();
+    if (guard.locked || guard.nextAttemptAt > now) {
+      refreshPromoGuardUi();
+      return;
+    }
+
+    guard.nextAttemptAt = now + PROMO_ATTEMPT_INTERVAL_MS;
+    if (promoCodeInput.value.trim().toUpperCase() !== 'SKY2027') {
+      guard.consecutiveFailures++;
+      if (guard.consecutiveFailures > PROMO_MAX_FAILURES) guard.locked = true;
+      if (!writePromoGuard(guard)) {
+        refreshPromoGuardUi();
+        return;
+      }
+      refreshPromoGuardUi();
+      return;
+    }
+    guard.consecutiveFailures = 0;
+    if (!writePromoGuard(guard)) {
+      refreshPromoGuardUi();
+      return;
+    }
+    refreshPromoGuardUi();
+    if (!PVO.profile.ownedVehicles.includes(vehicle.id)) {
+      PVO.profile.ownedVehicles.push(vehicle.id);
+    }
+    if (!selectVehicle(vehicle.id)) {
+      console.error('Could not select the unlocked New Year pickup.');
+      return;
+    }
+    closePromoDialog();
+    garageIndex = getGarageVehicles().findIndex(item => item.id === vehicle.id);
+    renderGarage();
+  });
+  promoCloseButton.addEventListener('click', closePromoDialog);
+  promoCancelButton.addEventListener('click', closePromoDialog);
+  window.addEventListener('storage', event => {
+    if (event.key === PROMO_GUARD_KEY && !promoDialog.hidden) refreshPromoGuardUi();
+  });
+  promoDialog.addEventListener('click', event => {
+    if (event.target === promoDialog) closePromoDialog();
+  });
+  window.addEventListener('keydown', event => {
+    if (event.key === 'Escape' && !promoDialog.hidden) closePromoDialog();
+  });
 
   function ammoName(ammo) {
     return ammo.caliber + (ammo.tracer ? ` · ${PVO.t('ammoTracer')}` : '');
@@ -250,7 +473,7 @@ window.PVO = window.PVO || {};
       return;
     }
 
-    PVO.AMMUNITION.forEach(ammo => {
+    PVO.getAmmunitionForSelectedWeapon().forEach(ammo => {
       const row = document.createElement('article');
       row.className = `consumable-item${ammo.tracer ? ' tracer' : ''}`;
 
@@ -400,12 +623,13 @@ window.PVO = window.PVO || {};
       return;
     }
 
-    const hasAmmo = PVO.AMMUNITION.some(ammo =>
+    const availableAmmo = PVO.getAmmunitionForSelectedWeapon();
+    const hasAmmo = availableAmmo.some(ammo =>
       (PVO.profile.ammoStock[ammo.id] || 0) +
         (ammo.id === PVO.FREE_MISSION_AMMO.id ? PVO.FREE_MISSION_AMMO.count : 0) > 0
     );
     emptyNote.hidden = hasAmmo;
-    PVO.AMMUNITION.forEach(ammo => {
+    availableAmmo.forEach(ammo => {
       const row = document.createElement('article');
       row.className = `ammo-choice${ammo.tracer ? ' tracer' : ''}`;
 

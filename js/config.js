@@ -65,6 +65,9 @@ window.PVO = window.PVO || {};
   }
 
   PVO.profile = loadProfile();
+  PVO.createDefaultProfile = function () {
+    return JSON.parse(JSON.stringify(defaultProfile));
+  };
 
   const translations = {
     ru: {
@@ -87,12 +90,14 @@ window.PVO = window.PVO || {};
       armamentNext: 'Следующее вооружение',
       armamentFree: 'Установлено бесплатно',
       armamentSelect: 'Выбрать',
-      armamentSelected: 'Выбрать',
+      armamentSelected: 'Выбрано',
       armamentBuy: 'Купить',
       armamentNeedFunds: 'Недостаточно денег',
       armamentUnavailable: 'Недоступно во время смены',
       weaponMachinegunName: 'Пулемёт ДШК',
       weaponMachinegunDescription: 'Надёжное штатное вооружение для точной очереди по воздушным целям.',
+      weaponBrowningName: 'Browning M2HB',
+      weaponBrowningDescription: 'Крупнокалиберный пулемёт с механическим прицелом, трассерами и мощной отдачей. Устанавливается на любой пикап.',
       weaponZrkName: 'ЗРК-2М',
       weaponZrkDescription: 'Компактная игровая ракетная установка без радара. Две ракеты запускаются по одной; цель нужно захватить в квадратном прицеле.',
       zrkLockPercent: 'ЗАХВАТ {progress}%',
@@ -102,11 +107,11 @@ window.PVO = window.PVO || {};
       zrkAmmoLabel: 'РАКЕТЫ',
       zrkAmmoOut: 'РАКЕТЫ ЗАКОНЧИЛИСЬ',
       zrkReloadCountdown: '{seconds}с',
-      zrkReloadPrompt: 'R — ПЕРЕЗАРЯДИТЬ',
+      zrkReloadPrompt: 'R: ПЕРЕЗАРЯДИТЬ',
       zrkTouchReloadPrompt: 'НАЖМИТЕ ПЕРЕЗАРЯДКУ',
       zrkLaunch: 'ПУСК',
-      zrkControlsHint: 'Держите цель внутри квадрата до зелёного захвата · ЛКМ — пуск · R — перезарядка.',
-      zrkTouchControlsHint: 'Держите цель в квадрате до зелёного захвата · нажмите «Пуск» или перезарядку.',
+      zrkControlsHint: 'Захват: держите цель в рамке до зелёного · ЛКМ: пуск · R: перезарядка',
+      zrkTouchControlsHint: 'Захват: держите цель в рамке · пуск и перезарядка: экранные кнопки',
       shopUpgrades: 'Улучшения',
       shopConsumables: 'Расходники',
       shopVehicles: 'Авто',
@@ -128,7 +133,6 @@ window.PVO = window.PVO || {};
       questEarnings: 'Заработать ${goal}',
       questMissions: 'Начать {goal} смен',
       questAttack: 'Сбить {goal} атакующих целей',
-      questPurchases: 'Купить {goal} улучшений',
       ammoSelectionTitle: 'ВЫБОР БОЕПРИПАСОВ',
       ammoSelectionHint: 'Выберите тип боеприпаса для смены',
       ammoOpenShop: 'К боеприпасам',
@@ -175,6 +179,16 @@ window.PVO = window.PVO || {};
       distanceMedium: '1500 м',
       distanceFar: '2200 м',
       invertY: 'Инверсия оси Y',
+      touchLayout: 'Настроить кнопки управления',
+      touchLayoutTitle: 'РАСКЛАДКА КНОПОК',
+      touchLayoutHint: 'Перетаскивайте кнопки и меняйте размер выбранной кнопки.',
+      touchLayoutSize: 'Размер',
+      touchLayoutCancel: 'Отмена',
+      touchLayoutReset: 'По умолчанию',
+      touchLayoutSave: 'Сохранить',
+      touchLayoutSaveError: 'Не удалось сохранить раскладку. Проверьте настройки браузера.',
+      touchLayoutHide: 'Скрыть панель настройки',
+      touchLayoutShow: 'Показать панель настройки',
       language: 'Язык',
       languageUa: 'Українська',
       languageRu: 'Русский',
@@ -183,7 +197,6 @@ window.PVO = window.PVO || {};
       profileTitle: 'ПРОФИЛЬ',
       profileKills: 'Сбито целей',
       profileBalance: 'Баланс',
-      profileUpgrades: 'Улучшения',
       shiftEndTitle: 'Итоги смены',
       shiftEndKills: 'Сбито воздушных целей:',
       shiftEndWaves: 'Пройдено волн:',
@@ -218,6 +231,7 @@ window.PVO = window.PVO || {};
       authErrorPopupClosed: 'Вход отменён.',
       authErrorRate: 'Слишком много попыток. Попробуйте позже.',
       authErrorGeneric: 'Не удалось выполнить вход. Попробуйте ещё раз.',
+      authSignOutError: 'Не удалось выйти из аккаунта. Попробуйте ещё раз.',
       profileDisplayName: 'Имя в игре',
       profileSaveName: 'Сохранить имя',
       profileNameSaved: 'Имя сохранено.',
@@ -231,14 +245,15 @@ window.PVO = window.PVO || {};
       ammo: 'ЗАЛПЫ',
       ammoCount: '{current}/{total}',
       controlsButton: 'Управление',
-      controls1: 'Мышь — прицел · ЛКМ — огонь · ПКМ — зум',
-      controls2: 'E / F — турель · WASD — ходьба · R — перезарядка · ESC — меню',
-      controlsCaption: 'УПРАВЛЕНИЕ · ПРОБЕЛ / КНОПКА — СКРЫТЬ',
-      touchControls1: 'Свайп — прицел · удерживать «Огонь» — стрелять',
-      touchControls2: 'Стик — ходьба · E / F — турель · R — перезарядка',
+      controls1: 'Мышь: прицел · ЛКМ: огонь · ПКМ: зум',
+      controls2: 'WASD: движение · E/F: турель · R: перезарядка · Esc: меню',
+      controlsCaption: 'УПРАВЛЕНИЕ · ПРОБЕЛ/КНОПКА: СКРЫТЬ',
+      touchControls1: 'Свайп: прицел · Огонь: удерживать',
+      touchControls2: 'Стик: ходьба · Прыжок: кнопка рядом · E/F: турель · R: перезарядка',
       touchFire: 'ОГОНЬ',
       touchInteract: 'Занять или покинуть турель',
       touchReload: 'Перезарядка',
+      touchJump: 'Прыжок',
       touchZoom: 'Удерживать для увеличения',
       touchPause: 'Пауза',
       buy: 'КУПИТЬ ${price}',
@@ -255,7 +270,7 @@ window.PVO = window.PVO || {};
       waveFound: 'ВОЛНА {wave} — ОБНАРУЖЕНЫ ЦЕЛИ',
       reloadHint: 'ПЕРЕЗАРЯДКА / ОХЛАЖДЕНИЕ...',
       overheatedHint: 'ПЕРЕГРЕВ! НАЖМИТЕ [R]',
-      walkingHint: 'ВЫ ВНЕ ТУРЕЛИ — ПОДОЙДИТЕ И НАЖМИТЕ [E]',
+      walkingHint: 'E: занять турель',
       lowAmmoHint: 'МАЛО БОЕПРИПАСОВ [R]',
       interactHint: 'НАЖМИТЕ [E] ЧТОБЫ ЗАНЯТЬ МЕСТО У ПУЛЕМЁТА',
       injured: 'ВЫ РАНЕНЫ',
@@ -309,12 +324,14 @@ window.PVO = window.PVO || {};
       armamentNext: 'Наступне озброєння',
       armamentFree: 'Встановлено безкоштовно',
       armamentSelect: 'Обрати',
-      armamentSelected: 'Обрати',
+      armamentSelected: 'Обрано',
       armamentBuy: 'Купити',
       armamentNeedFunds: 'Недостатньо коштів',
       armamentUnavailable: 'Недоступно під час зміни',
       weaponMachinegunName: 'Кулемет ДШК',
       weaponMachinegunDescription: 'Надійне штатне озброєння для точних черг по повітряних цілях.',
+      weaponBrowningName: 'Browning M2HB',
+      weaponBrowningDescription: 'Великокаліберний кулемет із механічним прицілом, трасерами та потужною віддачею. Встановлюється на будь-який пікап.',
       weaponZrkName: 'ЗРК-2М',
       weaponZrkDescription: 'Компактна ігрова ракетна установка без радара. Дві ракети запускаються по одній; ціль потрібно захопити у квадратному прицілі.',
       zrkLockPercent: 'ЗАХОПЛЕННЯ {progress}%',
@@ -324,11 +341,11 @@ window.PVO = window.PVO || {};
       zrkAmmoLabel: 'РАКЕТИ',
       zrkAmmoOut: 'РАКЕТИ ЗАКІНЧИЛИСЯ',
       zrkReloadCountdown: '{seconds} с',
-      zrkReloadPrompt: 'R — ПЕРЕЗАРЯДИТИ',
+      zrkReloadPrompt: 'R: ПЕРЕЗАРЯДИТИ',
       zrkTouchReloadPrompt: 'НАТИСНІТЬ ПЕРЕЗАРЯДЖАННЯ',
       zrkLaunch: 'ПУСК',
-      zrkControlsHint: 'Тримайте ціль у квадраті до зеленого захоплення · ЛКМ — пуск · R — перезаряджання.',
-      zrkTouchControlsHint: 'Тримайте ціль у квадраті до зеленого захоплення · натисніть «Пуск» або перезаряджання.',
+      zrkControlsHint: 'Захоплення: тримайте ціль у рамці до зеленого · ЛКМ: пуск · R: перезаряджання',
+      zrkTouchControlsHint: 'Захоплення: тримайте ціль у рамці · пуск і перезаряджання: кнопки на екрані',
       shopUpgrades: 'Поліпшення',
       shopConsumables: 'Витратні матеріали',
       shopVehicles: 'Авто',
@@ -350,7 +367,6 @@ window.PVO = window.PVO || {};
       questEarnings: 'Заробити ${goal}',
       questMissions: 'Почати {goal} змін',
       questAttack: 'Збити {goal} цілей, що атакують',
-      questPurchases: 'Купити {goal} поліпшень',
       ammoSelectionTitle: 'ВИБІР БОЄПРИПАСІВ',
       ammoSelectionHint: 'Оберіть тип боєприпасів для зміни',
       ammoOpenShop: 'До боєприпасів',
@@ -397,6 +413,16 @@ window.PVO = window.PVO || {};
       distanceMedium: '1500 м',
       distanceFar: '2200 м',
       invertY: 'Інверсія осі Y',
+      touchLayout: 'Налаштувати кнопки керування',
+      touchLayoutTitle: 'РОЗТАШУВАННЯ КНОПОК',
+      touchLayoutHint: 'Перетягуйте кнопки та змінюйте розмір вибраної кнопки.',
+      touchLayoutSize: 'Розмір',
+      touchLayoutCancel: 'Скасувати',
+      touchLayoutReset: 'За замовчуванням',
+      touchLayoutSave: 'Зберегти',
+      touchLayoutSaveError: 'Не вдалося зберегти розташування. Перевірте налаштування браузера.',
+      touchLayoutHide: 'Сховати панель налаштування',
+      touchLayoutShow: 'Показати панель налаштування',
       language: 'Мова',
       languageUa: 'Українська',
       languageRu: 'Російська',
@@ -405,7 +431,6 @@ window.PVO = window.PVO || {};
       profileTitle: 'ПРОФІЛЬ',
       profileKills: 'Збито цілей',
       profileBalance: 'Баланс',
-      profileUpgrades: 'Поліпшення',
 
       shiftEndTitle: 'Підсумки зміни',
       shiftEndKills: 'Збито повітряних цілей:',
@@ -441,6 +466,7 @@ window.PVO = window.PVO || {};
       authErrorPopupClosed: 'Вхід скасовано.',
       authErrorRate: 'Забагато спроб. Спробуйте пізніше.',
       authErrorGeneric: 'Не вдалося увійти. Спробуйте ще раз.',
+      authSignOutError: 'Не вдалося вийти з акаунта. Спробуйте ще раз.',
       profileDisplayName: 'Ім’я у грі',
       profileSaveName: 'Зберегти ім’я',
       profileNameSaved: 'Ім’я збережено.',
@@ -454,14 +480,15 @@ window.PVO = window.PVO || {};
       ammo: 'ЗАЛПИ',
       ammoCount: '{current}/{total}',
       controlsButton: 'Керування',
-      controls1: 'МИША — огляд / наведення · ЛКМ — вогонь · ПКМ — зум',
-      controls2: 'E / F — турель · WASD — рух · R — перезаряджання · ESC — меню',
-      controlsCaption: 'КЕРУВАННЯ · ПРОБІЛ / КНОПКА — СХОВАТИ',
-      touchControls1: 'Свайп — приціл · утримувати «Вогонь» — стріляти',
-      touchControls2: 'Джойстик — рух · E / F — турель · R — перезаряджання',
+      controls1: 'Миша: приціл · ЛКМ: вогонь · ПКМ: зум',
+      controls2: 'WASD: рух · E/F: турель · R: перезаряджання · Esc: меню',
+      controlsCaption: 'КЕРУВАННЯ · ПРОБІЛ/КНОПКА: СХОВАТИ',
+      touchControls1: 'Свайп: приціл · Вогонь: утримуйте',
+      touchControls2: 'Джойстик: рух · Стрибок: кнопка поруч · E/F: турель · R: перезаряджання',
       touchFire: 'ВОГОНЬ',
       touchInteract: 'Зайняти або залишити турель',
       touchReload: 'Перезаряджання',
+      touchJump: 'Стрибок',
       touchZoom: 'Утримувати для збільшення',
       touchPause: 'Пауза',
       buy: 'КУПИТИ ${price}',
@@ -478,7 +505,7 @@ window.PVO = window.PVO || {};
       waveFound: 'ХВИЛЯ {wave} — ВИЯВЛЕНО ЦІЛІ',
       reloadHint: 'ПЕРЕЗАРЯДЖАННЯ / ОХОЛОДЖЕННЯ...',
       overheatedHint: 'ПЕРЕГРІВ! НАТИСНІТЬ [R]',
-      walkingHint: 'ВИ ПОЗА ТУРЕЛЛЮ — ПІДІЙДІТЬ І НАТИСНІТЬ [E]',
+      walkingHint: 'E: зайняти турель',
       lowAmmoHint: 'МАЛО БОЄПРИПАСІВ [R]',
       interactHint: 'НАТИСНІТЬ [E], ЩОБ ЗАЙНЯТИ МІСЦЕ БІЛЯ КУЛЕМЕТА',
       injured: 'ВАС ПОРАНЕНО',
@@ -532,12 +559,14 @@ window.PVO = window.PVO || {};
       armamentNext: 'Next weapon',
       armamentFree: 'Included',
       armamentSelect: 'Equip',
-      armamentSelected: 'Equip',
+      armamentSelected: 'Selected',
       armamentBuy: 'Purchase',
       armamentNeedFunds: 'Not enough funds',
       armamentUnavailable: 'Unavailable during a shift',
       weaponMachinegunName: 'DShK machine gun',
       weaponMachinegunDescription: 'Standard weapon for controlled bursts against airborne targets.',
+      weaponBrowningName: 'Browning M2HB',
+      weaponBrowningDescription: 'A heavy machine gun with an aiming sight, tracers, and strong recoil. Fits any pickup.',
       weaponZrkName: 'ZRK-2M',
       weaponZrkDescription: 'Compact arcade launcher without radar. Two rockets fire one at a time after a target locks inside the square sight.',
       zrkLockPercent: 'LOCK {progress}%',
@@ -547,11 +576,11 @@ window.PVO = window.PVO || {};
       zrkAmmoLabel: 'ROCKETS',
       zrkAmmoOut: 'OUT OF ROCKETS',
       zrkReloadCountdown: '{seconds}s',
-      zrkReloadPrompt: 'R — RELOAD',
+      zrkReloadPrompt: 'R: RELOAD',
       zrkTouchReloadPrompt: 'TAP RELOAD',
       zrkLaunch: 'LAUNCH',
-      zrkControlsHint: 'Hold target in the square until green · LMB launches · R reloads.',
-      zrkTouchControlsHint: 'Hold target in the square until green · tap Launch or Reload.',
+      zrkControlsHint: 'Lock: hold target in square until green · LMB: launch · R: reload',
+      zrkTouchControlsHint: 'Lock: hold target in square · launch and reload: on-screen buttons',
       shopUpgrades: 'Upgrades',
       shopConsumables: 'Supplies',
       shopVehicles: 'Vehicles',
@@ -573,7 +602,6 @@ window.PVO = window.PVO || {};
       questEarnings: 'Earn ${goal}',
       questMissions: 'Start {goal} shifts',
       questAttack: 'Destroy {goal} attacking targets',
-      questPurchases: 'Buy {goal} upgrades',
       ammoSelectionTitle: 'SELECT AMMUNITION',
       ammoSelectionHint: 'Choose ammunition for this shift',
       ammoOpenShop: 'Open ammunition shop',
@@ -620,6 +648,16 @@ window.PVO = window.PVO || {};
       distanceMedium: '1500 m',
       distanceFar: '2200 m',
       invertY: 'Invert Y axis',
+      touchLayout: 'Customize touch controls',
+      touchLayoutTitle: 'TOUCH CONTROL LAYOUT',
+      touchLayoutHint: 'Drag buttons to move them and resize the selected button.',
+      touchLayoutSize: 'Size',
+      touchLayoutCancel: 'Cancel',
+      touchLayoutReset: 'Reset',
+      touchLayoutSave: 'Save',
+      touchLayoutSaveError: 'Could not save the layout. Check your browser settings.',
+      touchLayoutHide: 'Hide layout panel',
+      touchLayoutShow: 'Show layout panel',
       language: 'Language',
       languageUa: 'Ukrainian',
       languageRu: 'Russian',
@@ -628,7 +666,6 @@ window.PVO = window.PVO || {};
       profileTitle: 'PROFILE',
       profileKills: 'Targets destroyed',
       profileBalance: 'Balance',
-      profileUpgrades: 'Upgrades',
       shiftEndTitle: 'Shift results',
       shiftEndKills: 'Air targets destroyed:',
       shiftEndWaves: 'Waves completed:',
@@ -663,6 +700,7 @@ window.PVO = window.PVO || {};
       authErrorPopupClosed: 'Sign-in was cancelled.',
       authErrorRate: 'Too many attempts. Try again later.',
       authErrorGeneric: 'Could not sign in. Please try again.',
+      authSignOutError: 'Could not sign out. Please try again.',
       profileDisplayName: 'In-game name',
       profileSaveName: 'Save name',
       profileNameSaved: 'Name saved.',
@@ -676,14 +714,15 @@ window.PVO = window.PVO || {};
       ammo: 'SALVOS',
       ammoCount: '{current}/{total}',
       controlsButton: 'Controls',
-      controls1: 'MOUSE — aim · LMB — fire · RMB — zoom',
-      controls2: 'E / F — turret · WASD — move · R — reload · ESC — menu',
-      controlsCaption: 'CONTROLS · SPACE / BUTTON TO HIDE',
-      touchControls1: 'Swipe — aim · hold FIRE to shoot',
-      touchControls2: 'Stick — move · E / F — turret · R — reload',
+      controls1: 'Mouse: aim · LMB: fire · RMB: zoom',
+      controls2: 'WASD: move · E/F: turret · R: reload · Esc: menu',
+      controlsCaption: 'CONTROLS · SPACE/BUTTON: HIDE',
+      touchControls1: 'Swipe: aim · Fire: hold',
+      touchControls2: 'Stick: move · Jump: nearby button · E/F: turret · R: reload',
       touchFire: 'FIRE',
       touchInteract: 'Mount or leave turret',
       touchReload: 'Reload',
+      touchJump: 'Jump',
       touchZoom: 'Hold to zoom',
       touchPause: 'Pause',
       buy: 'BUY ${price}',
@@ -700,7 +739,7 @@ window.PVO = window.PVO || {};
       waveFound: 'WAVE {wave} — TARGETS DETECTED',
       reloadHint: 'RELOADING / COOLING...',
       overheatedHint: 'OVERHEATED! PRESS [R]',
-      walkingHint: 'AWAY FROM TURRET — APPROACH AND PRESS [E]',
+      walkingHint: 'E: mount turret',
       lowAmmoHint: 'LOW AMMO [R]',
       interactHint: 'PRESS [E] TO TAKE THE GUNNER POSITION',
       injured: 'YOU ARE WOUNDED',
@@ -773,11 +812,19 @@ window.PVO = window.PVO || {};
     if (PVO.auth && PVO.auth.refreshLanguage) PVO.auth.refreshLanguage();
   };
 
-  PVO.saveProfile = function () {
+  let activeProfileStorageKey = SAVE_KEY;
+
+  PVO.saveProfileLocally = function () {
     try {
-      localStorage.setItem(SAVE_KEY, JSON.stringify(PVO.profile));
-    } catch (e) {}
+      if (!activeProfileStorageKey) return;
+      const serializedProfile = JSON.stringify(PVO.profile);
+      localStorage.setItem(activeProfileStorageKey, serializedProfile);
+    } catch (error) {
+      console.error('Could not save Sky Keeper profile locally:', error);
+    }
   };
+  PVO.saveProfileForUid = PVO.saveProfileLocally;
+  PVO.saveProfile = PVO.saveProfileLocally;
 
   PVO.activateProfileForUid = function (uid) {
     if (!uid) return;
@@ -786,21 +833,20 @@ window.PVO = window.PVO || {};
     if (scopedRaw) {
       PVO.profile = loadProfile(scopedKey);
     } else {
-      localStorage.setItem(scopedKey, JSON.stringify(PVO.profile));
+      PVO.profile = PVO.createDefaultProfile();
     }
-    PVO.saveProfileForUid = function () {
-      try {
-        localStorage.setItem(scopedKey, JSON.stringify(PVO.profile));
-        localStorage.setItem(SAVE_KEY, JSON.stringify(PVO.profile));
-      } catch (e) {}
-    };
-    PVO.saveProfile = PVO.saveProfileForUid;
+    activeProfileStorageKey = scopedKey;
+    PVO.saveProfileLocally();
+  };
+  PVO.deactivateProfileForUid = function () {
+    activeProfileStorageKey = null;
   };
 
   PVO.KILL_REWARDS = { standard: 250, attack: 300 };
   PVO.ZRK_FREE_MISSION_ROCKETS = 2;
   PVO.ZRK_MAX_LOCK_RANGE = 450;
   PVO.ZRK_HIT_CHANCE = 0.82;
+  PVO.BROWNING_M2_PRICE = 3500;
   PVO.ZRK_WEAPON_PRICE = 5000;
 
   PVO.ZRK_ROCKET_PRICE = Math.ceil(
@@ -851,7 +897,7 @@ window.PVO = window.PVO || {};
   ];
   const ammunitionTypes = [
     { id: '12-7x99', caliber: '12,7×99 мм (.50 BMG)', price: 12, hitsToDestroy: 5, iconColor: '#ff9f1c' },
-    { id: '12-7x108', caliber: '12,7×108 мм', price: 12, hitsToDestroy: 4, iconColor: '#e76f51' },
+    { id: '12-7x108', caliber: '12,7×108 мм', price: 12, hitsToDestroy: 5, iconColor: '#e76f51' },
     { id: '7-62x54r', caliber: '7,62×54 мм R', price: 7, hitsToDestroy: 8, iconColor: '#f4d35e' },
     { id: '7-62x39', caliber: '7,62×39 мм', price: 6, hitsToDestroy: 10, iconColor: '#2ec4b6' },
     { id: '5-56x45', caliber: '5,56×45 мм НАТО', price: 5, hitsToDestroy: 12, iconColor: '#4dabf7' }

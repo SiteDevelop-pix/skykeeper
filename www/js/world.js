@@ -23,7 +23,7 @@ window.PVO = window.PVO || {};
   }
 
   // ------------------------------------------------------------------
-  // ГЕОГРАФИЯ КАРТЫ: река, дорога из пригорода в город, мост, улицы
+  // ГЕОГРАФИЯ КАРТЫ: река, дорога из пригорода в город, мост, улицы, парковки
   // ------------------------------------------------------------------
   const WATER_Y = 2.2;
   const BRIDGE_X = 12.0;
@@ -56,7 +56,7 @@ window.PVO = window.PVO || {};
     return !onBridge && isInRiver(x, z, 3);
   };
 
-  // Главная дорога: от стартовой позиции (0, -10) вниз к мосту (x=12) и сквозь городок;
+  // Главная дорога: от стартовой позиции (0, -10) вниз к мосту (x=12) и сквозь расширенный город;
   // также короткая загородная дорога позади позиции (z > 10)
   function mainRoadX(z) {
     if (z >= -10.0) {
@@ -67,27 +67,72 @@ window.PVO = window.PVO || {};
     const d = -10.0 - z;
     const toBridge = smooth(d, 0.0, 74.0); // выходит на x = BRIDGE_X к z = -84
     const sway = Math.sin(d * 0.060) * 4.0 * smooth(d, 4.0, 26.0) * (1.0 - smooth(d, 50.0, 74.0));
-    const tail = Math.sin((d - 340.0) * 0.014) * 12.0 * smooth(d, 340.0, 440.0);
+    const tail = Math.sin((d - 435.0) * 0.014) * 12.0 * smooth(d, 435.0, 520.0);
     return BRIDGE_X * toBridge + sway + tail;
   }
 
-  // Уличная сетка городка (на северном берегу реки)
+  // Расширенная уличная сетка города (на северном берегу реки)
   const TOWN_STREETS = [
-    { axis: 'x', fixed: -168.0, from: -130.0, to: 152.0, hw: 2.7 }, // Набережная
-    { axis: 'x', fixed: -234.0, from: -160.0, to: 174.0, hw: 3.1 }, // Центральная ул.
-    { axis: 'x', fixed: -302.0, from: -146.0, to: 162.0, hw: 2.7 }, // Северный бульвар
-    { axis: 'z', fixed: -76.0,  from: -302.0, to: -168.0, hw: 2.5 }, // Западная ул.
-    { axis: 'z', fixed:  96.0,  from: -302.0, to: -168.0, hw: 2.5 }  // Восточная ул.
+    { axis: 'x', fixed: -168.0, from: -228.0, to: 244.0, hw: 2.8 }, // Набережная
+    { axis: 'x', fixed: -234.0, from: -244.0, to: 256.0, hw: 3.3 }, // Центральный проспект
+    { axis: 'x', fixed: -302.0, from: -238.0, to: 248.0, hw: 2.9 }, // Северный бульвар
+    { axis: 'x', fixed: -372.0, from: -214.0, to: 226.0, hw: 2.8 }, // Парковый проспект
+    { axis: 'x', fixed: -436.0, from: -168.0, to: 184.0, hw: 2.6 }, // Окружная ул.
+    { axis: 'z', fixed: -164.0, from: -372.0, to: -168.0, hw: 2.6 }, // Западный проспект
+    { axis: 'z', fixed:  -76.0, from: -436.0, to: -168.0, hw: 2.7 }, // Западная ул.
+    { axis: 'z', fixed:   96.0, from: -436.0, to: -168.0, hw: 2.7 }, // Восточная ул.
+    { axis: 'z', fixed:  182.0, from: -372.0, to: -168.0, hw: 2.6 }  // Промышленный проезд
   ];
+
+  // Размеченные парковки города
+  const PARKING_LOTS = [
+    { name: 'WaterfrontParkLot', cx:   44, cz: -156, w: 18, d: 10 },
+    { name: 'PlazaParking',      cx:   63, cz: -210, w: 14, d: 20 },
+    { name: 'SupermarketLot',    cx:  -46, cz: -254, w: 36, d: 22 },
+    { name: 'CivicParking',      cx:   72, cz: -254, w: 24, d: 16 },
+    { name: 'EastShopParking',   cx:  122, cz: -254, w: 24, d: 16 },
+    { name: 'LogisticsYard',     cx:  212, cz: -254, w: 30, d: 22 },
+    { name: 'WestCourtPark',     cx: -120, cz: -338, w: 22, d: 16 },
+    { name: 'CentCourtPark',     cx:  -44, cz: -338, w: 20, d: 14 },
+    { name: 'EastCourtPark',     cx:   58, cz: -338, w: 20, d: 14 },
+    { name: 'EastStripPark',     cx:  136, cz: -322, w: 18, d: 12 },
+    { name: 'BizWestPark',       cx:  -22, cz: -388, w: 26, d: 16 },
+    { name: 'BizEastPark',       cx:   54, cz: -388, w: 20, d: 16 }
+  ];
+
+  function isInParkingLot(x, z, pad = 0) {
+    for (let i = 0; i < PARKING_LOTS.length; i++) {
+      const p = PARKING_LOTS[i];
+      if (Math.abs(x - p.cx) <= p.w * 0.5 + pad && Math.abs(z - p.cz) <= p.d * 0.5 + pad) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  function isOnTownSquare(x, z, pad = 0) {
+    return x > 21 - pad && x < 55 + pad && z > -226 - pad && z < -198 + pad;
+  }
+
+  function isOnParkWalkway(x, z, pad = 0) {
+    // Центральный городской парк (-120, -268): крестообразные аллеи и круглая площадка
+    if (x > -154 - pad && x < -86 + pad && z > -294 - pad && z < -242 + pad) {
+      if (Math.abs(x + 120) < 3.4 + pad || Math.abs(z + 268) < 3.4 + pad) return true;
+      if (Math.hypot(x + 120, z + 268) < 9.5 + pad) return true;
+    }
+    // Набережный променад (вдоль северного берега)
+    if (x > 26 - pad && x < 148 + pad && z > -155 - pad && z < -147 + pad) return true;
+    return false;
+  }
 
   function getRoadDistance(x, z) {
     let best = 999.0;
-    if (z < -8.0 && z > -400.0) {
+    if (z < -8.0 && z > -495.0) {
       best = Math.min(best, Math.abs(x - mainRoadX(z)));
     } else if (z > 8.0 && z < 165.0) {
       best = Math.min(best, Math.abs(x - mainRoadX(z)));
     }
-    if (z < -150.0 && z > -325.0 && x > -175.0 && x < 185.0) {
+    if (z < -150.0 && z > -455.0 && x > -265.0 && x < 275.0) {
       for (let i = 0; i < TOWN_STREETS.length; i++) {
         const s = TOWN_STREETS[i];
         if (s.axis === 'x') {
@@ -104,8 +149,25 @@ window.PVO = window.PVO || {};
     return best;
   }
 
-  function isOnTownSquare(x, z, pad = 0) {
-    return x > 21 - pad && x < 55 + pad && z > -226 - pad && z < -198 + pad;
+  function getRoadSurfaceOffset(x, z) {
+    if (z < -8.0 && z > -495.0 &&
+        Math.abs(x - mainRoadX(z)) <= 3.8) return 0.09;
+    if (z > 8.0 && z < 165.0 &&
+        Math.abs(x - mainRoadX(z)) <= 3.3) return 0.08;
+    if (z < -150.0 && z > -455.0 && x > -265.0 && x < 275.0) {
+      for (let i = 0; i < TOWN_STREETS.length; i++) {
+        const street = TOWN_STREETS[i];
+        const withinLength = street.axis === 'x'
+          ? x >= street.from && x <= street.to
+          : z >= street.from && z <= street.to;
+        const distance = street.axis === 'x'
+          ? Math.abs(z - street.fixed)
+          : Math.abs(x - street.fixed);
+        if (withinLength && distance <= street.hw) return 0.075;
+      }
+    }
+    if (z < -144.0 && z > -410.0 && isInParkingLot(x, z, 0)) return 0.065;
+    return 0;
   }
 
   function relief(x, z, d) {
@@ -132,22 +194,22 @@ window.PVO = window.PVO || {};
       Math.cos((x + z) * 0.0034) * 9.5 +
       6.8;
 
-    // Дальние холмы за городком и по флангам создают естественную долину
+    // Дальние холмы отодвинуты под расширенные границы города
     const backdrop =
-      smooth(-z, 350, 620) * 26.0 +
-      smooth(Math.abs(x), 235, 560) * 15.0;
+      smooth(-z, 465, 740) * 28.0 +
+      smooth(Math.abs(x), 325, 640) * 16.0;
 
     const outpostRidge = 20.0 * (1 - smooth(dist, 13, 88));
     const valleyFlatten = smooth(dist, 52, 94);
 
     let h = outpostRidge + (hillBase + backdrop) * valleyFlatten + relief(x, z, dist);
 
-    // Плавное плато городка за рекой (лёгкий подъём к северу для красивой панорамы)
-    const townXMask = 1 - smooth(Math.abs(x - 10), 178, 250);
-    const townZMask = smooth(-z, 125, 146) * (1 - smooth(-z, 345, 415));
+    // Плавное плато расширенного города за рекой
+    const townXMask = 1 - smooth(Math.abs(x - 10), 255, 340);
+    const townZMask = smooth(-z, 125, 146) * (1 - smooth(-z, 445, 525));
     const townMask = townXMask * townZMask;
-    const townTargetY = 7.2 + 0.008 * clamp(-z - 150, 0, 220) + 0.65 * Math.sin(x * 0.014) * Math.cos(z * 0.014);
-    h = THREE.MathUtils.lerp(h, townTargetY, townMask * 0.90);
+    const townTargetY = 7.2 + 0.0068 * clamp(-z - 150, 0, 320) + 0.55 * Math.sin(x * 0.013) * Math.cos(z * 0.013);
+    h = THREE.MathUtils.lerp(h, townTargetY, townMask * 0.92);
 
     // Выравниваем оба подъезда к мосту на отметку ~7.2 м
     const abutS = (1 - smooth(Math.abs(x - BRIDGE_X), 8, 32)) * (1 - smooth(Math.abs(z - BRIDGE_Z0), 6, 24));
@@ -160,7 +222,7 @@ window.PVO = window.PVO || {};
     const rHW = riverHalfWidth(x);
     const rDist = Math.abs(z - rZ);
     const bankZone = 1 - smooth(rDist, rHW + 4, rHW + 32);
-    const bankTarget = 7.1 + 1.4 * smooth(Math.abs(x), 185, 420);
+    const bankTarget = 7.1 + 1.4 * smooth(Math.abs(x), 240, 480);
     h = THREE.MathUtils.lerp(h, bankTarget, bankZone * 0.72);
 
     const channelMask = 1 - smooth(rDist, rHW * 0.60, rHW + 7.5);
@@ -169,6 +231,16 @@ window.PVO = window.PVO || {};
     // Плоская огневая площадка на холме ровно на высоте 20.0
     const padLock = 1 - smooth(dist, 12.5, 16.5);
     h = THREE.MathUtils.lerp(h, 20.0, padLock);
+
+    // Плавный профиль съезда со стартовой площадки к мосту
+    const rampDistance = -z - 10.5;
+    if (rampDistance >= 0 && rampDistance <= 77.5) {
+      const roadMask = 1 - smooth(Math.abs(x - mainRoadX(z)), 3.6, 6.6);
+      const rampProgress = smooth(rampDistance, 0, 77.5);
+      const rampEndHeight = bridgeDeckHeight(BRIDGE_Z0) - 0.09;
+      const rampHeight = THREE.MathUtils.lerp(20.0, rampEndHeight, rampProgress);
+      h = THREE.MathUtils.lerp(h, rampHeight, roadMask);
+    }
 
     return h;
   };
@@ -238,27 +310,91 @@ window.PVO = window.PVO || {};
     return tex;
   }
 
+  // Объединение нескольких BufferGeometry с вершинными цветами в один оптимизированный меш
+  function mergeColoredGeos(parts) {
+    let totalVerts = 0;
+    const normalized = parts.map((p) => {
+      const g = p.geo.index ? p.geo.toNonIndexed() : p.geo.clone();
+      if (!g.attributes.normal) g.computeVertexNormals();
+      const count = g.attributes.position.count;
+      totalVerts += count;
+      return { g, count, col: p.color ? new THREE.Color(p.color) : null };
+    });
+
+    const pos = new Float32Array(totalVerts * 3);
+    const norm = new Float32Array(totalVerts * 3);
+    const col = new Float32Array(totalVerts * 3);
+    let offset = 0;
+
+    for (let i = 0; i < normalized.length; i++) {
+      const { g, count, col: c } = normalized[i];
+      pos.set(g.attributes.position.array, offset * 3);
+      norm.set(g.attributes.normal.array, offset * 3);
+      if (c) {
+        for (let v = 0; v < count; v++) {
+          const idx = (offset + v) * 3;
+          col[idx] = c.r;
+          col[idx + 1] = c.g;
+          col[idx + 2] = c.b;
+        }
+      } else {
+        for (let v = 0; v < count; v++) {
+          const idx = (offset + v) * 3;
+          col[idx] = col[idx + 1] = col[idx + 2] = 1;
+        }
+      }
+      offset += count;
+      g.dispose();
+    }
+
+    const out = new THREE.BufferGeometry();
+    out.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    out.setAttribute('normal', new THREE.BufferAttribute(norm, 3));
+    out.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    return out;
+  }
+
   // ------------------------------------------------------------------
-  // ПРОЦЕДУРНЫЕ ТЕКСТУРЫ ЗДАНИЙ, КРЫШ И ГОРОДСКИХ ЭЛЕМЕНТОВ
+  // ПРОЦЕДУРНЫЕ ТЕКСТУРЫ ЗДАНИЙ, МАГАЗИНОВ, ПАРКОВОК И ПЛОЩАДЕЙ
   // ------------------------------------------------------------------
   function createTownTextures() {
     const res = (PVO.isTouchDevice || getQuality() === 'low') ? 256 : 512;
 
+    function drawEaveAO(ctx, w, h, ratio = 0.055) {
+      const g = ctx.createLinearGradient(0, 0, 0, h * ratio);
+      g.addColorStop(0, 'rgba(18, 22, 28, 0.34)');
+      g.addColorStop(1, 'rgba(18, 22, 28, 0)');
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, w, h * ratio);
+    }
+
     function drawWindow(ctx, wx, wy, ww, wh, litChance, frameCol, darkTop, darkBot, shutters) {
       if (shutters) {
         ctx.fillStyle = shutters;
-        const sw = Math.max(3, ww * 0.24);
+        const sw = Math.max(3, ww * 0.23);
         ctx.fillRect(wx - sw - 2, wy, sw, wh);
         ctx.fillRect(wx + ww + 2, wy, sw, wh);
       }
+      // Тень проёма под рамой
+      ctx.fillStyle = 'rgba(16, 20, 26, 0.30)';
+      ctx.fillRect(wx - 2, wy - 2, ww + 5, wh + 6);
+
       ctx.fillStyle = frameCol;
       ctx.fillRect(wx - 2, wy - 2, ww + 4, wh + 4);
 
-      if (randTown() < litChance) {
+      const lit = randTown() < litChance;
+      if (lit) {
+        const warmTone = randTown();
         const g = ctx.createLinearGradient(wx, wy, wx, wy + wh);
-        g.addColorStop(0, '#fff3bf');
-        g.addColorStop(0.65, '#f2bc5a');
-        g.addColorStop(1, '#c97e2a');
+        if (warmTone < 0.65) {
+          g.addColorStop(0, '#fff4c4');
+          g.addColorStop(0.65, '#f0bc58');
+          g.addColorStop(1, '#c87e2b');
+        } else {
+          g.addColorStop(0, '#eef7ff');
+          g.addColorStop(0.65, '#cde0ee');
+          g.addColorStop(1, '#9ab2c6');
+        }
         ctx.fillStyle = g;
       } else {
         const g = ctx.createLinearGradient(wx, wy, wx + ww, wy + wh);
@@ -268,7 +404,14 @@ window.PVO = window.PVO || {};
       }
       ctx.fillRect(wx, wy, ww, wh);
 
-      // Лёгкий блик стекла
+      // Лёгкий намёк на шторы в части окон
+      if (lit && randTown() < 0.45) {
+        ctx.fillStyle = 'rgba(90, 58, 36, 0.24)';
+        ctx.fillRect(wx, wy, ww * 0.24, wh);
+        ctx.fillRect(wx + ww * 0.76, wy, ww * 0.24, wh);
+      }
+
+      // Блик стекла
       ctx.fillStyle = 'rgba(255,255,255,0.18)';
       ctx.beginPath();
       ctx.moveTo(wx, wy + wh * 0.78);
@@ -291,9 +434,13 @@ window.PVO = window.PVO || {};
       const py = Math.round(h * (1 - plinthRatio));
       ctx.fillStyle = '#575c63';
       ctx.fillRect(0, py, w, h - py);
-      ctx.fillStyle = 'rgba(0,0,0,0.22)';
+      ctx.fillStyle = 'rgba(0,0,0,0.24)';
       ctx.fillRect(0, py, w, 3);
-      // Лёгкий сугроб вдоль земли
+      // Каменная расшивка цоколя
+      ctx.fillStyle = 'rgba(255,255,255,0.06)';
+      for (let x = 0; x < w; x += Math.max(12, w / 16)) {
+        ctx.fillRect(x, py + 4, 1, h - py - 4);
+      }
       const sg = ctx.createLinearGradient(0, h - h * 0.07, 0, h);
       sg.addColorStop(0, 'rgba(218, 228, 240, 0)');
       sg.addColorStop(1, 'rgba(218, 228, 240, 0.78)');
@@ -301,12 +448,11 @@ window.PVO = window.PVO || {};
       ctx.fillRect(0, h - h * 0.07, w, h * 0.07);
     }
 
-    // 1. Частный кирпичный дом (коттедж)
+    // 1. Частный кирпичный дом
     const cottageBrick = makeWorldTex(res, res, (ctx, w, h) => {
       ctx.fillStyle = '#9e5c46';
       ctx.fillRect(0, 0, w, h);
 
-      // Кирпичная кладка
       const rows = 28;
       const cols = 10;
       const bh = h / rows;
@@ -314,30 +460,31 @@ window.PVO = window.PVO || {};
       for (let r = 0; r < rows; r++) {
         const off = (r % 2) * (bw * 0.5);
         for (let c = -1; c <= cols; c++) {
-          const shade = (randTown() - 0.5) * 26;
+          const shade = (randTown() - 0.5) * 28;
           ctx.fillStyle = `rgb(${clamp(162 + shade, 110, 200) | 0}, ${clamp(92 + shade * 0.7, 62, 130) | 0}, ${clamp(70 + shade * 0.6, 46, 102) | 0})`;
           ctx.fillRect(c * bw + off + 1, r * bh + 1, bw - 2, bh - 2);
         }
       }
 
-      // Светлые угловые русты
-      ctx.fillStyle = 'rgba(232, 226, 214, 0.72)';
+      // Угловые русты и карниз
+      ctx.fillStyle = 'rgba(232, 226, 214, 0.74)';
       const cornerW = w * 0.055;
       for (let r = 0; r < 14; r += 2) {
         ctx.fillRect(0, (r / 14) * h, cornerW, h / 14);
         ctx.fillRect(w - cornerW, (r / 14) * h, cornerW, h / 14);
       }
+      ctx.fillRect(0, 0, w, h * 0.028);
 
+      drawEaveAO(ctx, w, h, 0.06);
       drawSnowPlinth(ctx, w, h, 0.14);
 
-      // Два этажа уютных окон со ставнями
       for (let floor = 0; floor < 2; floor++) {
         const wy = h * (floor === 0 ? 0.16 : 0.53);
         const wh = h * 0.21;
         for (let i = 0; i < 3; i++) {
           const wx = w * (0.14 + i * 0.29);
           const ww = w * 0.15;
-          drawWindow(ctx, wx, wy, ww, wh, 0.42, '#e8e4dc', '#4a6882', '#1d2d3b', '#415548');
+          drawWindow(ctx, wx, wy, ww, wh, 0.44, '#e8e4dc', '#4a6882', '#1d2d3b', '#415548');
         }
       }
     }, 1, 1);
@@ -347,7 +494,6 @@ window.PVO = window.PVO || {};
       ctx.fillStyle = '#d4cab8';
       ctx.fillRect(0, 0, w, h);
 
-      // Горизонтальная обшивка доской / вагонкой
       const planks = 24;
       const ph = h / planks;
       for (let i = 0; i < planks; i++) {
@@ -358,22 +504,20 @@ window.PVO = window.PVO || {};
         ctx.fillRect(0, y + ph - 1.5, w, 1.5);
       }
 
-      // Деревянные угловые столбы и карниз
       ctx.fillStyle = '#5a4330';
       ctx.fillRect(0, 0, w * 0.05, h);
       ctx.fillRect(w * 0.95, 0, w * 0.05, h);
       ctx.fillRect(0, 0, w, h * 0.045);
 
+      drawEaveAO(ctx, w, h, 0.06);
       drawSnowPlinth(ctx, w, h, 0.15);
 
-      // Окна 2 этажей + дверь внизу посередине
       for (let i = 0; i < 3; i++) {
         drawWindow(ctx, w * (0.14 + i * 0.28), h * 0.16, w * 0.16, h * 0.22, 0.48, '#f0ece2', '#476a85', '#1d2f3e', '#5d4230');
       }
       drawWindow(ctx, w * 0.14, h * 0.52, w * 0.16, h * 0.22, 0.55, '#f0ece2', '#476a85', '#1d2f3e', '#5d4230');
       drawWindow(ctx, w * 0.70, h * 0.52, w * 0.16, h * 0.22, 0.55, '#f0ece2', '#476a85', '#1d2f3e', '#5d4230');
 
-      // Входная дверь
       ctx.fillStyle = '#4e3726';
       ctx.fillRect(w * 0.42, h * 0.54, w * 0.16, h * 0.32);
       ctx.strokeStyle = '#d9cfc0';
@@ -381,7 +525,7 @@ window.PVO = window.PVO || {};
       ctx.strokeRect(w * 0.42, h * 0.54, w * 0.16, h * 0.32);
     }, 1, 1);
 
-    // 3. Панельная 5-этажка (типовой жилой дом)
+    // 3. Панельная 5-этажка
     const panelBlock = makeWorldTex(res, res, (ctx, w, h) => {
       ctx.fillStyle = '#c4cbd2';
       ctx.fillRect(0, 0, w, h);
@@ -391,15 +535,14 @@ window.PVO = window.PVO || {};
       const cw = w / cols;
       const ch = (h * 0.90) / rows;
 
-      // Швы плит и лёгкая вариация оттенка панелей
       for (let r = 0; r < rows; r++) {
         for (let c = 0; c < cols; c++) {
-          const v = 188 + Math.floor((randTown() - 0.5) * 18);
+          const v = 186 + Math.floor((randTown() - 0.5) * 20);
           ctx.fillStyle = `rgb(${v},${v + 3},${v + 7})`;
           ctx.fillRect(c * cw + 1.5, r * ch + 1.5, cw - 3, ch - 3);
         }
       }
-      ctx.strokeStyle = 'rgba(70, 78, 88, 0.45)';
+      ctx.strokeStyle = 'rgba(70, 78, 88, 0.46)';
       ctx.lineWidth = Math.max(1, w / 256);
       for (let c = 0; c <= cols; c++) {
         ctx.beginPath(); ctx.moveTo(c * cw, 0); ctx.lineTo(c * cw, h * 0.90); ctx.stroke();
@@ -408,6 +551,7 @@ window.PVO = window.PVO || {};
         ctx.beginPath(); ctx.moveTo(0, r * ch); ctx.lineTo(w, r * ch); ctx.stroke();
       }
 
+      drawEaveAO(ctx, w, h, 0.045);
       drawSnowPlinth(ctx, w, h, 0.10);
 
       for (let r = 0; r < rows; r++) {
@@ -417,10 +561,9 @@ window.PVO = window.PVO || {};
           const wy = r * ch + ch * 0.18;
           const ww = cw * 0.68;
           const wh = ch * 0.54;
-          drawWindow(ctx, wx, wy, ww, wh, 0.28, '#e3e8ee', '#456078', '#1e2c38', null);
+          drawWindow(ctx, wx, wy, ww, wh, 0.30, '#e3e8ee', '#456078', '#1e2c38', null);
 
           if (isBalcony) {
-            // Балконное ограждение
             const by = r * ch + ch * 0.56;
             const bh = ch * 0.34;
             ctx.fillStyle = '#9aa6b2';
@@ -429,19 +572,24 @@ window.PVO = window.PVO || {};
             ctx.fillRect(c * cw + cw * 0.08, by + bh - 3, cw * 0.84, 3);
             ctx.fillStyle = '#dfe7f0';
             ctx.fillRect(c * cw + cw * 0.08, by, cw * 0.84, 3);
+          } else if (randTown() < 0.22) {
+            // Маленький наружный блок кондиционера под окном
+            ctx.fillStyle = '#d4dbe2';
+            ctx.fillRect(wx + ww * 0.72, wy + wh + 4, ww * 0.28, ch * 0.16);
+            ctx.fillStyle = '#6c747e';
+            ctx.fillRect(wx + ww * 0.76, wy + wh + 6, ww * 0.14, ch * 0.10);
           }
         }
       }
     }, 1, 1);
 
-    // 4. Кирпичный 4–5 этажный дом (тёплая «сталинка / хрущёвка»)
+    // 4. Кирпичный 4–5 этажный дом
     const brickApt = makeWorldTex(res, res, (ctx, w, h) => {
       ctx.fillStyle = '#b98d68';
       ctx.fillRect(0, 0, w, h);
 
-      // Лёгкая фактура кирпича
-      for (let i = 0; i < 650; i++) {
-        const a = randTown() > 0.5 ? 'rgba(255,245,228,0.08)' : 'rgba(80,45,25,0.10)';
+      for (let i = 0; i < 750; i++) {
+        const a = randTown() > 0.5 ? 'rgba(255,245,228,0.09)' : 'rgba(80,45,25,0.11)';
         ctx.fillStyle = a;
         ctx.fillRect(randTown() * w, randTown() * h, w * 0.04, h * 0.015);
       }
@@ -451,14 +599,13 @@ window.PVO = window.PVO || {};
       const cw = w / cols;
       const ch = (h * 0.88) / rows;
 
-      // Каменные межэтажные пояски и карниз
       ctx.fillStyle = '#e5dccb';
       ctx.fillRect(0, 0, w, h * 0.032);
       ctx.fillRect(0, h * 0.72, w, h * 0.022);
 
-      // Рустованный первый этаж
       ctx.fillStyle = '#8b7e70';
       ctx.fillRect(0, h * 0.74, w, h * 0.26);
+      drawEaveAO(ctx, w, h, 0.04);
       drawSnowPlinth(ctx, w, h, 0.08);
 
       for (let r = 0; r < rows; r++) {
@@ -467,64 +614,224 @@ window.PVO = window.PVO || {};
           const wy = r * ch + ch * 0.22;
           const ww = cw * 0.56;
           const wh = ch * 0.58;
-          drawWindow(ctx, wx, wy, ww, wh, 0.30, '#ede6d8', '#46647d', '#202e3a', null);
+          drawWindow(ctx, wx, wy, ww, wh, 0.32, '#ede6d8', '#46647d', '#202e3a', null);
         }
       }
     }, 1, 1);
 
-    // 5. Магазин / кафе / городской коммерческий дом
+    // 5. Современный жилой комплекс 7–9 этажей (вентилируемый фасад + лоджии)
+    const modernApt = makeWorldTex(res, res, (ctx, w, h) => {
+      ctx.fillStyle = '#dcd5ca';
+      ctx.fillRect(0, 0, w, h);
+
+      const cols = 7;
+      const rows = 7;
+      const cw = w / cols;
+      const ch = (h * 0.88) / rows;
+
+      // Контрастные архитектурные вертикальные секции
+      ctx.fillStyle = '#535d68';
+      ctx.fillRect(cw * 2, 0, cw * 3, h * 0.88);
+      ctx.fillStyle = '#b46f50';
+      ctx.fillRect(0, 0, cw, h * 0.88);
+      ctx.fillRect(w - cw, 0, cw, h * 0.88);
+
+      // Межэтажные белые пояски
+      ctx.fillStyle = 'rgba(242, 240, 236, 0.85)';
+      for (let r = 0; r <= rows; r++) {
+        ctx.fillRect(0, r * ch - 2, w, 4);
+      }
+
+      // Тёмный коммерческий первый этаж
+      ctx.fillStyle = '#384049';
+      ctx.fillRect(0, h * 0.86, w, h * 0.14);
+      for (let c = 0; c < cols; c++) {
+        ctx.fillStyle = randTown() < 0.7 ? '#f4cf84' : '#536f88';
+        ctx.fillRect(c * cw + cw * 0.12, h * 0.88, cw * 0.76, h * 0.085);
+      }
+      drawEaveAO(ctx, w, h, 0.04);
+      drawSnowPlinth(ctx, w, h, 0.045);
+
+      for (let r = 0; r < rows; r++) {
+        for (let c = 0; c < cols; c++) {
+          const isLoggia = (c === 2 || c === 4);
+          const wx = c * cw + cw * (isLoggia ? 0.08 : 0.18);
+          const wy = r * ch + ch * 0.14;
+          const ww = cw * (isLoggia ? 0.84 : 0.64);
+          const wh = ch * (isLoggia ? 0.74 : 0.62);
+          drawWindow(ctx, wx, wy, ww, wh, 0.34, '#2d343d', '#496e8c', '#1e3040', null);
+        }
+      }
+    }, 1, 1);
+
+    // 6. Городской магазин / коммерческий дом
     const shopFront = makeWorldTex(res, res, (ctx, w, h) => {
       ctx.fillStyle = '#d9d2c5';
       ctx.fillRect(0, 0, w, h);
 
-      // Верхний жилой/офисный этаж
+      drawEaveAO(ctx, w, h, 0.045);
       for (let c = 0; c < 4; c++) {
-        drawWindow(ctx, w * (0.08 + c * 0.23), h * 0.14, w * 0.15, h * 0.25, 0.36, '#f2eee6', '#4a6b88', '#1e3142', null);
+        drawWindow(ctx, w * (0.08 + c * 0.23), h * 0.13, w * 0.15, h * 0.26, 0.38, '#f2eee6', '#4a6b88', '#1e3142', null);
       }
 
-      // Вывеска и полосатый козырёк над витринами
-      ctx.fillStyle = '#2d4559';
-      ctx.fillRect(w * 0.04, h * 0.48, w * 0.92, h * 0.09);
-      // Абстрактная световая полоса вывески
-      ctx.fillStyle = '#f5d278';
-      ctx.fillRect(w * 0.14, h * 0.51, w * 0.48, h * 0.032);
+      // Фриз и светящаяся вывеска
+      ctx.fillStyle = '#253c4f';
+      ctx.fillRect(w * 0.03, h * 0.46, w * 0.94, h * 0.105);
+      ctx.fillStyle = '#f6d478';
+      ctx.fillRect(w * 0.12, h * 0.495, w * 0.48, h * 0.036);
       ctx.fillStyle = '#6ec6ff';
-      ctx.fillRect(w * 0.68, h * 0.51, w * 0.18, h * 0.032);
+      ctx.fillRect(w * 0.66, h * 0.495, w * 0.20, h * 0.036);
 
-      // Маркиза (полосатый козырёк)
+      // Полосатая маркиза
       const stripes = 14;
       const sw = (w * 0.94) / stripes;
       for (let i = 0; i < stripes; i++) {
         ctx.fillStyle = i % 2 === 0 ? '#a83632' : '#ebe6dc';
-        ctx.fillRect(w * 0.03 + i * sw, h * 0.57, sw, h * 0.065);
+        ctx.fillRect(w * 0.03 + i * sw, h * 0.565, sw, h * 0.065);
       }
 
-      // Большие светящиеся витрины первого этажа
-      ctx.fillStyle = '#3b424a';
-      ctx.fillRect(0, h * 0.635, w, h * 0.365);
+      // Светящиеся витрины с силуэтами полок/товаров
+      ctx.fillStyle = '#363d45';
+      ctx.fillRect(0, h * 0.63, w, h * 0.37);
       for (let c = 0; c < 3; c++) {
         const vx = w * (0.05 + c * 0.315);
         const vw = w * 0.27;
-        const vy = h * 0.66;
-        const vh = h * 0.26;
+        const vy = h * 0.655;
+        const vh = h * 0.27;
         const wg = ctx.createLinearGradient(vx, vy, vx, vy + vh);
-        wg.addColorStop(0, '#fff4ca');
-        wg.addColorStop(1, '#dca34f');
+        wg.addColorStop(0, '#fff5cc');
+        wg.addColorStop(1, '#daa04c');
         ctx.fillStyle = wg;
         ctx.fillRect(vx, vy, vw, vh);
-        ctx.strokeStyle = '#272c32';
+        // Силуэты витринных полок
+        ctx.fillStyle = 'rgba(110, 74, 38, 0.24)';
+        ctx.fillRect(vx + vw * 0.1, vy + vh * 0.55, vw * 0.8, vh * 0.08);
+        ctx.fillRect(vx + vw * 0.15, vy + vh * 0.74, vw * 0.7, vh * 0.22);
+        ctx.strokeStyle = '#252a30';
         ctx.lineWidth = Math.max(2, w * 0.008);
         ctx.strokeRect(vx, vy, vw, vh);
       }
       drawSnowPlinth(ctx, w, h, 0.06);
     }, 1, 1);
 
-    // 6. Ратуша / администрация / дом культуры (светлый камень и пилястры)
+    // 7. Уютная кофейня / пекарня / угловой магазинчик
+    const shopCafe = makeWorldTex(res, res, (ctx, w, h) => {
+      ctx.fillStyle = '#c8b498';
+      ctx.fillRect(0, 0, w, h);
+
+      // Тёплая фактура штукатурки верхнего этажа
+      for (let i = 0; i < 420; i++) {
+        ctx.fillStyle = randTown() > 0.5 ? 'rgba(255,250,240,0.08)' : 'rgba(95,70,45,0.08)';
+        ctx.fillRect(randTown() * w, randTown() * h * 0.48, w * 0.045, h * 0.02);
+      }
+      drawEaveAO(ctx, w, h, 0.05);
+
+      // Верхний этаж с уютными окнами
+      for (let c = 0; c < 3; c++) {
+        drawWindow(ctx, w * (0.12 + c * 0.30), h * 0.12, w * 0.16, h * 0.26, 0.52, '#f5efe2', '#4c6d88', '#223342', '#2e5745');
+      }
+
+      // Изумрудно-кремовая вывеска кафе
+      ctx.fillStyle = '#1f493a';
+      ctx.fillRect(w * 0.04, h * 0.45, w * 0.92, h * 0.10);
+      ctx.fillStyle = '#f8dea0';
+      ctx.fillRect(w * 0.20, h * 0.485, w * 0.60, h * 0.032);
+
+      // Зелёно-кремовый полосатый козырёк
+      const stripes = 12;
+      const sw = (w * 0.94) / stripes;
+      for (let i = 0; i < stripes; i++) {
+        ctx.fillStyle = i % 2 === 0 ? '#275c47' : '#f0eadb';
+        ctx.fillRect(w * 0.03 + i * sw, h * 0.55, sw, h * 0.065);
+      }
+
+      // Деревянная обшивка первого этажа + тёплые окна кофейни + входная дверь
+      ctx.fillStyle = '#4a3525';
+      ctx.fillRect(0, h * 0.615, w, h * 0.385);
+      for (let c = 0; c < 3; c++) {
+        const vx = w * (0.06 + c * 0.31);
+        const vw = w * 0.26;
+        const vy = h * 0.645;
+        const vh = c === 1 ? h * 0.30 : h * 0.24;
+        const wg = ctx.createLinearGradient(vx, vy, vx, vy + vh);
+        wg.addColorStop(0, '#fff2c2');
+        wg.addColorStop(1, '#d48d3b');
+        ctx.fillStyle = wg;
+        ctx.fillRect(vx, vy, vw, vh);
+        ctx.strokeStyle = '#e8dec8';
+        ctx.lineWidth = Math.max(2, w * 0.008);
+        ctx.strokeRect(vx, vy, vw, vh);
+      }
+      drawSnowPlinth(ctx, w, h, 0.055);
+    }, 1, 1);
+
+    // 8. Современный супермаркет / торговый центр
+    const supermarket = makeWorldTex(res, res, (ctx, w, h) => {
+      ctx.fillStyle = '#dce2e8';
+      ctx.fillRect(0, 0, w, h);
+
+      // Горизонтальные кассетные панели фасада
+      const panels = 10;
+      const ph = (h * 0.42) / panels;
+      for (let i = 0; i < panels; i++) {
+        ctx.fillStyle = i % 2 === 0 ? '#cfd8e0' : '#dde4eb';
+        ctx.fillRect(0, i * ph, w, ph);
+        ctx.fillStyle = 'rgba(40,55,70,0.16)';
+        ctx.fillRect(0, (i + 1) * ph - 1.5, w, 1.5);
+      }
+
+      // Яркий фирменный фриз супермаркета
+      ctx.fillStyle = '#1b4f6e';
+      ctx.fillRect(0, h * 0.14, w, h * 0.22);
+      ctx.fillStyle = '#e89d34';
+      ctx.fillRect(0, h * 0.34, w, h * 0.045);
+
+      // Светящиеся блоки-логотипы на фризе
+      ctx.fillStyle = '#fff5d6';
+      ctx.fillRect(w * 0.16, h * 0.20, w * 0.44, h * 0.085);
+      ctx.fillStyle = '#4ad4a6';
+      ctx.fillRect(w * 0.64, h * 0.20, w * 0.18, h * 0.085);
+
+      // Панорамная стеклянная витрина первого этажа
+      ctx.fillStyle = '#2d3740';
+      ctx.fillRect(0, h * 0.40, w, h * 0.60);
+      const cols = 6;
+      const cw = (w * 0.94) / cols;
+      for (let c = 0; c < cols; c++) {
+        const vx = w * 0.03 + c * cw + 3;
+        const vw = cw - 6;
+        const vy = h * 0.45;
+        const vh = h * 0.47;
+        const isEntrance = (c === 2 || c === 3);
+        const wg = ctx.createLinearGradient(vx, vy, vx, vy + vh);
+        if (isEntrance) {
+          wg.addColorStop(0, '#eef9ff');
+          wg.addColorStop(0.5, '#d5ecf8');
+          wg.addColorStop(1, '#ffd98a');
+        } else {
+          wg.addColorStop(0, '#fff7dc');
+          wg.addColorStop(0.6, '#e8c474');
+          wg.addColorStop(1, '#b8853e');
+        }
+        ctx.fillStyle = wg;
+        ctx.fillRect(vx, vy, vw, vh);
+
+        // Внутренние стеллажи/лампы внутри супермаркета
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.45)';
+        ctx.fillRect(vx + vw * 0.12, vy + vh * 0.08, vw * 0.76, vh * 0.05);
+        if (!isEntrance) {
+          ctx.fillStyle = 'rgba(70, 55, 45, 0.22)';
+          ctx.fillRect(vx + vw * 0.1, vy + vh * 0.56, vw * 0.8, vh * 0.38);
+        }
+      }
+      drawSnowPlinth(ctx, w, h, 0.05);
+    }, 1, 1);
+
+    // 9. Ратуша / администрация / дом культуры
     const civicStone = makeWorldTex(res, res, (ctx, w, h) => {
       ctx.fillStyle = '#dfd8ca';
       ctx.fillRect(0, 0, w, h);
 
-      // Карниз и пилястры
       ctx.fillStyle = '#f2ede2';
       ctx.fillRect(0, 0, w, h * 0.06);
       ctx.fillRect(0, h * 0.46, w, h * 0.035);
@@ -536,9 +843,9 @@ window.PVO = window.PVO || {};
         ctx.fillRect(px + w * 0.05, 0, 2, h);
       }
 
+      drawEaveAO(ctx, w, h, 0.05);
       drawSnowPlinth(ctx, w, h, 0.12);
 
-      // Высокие парадные окна
       for (let r = 0; r < 2; r++) {
         const wy = h * (r === 0 ? 0.12 : 0.54);
         const wh = h * 0.28;
@@ -550,12 +857,11 @@ window.PVO = window.PVO || {};
       }
     }, 1, 1);
 
-    // 7. Промышленный склад / ангар (профлист + ворота)
+    // 10. Промышленный склад / ангар
     const industrialMetal = makeWorldTex(res, res, (ctx, w, h) => {
       ctx.fillStyle = '#6c7782';
       ctx.fillRect(0, 0, w, h);
 
-      // Вертикальные рёбра профлиста
       const ribs = 48;
       const rw = w / ribs;
       for (let i = 0; i < ribs; i++) {
@@ -563,16 +869,13 @@ window.PVO = window.PVO || {};
         ctx.fillRect(i * rw, 0, rw, h);
       }
 
-      // Сигнальная полоса
       ctx.fillStyle = '#b65b36';
       ctx.fillRect(0, h * 0.28, w, h * 0.045);
 
-      // Верхний ряд узких промышленных окон
       for (let i = 0; i < 6; i++) {
         drawWindow(ctx, w * (0.05 + i * 0.158), h * 0.10, w * 0.11, h * 0.11, 0.25, '#414952', '#395266', '#1b2630', null);
       }
 
-      // Подъёмные ворота ангара
       for (let g = 0; g < 2; g++) {
         const gx = w * (0.12 + g * 0.44);
         const gw = w * 0.32;
@@ -594,7 +897,7 @@ window.PVO = window.PVO || {};
       drawSnowPlinth(ctx, w, h, 0.07);
     }, 1, 1);
 
-    // 8. Современные городские многоэтажки (для горизонта)
+    // 11. Современные многоэтажки горизонта
     function makeTowerFacade(baseCol, glassTop, glassBot, mullionCol, cols, rows, litChance) {
       return makeWorldTex(res, res, (ctx, w, h) => {
         ctx.fillStyle = baseCol;
@@ -646,7 +949,7 @@ window.PVO = window.PVO || {};
       }, 1, 2);
     }
 
-    // 9. Текстура скатной крыши (нейтральная база под instanceColor + снег)
+    // 12. Скатная крыша
     const pitchedRoofTex = makeWorldTex(res, res, (ctx, w, h) => {
       ctx.fillStyle = '#c8c8c8';
       ctx.fillRect(0, 0, w, h);
@@ -665,7 +968,6 @@ window.PVO = window.PVO || {};
         ctx.fillRect(0, (r + 1) * rh - 2, w, 2);
       }
 
-      // Пятна снега на скатах
       for (let i = 0; i < 24; i++) {
         const sx = randTown() * w;
         const sy = randTown() * h;
@@ -680,7 +982,7 @@ window.PVO = window.PVO || {};
       }
     }, 2, 2);
 
-    // 10. Плоская крыша с вентшахтами и снегом
+    // 13. Плоская крыша с вентшахтами и снегом
     const flatRoofTex = makeWorldTex(res, res, (ctx, w, h) => {
       ctx.fillStyle = '#535861';
       ctx.fillRect(0, 0, w, h);
@@ -715,7 +1017,79 @@ window.PVO = window.PVO || {};
       }
     }, 1, 1);
 
-    // 11. Светящийся циферблат для часовой башни ратуши
+    // 14. Размеченный асфальт парковок
+    const parkingLotTex = makeWorldTex(res, res, (ctx, w, h) => {
+      ctx.fillStyle = '#343940';
+      ctx.fillRect(0, 0, w, h);
+
+      // Зернистость асфальта
+      for (let i = 0; i < 1500; i++) {
+        const v = 40 + Math.floor(randTown() * 34);
+        ctx.fillStyle = `rgba(${v},${v + 1},${v + 4},0.35)`;
+        ctx.fillRect(randTown() * w, randTown() * h, 2, 2);
+      }
+
+      // Белая разметка парковочных мест (верхний и нижний ряд + проезд посередине)
+      ctx.fillStyle = 'rgba(235, 240, 246, 0.74)';
+      const lineW = Math.max(2, w * 0.011);
+      ctx.fillRect(w * 0.03, h * 0.04, w * 0.94, lineW);
+      ctx.fillRect(w * 0.03, h * 0.96 - lineW, w * 0.94, lineW);
+      const stalls = 6;
+      for (let i = 0; i <= stalls; i++) {
+        const sx = w * 0.03 + (i / stalls) * (w * 0.94);
+        ctx.fillRect(sx - lineW * 0.5, h * 0.04, lineW, h * 0.30);
+        ctx.fillRect(sx - lineW * 0.5, h * 0.66, lineW, h * 0.30);
+      }
+      // Центральная пунктирная направляющая проезда
+      ctx.fillStyle = 'rgba(238, 212, 128, 0.55)';
+      for (let x = w * 0.08; x < w * 0.92; x += w * 0.14) {
+        ctx.fillRect(x, h * 0.50 - lineW * 0.5, w * 0.07, lineW);
+      }
+
+      // Лёгкая зимняя присыпка снегом по краям и углам парковки
+      for (let i = 0; i < 28; i++) {
+        const edge = i % 2 === 0 ? randTown() * h * 0.14 : h - randTown() * h * 0.14;
+        const sx = randTown() * w;
+        const sr = w * (0.04 + randTown() * 0.07);
+        const sg = ctx.createRadialGradient(sx, edge, 2, sx, edge, sr);
+        sg.addColorStop(0, 'rgba(220, 230, 242, 0.55)');
+        sg.addColorStop(1, 'rgba(220, 230, 242, 0)');
+        ctx.fillStyle = sg;
+        ctx.beginPath(); ctx.arc(sx, edge, sr, 0, tau); ctx.fill();
+      }
+    }, 1, 1);
+
+    // 15. Тротуарная плитка для площадей, променада и дорожек парка
+    const plazaPavingTex = makeWorldTex(res, res, (ctx, w, h) => {
+      ctx.fillStyle = '#8b9198';
+      ctx.fillRect(0, 0, w, h);
+
+      const cols = 12;
+      const rows = 12;
+      const cw = w / cols;
+      const ch = h / rows;
+      for (let r = 0; r < rows; r++) {
+        const off = (r % 2) * (cw * 0.5);
+        for (let c = -1; c <= cols; c++) {
+          const v = 132 + Math.floor((randTown() - 0.5) * 26);
+          ctx.fillStyle = `rgb(${v},${v + 2},${v + 5})`;
+          ctx.fillRect(c * cw + off + 1.5, r * ch + 1.5, cw - 3, ch - 3);
+        }
+      }
+
+      for (let i = 0; i < 24; i++) {
+        const sx = randTown() * w;
+        const sy = randTown() * h;
+        const sr = w * (0.05 + randTown() * 0.11);
+        const sg = ctx.createRadialGradient(sx, sy, 2, sx, sy, sr);
+        sg.addColorStop(0, 'rgba(228, 236, 246, 0.52)');
+        sg.addColorStop(1, 'rgba(228, 236, 246, 0)');
+        ctx.fillStyle = sg;
+        ctx.beginPath(); ctx.arc(sx, sy, sr, 0, tau); ctx.fill();
+      }
+    }, 1, 1);
+
+    // 16. Светящийся циферблат ратуши
     const clockFaceTex = makeWorldTex(128, 128, (ctx, w, h) => {
       ctx.fillStyle = '#3d4147';
       ctx.fillRect(0, 0, w, h);
@@ -739,7 +1113,6 @@ window.PVO = window.PVO || {};
         ctx.lineWidth = i % 3 === 0 ? 3.5 : 2;
         ctx.stroke();
       }
-      // Стрелки (10:10)
       ctx.lineWidth = 4;
       ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(cx - r * 0.45, cy - r * 0.30); ctx.stroke();
       ctx.lineWidth = 3;
@@ -751,21 +1124,25 @@ window.PVO = window.PVO || {};
       cottageWood,
       panelBlock,
       brickApt,
+      modernApt,
       shopFront,
+      shopCafe,
+      supermarket,
       civicStone,
       industrialMetal,
-      towerA: makeTowerFacade('#8fa4b8', '#4f7ea6', '#243a4d', '#d8e2eb', 8, 12, 0.22),
-      towerB: makeTowerFacade('#b8b0a4', '#4d6b82', '#263440', '#e6e1d8', 7, 10, 0.26),
-      towerC: makeTowerFacade('#7c8e9e', '#3b6487', '#1c2e3d', '#c5d2de', 9, 13, 0.18),
+      towerA: makeTowerFacade('#8fa4b8', '#4f7ea6', '#243a4d', '#d8e2eb', 8, 12, 0.24),
+      towerB: makeTowerFacade('#b8b0a4', '#4d6b82', '#263440', '#e6e1d8', 7, 10, 0.28),
+      towerC: makeTowerFacade('#7c8e9e', '#3b6487', '#1c2e3d', '#c5d2de', 9, 13, 0.20),
       pitchedRoofTex,
       highriseRoofTex: flatRoofTex,
+      parkingLotTex,
+      plazaPavingTex,
       clockFaceTex
     };
   }
 
   function createRoadTexture() {
     return makeWorldTex(256, 256, (ctx, w, h) => {
-      // Обочины
       ctx.fillStyle = '#756650';
       ctx.fillRect(0, 0, w, h);
       for (let i = 0; i < 600; i++) {
@@ -794,7 +1171,6 @@ window.PVO = window.PVO || {};
         ctx.fillRect(w * 0.5 - 2.5, y, 5, 34);
       }
 
-      // Присыпанные снегом обочины
       for (let i = 0; i < 85; i++) {
         const isLeft = i % 2 === 0;
         const sx = isLeft ? rand() * (roadLeft + 24) : roadRight - 24 + rand() * (w - roadRight + 24);
@@ -965,7 +1341,7 @@ window.PVO = window.PVO || {};
     renderer.toneMappingExposure = 1.03;
 
     const scene = new THREE.Scene();
-    scene.fog = new THREE.FogExp2(0xcadbe6, 0.00172);
+    scene.fog = new THREE.FogExp2(0xcadbe6, 0.00152);
 
     const textures = PVO.buildProceduralTextures();
     const wTex = createWorldTextures();
@@ -1124,7 +1500,7 @@ window.PVO = window.PVO || {};
     };
     PVO.applyGraphicsSettings();
 
-    // Рельеф местности (слегка облегчённая сетка без потери детализации у позиции и реки)
+    // Рельеф местности
     const grid = (PVO.isTouchDevice || getQuality() === 'low') ? 240 : 384;
     const terrainGeo = new THREE.PlaneGeometry(1800, 1800, grid, grid);
     const stretch = v => v * 0.105 + 805.5 * Math.pow(v / 900, 5);
@@ -1145,7 +1521,7 @@ window.PVO = window.PVO || {};
       const dist = Math.hypot(x, z);
       const padFactor = 1.0 - smooth(dist, 5.5, 13.5);
       const rd = getRoadDistance(x, z);
-      const roadFactor = (1.0 - smooth(rd, 2.2, 5.4)) * (1.0 - smooth(dist, 390, 460));
+      const roadFactor = (1.0 - smooth(rd, 2.2, 5.4)) * (1.0 - smooth(dist, 500, 580));
       const dirtMix = Math.min(1.0, Math.max(padFactor * 0.92, roadFactor * 0.85));
 
       const elev = clamp((y + 10) / 30, 0, 1);
@@ -1156,7 +1532,16 @@ window.PVO = window.PVO || {};
       let baseG = THREE.MathUtils.lerp(grassG, dirtG, dirtMix);
       let baseB = THREE.MathUtils.lerp(grassB, dirtB, dirtMix);
 
-      // Сырые каменисто-песчаные берега и дно речки
+      // Более живой зеленоватый оттенок газонов в городских парках
+      const inCentralPark = (x > -154 && x < -86 && z > -294 && z < -242);
+      const inRiverPark = (x > 24 && x < 164 && z > -163 && z < -136);
+      if (inCentralPark || inRiverPark) {
+        baseR = THREE.MathUtils.lerp(baseR, 0.12, 0.35);
+        baseG = THREE.MathUtils.lerp(baseG, 0.24, 0.35);
+        baseB = THREE.MathUtils.lerp(baseB, 0.10, 0.35);
+      }
+
+      // Берега и дно речки
       const rDist = Math.abs(z - riverCenterZ(x));
       const rHW = riverHalfWidth(x);
       const bankMix = 1.0 - smooth(rDist, rHW * 0.85, rHW + 9.0);
@@ -1246,7 +1631,7 @@ window.PVO = window.PVO || {};
           z <= BRIDGE_Z0 && z >= BRIDGE_Z1) {
         return bridgeDeckHeight(z);
       }
-      return terrainHeight;
+      return terrainHeight + getRoadSurfaceOffset(x, z);
     };
 
     PVO.windUniform = { value: 0 };
@@ -1254,7 +1639,11 @@ window.PVO = window.PVO || {};
     createRiver(scene, sunDir);
     createRoadNetwork(scene, wTex);
     createBridge(scene, wTex);
+    createUrbanSurfaces(scene, wTex);
     createTown(scene, wTex);
+    createParkedVehicles(scene);
+    createCityProps(scene);
+    createCityGiftPickups(scene);
     createFiringPosition(scene, wTex, textures);
     createGrassAndBushes(scene, wTex);
     createRocks(scene, wTex);
@@ -1264,7 +1653,7 @@ window.PVO = window.PVO || {};
   };
 
   // ------------------------------------------------------------------
-  // РЕЧКА (1 draw call, анимированная рябь + ледяная кромка у берегов)
+  // РЕЧКА (1 draw call)
   // ------------------------------------------------------------------
   function createRiver(scene, sunDir) {
     const segs = 96;
@@ -1278,7 +1667,7 @@ window.PVO = window.PVO || {};
       const t = i / segs;
       const x = xStart + (xEnd - xStart) * t;
       const cz = riverCenterZ(x);
-      const hw = riverHalfWidth(x) + 5.5; // уходит под берег без щелей
+      const hw = riverHalfWidth(x) + 5.5;
 
       positions.push(x, WATER_Y, cz - hw, x, WATER_Y, cz + hw);
       uvs.push(t * 24.0, 0.0, t * 24.0, 1.0);
@@ -1328,7 +1717,6 @@ window.PVO = window.PVO || {};
           vec3 V = normalize(cameraPosition - vWorldPos);
           vec2 p = vWorldPos.xz * 0.16;
 
-          // Лёгкая процедурная рябь течения
           float w1 = sin(p.x * 1.9 + uTime * 1.25 + cos(p.y * 1.6) * 1.2);
           float w2 = cos(p.y * 2.7 - p.x * 1.1 + uTime * 0.92);
           float w3 = sin((p.x + p.y) * 4.2 - uTime * 1.6);
@@ -1339,19 +1727,16 @@ window.PVO = window.PVO || {};
           vec3 skyRefl = vec3(0.56, 0.72, 0.85);
           vec3 col = mix(deepCol, skyRefl, clamp(0.18 + fresnel * 0.72, 0.0, 0.92));
 
-          // Блики зимнего солнца на воде
           vec3 H = normalize(normalize(uSunDir) + V);
           float spec = pow(max(dot(N, H), 0.0), 96.0);
           col += vec3(1.0, 0.92, 0.78) * spec * 0.85;
 
-          // Ледяная закраина и снег вдоль берегов
           float shore = abs(vUv.y - 0.5) * 2.0;
           float iceNoise = sin(vWorldPos.x * 0.24) * 0.06 + cos(vWorldPos.x * 0.67 + vWorldPos.z * 0.4) * 0.04;
           float iceMask = smoothstep(0.68, 0.89, shore + iceNoise);
           vec3 iceCol = vec3(0.76, 0.84, 0.91);
           col = mix(col, iceCol, iceMask * 0.85);
 
-          // Согласование с экспоненциальным туманом сцены
           float fogFactor = 1.0 - exp(-uFogDensity * uFogDensity * vFogDepth * vFogDepth);
           col = mix(col, uFogColor, clamp(fogFactor, 0.0, 1.0));
 
@@ -1365,7 +1750,7 @@ window.PVO = window.PVO || {};
   }
 
   // ------------------------------------------------------------------
-  // ДОРОЖНАЯ СЕТЬ (единая склеенная геометрия — 1 draw call)
+  // ДОРОЖНАЯ СЕТЬ И СЪЕЗДЫ (2 draw calls всего вместо ~15!)
   // ------------------------------------------------------------------
   function createRoadNetwork(scene, wTex) {
     const positions = [];
@@ -1416,22 +1801,22 @@ window.PVO = window.PVO || {};
       return { x: mainRoadX(z), z };
     }, 0.09);
 
-    // 2. Главная улица города от северного устоя моста на север
-    appendCurveStrip(72, 3.8, (t) => {
-      const z = THREE.MathUtils.lerp(BRIDGE_Z1, -382.0, t);
+    // 2. Главная улица города от северного устоя моста сквозь весь город
+    appendCurveStrip(90, 3.8, (t) => {
+      const z = THREE.MathUtils.lerp(BRIDGE_Z1, -486.0, t);
       return { x: mainRoadX(z), z };
     }, 0.09);
 
-    // 3. Короткая загородная дорога позади позиции (уходит в холмы)
+    // 3. Загородная дорога позади позиции
     appendCurveStrip(38, 3.3, (t) => {
       const z = THREE.MathUtils.lerp(10.5, 152.0, t);
       return { x: mainRoadX(z), z };
     }, 0.08);
 
-    // 4. Поперечные и боковые улицы городка
+    // 4. Поперечные и боковые улицы города
     TOWN_STREETS.forEach((s) => {
       const length = Math.abs(s.to - s.from);
-      const segs = Math.max(12, Math.round(length / 7));
+      const segs = Math.max(12, Math.round(length / 8));
       appendCurveStrip(segs, s.hw, (t) => {
         const v = THREE.MathUtils.lerp(s.from, s.to, t);
         return s.axis === 'x' ? { x: v, z: s.fixed } : { x: s.fixed, z: v };
@@ -1456,17 +1841,13 @@ window.PVO = window.PVO || {};
     roadMesh.receiveShadow = true;
     scene.add(roadMesh);
 
-    const dirtMat = addSnowDust(new THREE.MeshStandardMaterial({
-      map: wTex.burlapDiff,
-      roughness: 0.96,
-      metalness: 0.01,
-      side: THREE.DoubleSide
-    }), 0.58, 0.36, 0.5);
+    // Все грунтовые окончания дорог объединены в ОДИН общий меш (1 draw call)
+    const runPos = [];
+    const runUv = [];
+    const runIdx = [];
 
     function appendEarthRunout(pointFn, halfWidth, direction, length = 14) {
-      const positions = [];
-      const uvs = [];
-      const indices = [];
+      const baseVertex = runPos.length / 3;
       const end = pointFn(direction > 0 ? 1 : 0);
       const nearEnd = pointFn(direction > 0 ? 0.98 : 0.02);
       let tangentX = end.x - nearEnd.x;
@@ -1476,7 +1857,7 @@ window.PVO = window.PVO || {};
       tangentZ /= tangentLength;
       const normalX = -tangentZ;
       const normalZ = tangentX;
-      const segments = 14;
+      const segments = 10;
 
       for (let i = 0; i <= segments; i++) {
         const t = i / segments;
@@ -1488,37 +1869,30 @@ window.PVO = window.PVO || {};
         const rightX = centerX + normalX * width;
         const rightZ = centerZ + normalZ * width;
         const heightOffset = THREE.MathUtils.lerp(0.09, 0.045, t);
-        positions.push(
+        runPos.push(
           leftX, PVO.getTerrainHeight(leftX, leftZ) + heightOffset, leftZ,
           rightX, PVO.getTerrainHeight(rightX, rightZ) + heightOffset, rightZ
         );
-        uvs.push(0, t * length * 0.12, 1, t * length * 0.12);
+        runUv.push(0, t * length * 0.12, 1, t * length * 0.12);
         if (i < segments) {
-          const base = i * 2;
-          indices.push(base, base + 1, base + 2, base + 1, base + 3, base + 2);
+          const base = baseVertex + i * 2;
+          runIdx.push(base, base + 1, base + 2, base + 1, base + 3, base + 2);
         }
       }
-
-      const runoutGeo = new THREE.BufferGeometry();
-      runoutGeo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-      runoutGeo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
-      runoutGeo.setIndex(indices);
-      runoutGeo.computeVertexNormals();
-      const runout = new THREE.Mesh(runoutGeo, dirtMat);
-      runout.receiveShadow = true;
-      scene.add(runout);
     }
 
     const northRoad = t => {
-      const z = THREE.MathUtils.lerp(BRIDGE_Z1, -382.0, t);
+      const z = THREE.MathUtils.lerp(BRIDGE_Z1, -486.0, t);
       return { x: mainRoadX(z), z };
     };
     appendEarthRunout(northRoad, 3.8, 1);
+
     const countryRoad = t => {
       const z = THREE.MathUtils.lerp(10.5, 152.0, t);
       return { x: mainRoadX(z), z };
     };
     appendEarthRunout(countryRoad, 3.3, 1);
+
     TOWN_STREETS.forEach(street => {
       const pointAt = t => {
         const value = THREE.MathUtils.lerp(street.from, street.to, t);
@@ -1529,13 +1903,110 @@ window.PVO = window.PVO || {};
       appendEarthRunout(pointAt, street.hw, -1);
       appendEarthRunout(pointAt, street.hw, 1);
     });
+
+    const runoutGeo = new THREE.BufferGeometry();
+    runoutGeo.setAttribute('position', new THREE.Float32BufferAttribute(runPos, 3));
+    runoutGeo.setAttribute('uv', new THREE.Float32BufferAttribute(runUv, 2));
+    runoutGeo.setIndex(runIdx);
+    runoutGeo.computeVertexNormals();
+
+    const dirtMat = addSnowDust(new THREE.MeshStandardMaterial({
+      map: wTex.burlapDiff,
+      roughness: 0.96,
+      metalness: 0.01,
+      side: THREE.DoubleSide
+    }), 0.58, 0.36, 0.5);
+    const runoutMesh = new THREE.Mesh(runoutGeo, dirtMat);
+    runoutMesh.receiveShadow = false;
+    scene.add(runoutMesh);
   }
 
   // ------------------------------------------------------------------
-  // МОСТ ЧЕРЕЗ РЕКУ (бетонные опоры, арочный настил, стальные фермы)
+  // ПАРКОВКИ, ПЛОЩАДИ, ПРОМЕНАД И ПАРКОВЫЕ ДОРОЖКИ (2 draw calls всего)
+  // ------------------------------------------------------------------
+  function createUrbanSurfaces(scene, wTex) {
+    function appendTerrainQuad(buf, cx, cz, w, d, yOff, segX, segZ, uScale, vScale) {
+      const baseV = buf.pos.length / 3;
+      for (let iz = 0; iz <= segZ; iz++) {
+        const vz = iz / segZ;
+        const z = cz - d * 0.5 + vz * d;
+        for (let ix = 0; ix <= segX; ix++) {
+          const vx = ix / segX;
+          const x = cx - w * 0.5 + vx * w;
+          const y = PVO.getTerrainHeight(x, z) + yOff;
+          buf.pos.push(x, y, z);
+          buf.uv.push(vx * uScale, vz * vScale);
+        }
+      }
+      const stride = segX + 1;
+      for (let iz = 0; iz < segZ; iz++) {
+        for (let ix = 0; ix < segX; ix++) {
+          const a = baseV + iz * stride + ix;
+          const b = a + 1;
+          const c = a + stride;
+          const dIdx = c + 1;
+          buf.idx.push(a, c, b, b, c, dIdx);
+        }
+      }
+    }
+
+    // 1. Все 12 парковок в одном меше
+    const parkBuf = { pos: [], uv: [], idx: [] };
+    PARKING_LOTS.forEach((lot) => {
+      const sx = Math.max(2, Math.round(lot.w / 6));
+      const sz = Math.max(2, Math.round(lot.d / 6));
+      appendTerrainQuad(parkBuf, lot.cx, lot.cz, lot.w, lot.d, 0.065, sx, sz, Math.max(1, Math.round(lot.w / 18)), 1);
+    });
+
+    const parkGeo = new THREE.BufferGeometry();
+    parkGeo.setAttribute('position', new THREE.Float32BufferAttribute(parkBuf.pos, 3));
+    parkGeo.setAttribute('uv', new THREE.Float32BufferAttribute(parkBuf.uv, 2));
+    parkGeo.setIndex(parkBuf.idx);
+    parkGeo.computeVertexNormals();
+
+    const parkMat = new THREE.MeshStandardMaterial({
+      map: wTex.parkingLotTex,
+      roughness: 0.88,
+      metalness: 0.04,
+      polygonOffset: true,
+      polygonOffsetFactor: -1
+    });
+    scene.add(new THREE.Mesh(parkGeo, parkMat));
+
+    // 2. Плитка: Центральная площадь, дорожки Центрального парка и Набережный променад
+    const plazaBuf = { pos: [], uv: [], idx: [] };
+    // Центральная площадь
+    appendTerrainQuad(plazaBuf, 38, -212, 30, 24, 0.075, 5, 4, 5, 4);
+    // Дорожки Центрального городского парка (-120, -268)
+    appendTerrainQuad(plazaBuf, -120, -268, 66, 5.2, 0.068, 10, 2, 11, 1);
+    appendTerrainQuad(plazaBuf, -120, -268, 5.2, 52, 0.072, 2, 8, 1, 9);
+    appendTerrainQuad(plazaBuf, -120, -268, 15, 15, 0.076, 3, 3, 3, 3);
+    // Набережный променад вдоль реки
+    appendTerrainQuad(plazaBuf, 86, -151, 118, 5.8, 0.072, 16, 2, 20, 1);
+    // Западная смотровая площадка у реки
+    appendTerrainQuad(plazaBuf, -34, -157, 36, 4.8, 0.072, 6, 2, 6, 1);
+
+    const plazaGeo = new THREE.BufferGeometry();
+    plazaGeo.setAttribute('position', new THREE.Float32BufferAttribute(plazaBuf.pos, 3));
+    plazaGeo.setAttribute('uv', new THREE.Float32BufferAttribute(plazaBuf.uv, 2));
+    plazaGeo.setIndex(plazaBuf.idx);
+    plazaGeo.computeVertexNormals();
+
+    const plazaMat = addSnowDust(new THREE.MeshStandardMaterial({
+      map: wTex.plazaPavingTex,
+      roughness: 0.90,
+      metalness: 0.02,
+      polygonOffset: true,
+      polygonOffsetFactor: -2
+    }), 0.44, 0.48, 0.22);
+    scene.add(new THREE.Mesh(plazaGeo, plazaMat));
+  }
+
+  // ------------------------------------------------------------------
+  // МОСТ ЧЕРЕЗ РЕКУ
   // ------------------------------------------------------------------
   function createBridge(scene, wTex) {
-    const length = Math.abs(BRIDGE_Z1 - BRIDGE_Z0); // 50 м
+    const length = Math.abs(BRIDGE_Z1 - BRIDGE_Z0);
     const segs = 16;
     const halfRoadW = BRIDGE_HALF_ROAD_WIDTH;
     const archPeak = BRIDGE_ARCH_PEAK;
@@ -1544,7 +2015,6 @@ window.PVO = window.PVO || {};
       return BRIDGE_BASE_Y + Math.sin(t * Math.PI) * archPeak;
     }
 
-    // 1. Асфальтовое полотно моста
     const rPos = [], rUv = [], rIdx = [];
     for (let i = 0; i <= segs; i++) {
       const t = i / segs;
@@ -1570,7 +2040,6 @@ window.PVO = window.PVO || {};
     }));
     scene.add(deckRoad);
 
-    // 2. Бетонные конструкции моста (плита, тротуары, устои, быки в реке) — один InstancedMesh
     const concreteMat = addSnowDust(new THREE.MeshStandardMaterial({
       color: 0x7c828a,
       roughness: 0.90,
@@ -1578,11 +2047,9 @@ window.PVO = window.PVO || {};
     }), 0.62, 0.44, 0.35);
 
     const concreteParts = [];
-    // Пролётные плиты и бордюры
     for (let i = 0; i < segs; i++) {
       const t0 = i / segs;
       const t1 = (i + 1) / segs;
-      const tm = (t0 + t1) * 0.5;
       const z0 = THREE.MathUtils.lerp(BRIDGE_Z0, BRIDGE_Z1, t0);
       const z1 = THREE.MathUtils.lerp(BRIDGE_Z0, BRIDGE_Z1, t1);
       const y0 = bridgeY(t0);
@@ -1592,13 +2059,11 @@ window.PVO = window.PVO || {};
       const segLen = Math.hypot(dz, dy) + 0.12;
       const pitch = Math.atan2(dy, -dz);
 
-      // Несущая плита
       concreteParts.push({
         pos: [BRIDGE_X, (y0 + y1) * 0.5 - 0.36, (z0 + z1) * 0.5],
         scale: [9.8, 0.72, segLen],
         rot: [pitch, 0, 0]
       });
-      // Боковые тротуарные бордюры
       for (const side of [-1, 1]) {
         concreteParts.push({
           pos: [BRIDGE_X + side * 4.35, (y0 + y1) * 0.5 + 0.16, (z0 + z1) * 0.5],
@@ -1608,7 +2073,6 @@ window.PVO = window.PVO || {};
       }
     }
 
-    // 3 пары опор-быков, уходящих в дно реки
     [0.24, 0.50, 0.76].forEach((t) => {
       const z = THREE.MathUtils.lerp(BRIDGE_Z0, BRIDGE_Z1, t);
       const topY = bridgeY(t) - 0.5;
@@ -1621,7 +2085,6 @@ window.PVO = window.PVO || {};
           rot: [0, 0, 0]
         });
       }
-      // Ригель между опорами
       concreteParts.push({
         pos: [BRIDGE_X, topY - 0.55, z],
         scale: [9.2, 0.85, 1.6],
@@ -1629,7 +2092,6 @@ window.PVO = window.PVO || {};
       });
     });
 
-    // Береговые устои
     for (const endZ of [BRIDGE_Z0 + 0.8, BRIDGE_Z1 - 0.8]) {
       concreteParts.push({
         pos: [BRIDGE_X, BRIDGE_BASE_Y - 2.3, endZ],
@@ -1651,7 +2113,6 @@ window.PVO = window.PVO || {};
     concreteInst.instanceMatrix.needsUpdate = true;
     scene.add(concreteInst);
 
-    // 3. Стальные перила и арочные боковые фермы моста (1 InstancedMesh)
     const steelMat = addSnowDust(new THREE.MeshStandardMaterial({
       color: 0x3b4856,
       roughness: 0.55,
@@ -1667,7 +2128,6 @@ window.PVO = window.PVO || {};
         const z = THREE.MathUtils.lerp(BRIDGE_Z0, BRIDGE_Z1, t);
         const y = bridgeY(t) + 0.30;
         const archH = 1.25 + Math.sin(t * Math.PI) * 2.55;
-        // Вертикальная стойка
         steelParts.push({
           pos: [sx, y + archH * 0.5, z],
           scale: [0.18, archH, 0.18],
@@ -1681,21 +2141,18 @@ window.PVO = window.PVO || {};
           const archHNext = 1.25 + Math.sin(tNext * Math.PI) * 2.55;
           const dz = zNext - z;
 
-          // Верхний пояс арки
           const topDy = (yNext + archHNext) - (y + archH);
           steelParts.push({
             pos: [sx, (y + archH + yNext + archHNext) * 0.5, (z + zNext) * 0.5],
             scale: [0.22, 0.22, Math.hypot(dz, topDy) + 0.1],
             rot: [Math.atan2(topDy, -dz), 0, 0]
           });
-          // Перила
           const railDy = yNext - y;
           steelParts.push({
             pos: [sx, (y + yNext) * 0.5 + 1.08, (z + zNext) * 0.5],
             scale: [0.12, 0.10, Math.hypot(dz, railDy) + 0.05],
             rot: [Math.atan2(railDy, -dz), 0, 0]
           });
-          // Диагональный раскос
           const diagDy = (i % 2 === 0) ? (yNext + archHNext) - y : yNext - (y + archH);
           const diagMidY = (i % 2 === 0) ? (y + yNext + archHNext) * 0.5 : (y + archH + yNext) * 0.5;
           steelParts.push({
@@ -1717,11 +2174,10 @@ window.PVO = window.PVO || {};
     });
     steelInst.instanceMatrix.needsUpdate = true;
     scene.add(steelInst);
-
   }
 
   // ------------------------------------------------------------------
-  // ХИТБОКСЫ И ЗАЗОРЫ СТРОЕНИЙ (совместимо с PVO.getHighriseImpactPoint)
+  // ХИТБОКСЫ И БЫСТРЫЙ BROAD-PHASE ОТСЕВ (совместимо с API PVO)
   // ------------------------------------------------------------------
   const highriseClearances = [];
   const highriseHitboxes = [];
@@ -1731,24 +2187,51 @@ window.PVO = window.PVO || {};
     minZ: Infinity, maxZ: -Infinity
   };
 
+  function updateBuildingHitboxBounds(building, x, z, baseY, halfWidth, halfDepth, height, rot) {
+    const cos = Math.cos(rot);
+    const sin = Math.sin(rot);
+    const worldHalfX = Math.abs(halfWidth * cos) + Math.abs(halfDepth * sin);
+    const worldHalfZ = Math.abs(halfWidth * sin) + Math.abs(halfDepth * cos);
+
+    building.x = x;
+    building.z = z;
+    building.baseY = baseY;
+    building.halfWidth = halfWidth;
+    building.halfDepth = halfDepth;
+    building.height = height;
+    building.cos = cos;
+    building.sin = sin;
+    building.minX = x - worldHalfX;
+    building.maxX = x + worldHalfX;
+    building.minZ = z - worldHalfZ;
+    building.maxZ = z + worldHalfZ;
+    building.maxY = baseY + height;
+    return building;
+  }
+
   function registerBuildingBounds(x, z, baseY, halfWidth, halfDepth, height, rot, clearanceRadius) {
     const r = Math.hypot(halfWidth, halfDepth);
+    const building = updateBuildingHitboxBounds(
+      {}, x, z, baseY, halfWidth, halfDepth, height, rot
+    );
+
     highriseClearances.push({ x, z, r: clearanceRadius === undefined ? r + 1.5 : clearanceRadius });
-    highriseHitboxes.push({
-      x, z, baseY, halfWidth, halfDepth, height,
-      cos: Math.cos(rot),
-      sin: Math.sin(rot)
-    });
-    townBounds.minX = Math.min(townBounds.minX, x - r);
-    townBounds.maxX = Math.max(townBounds.maxX, x + r);
+    highriseHitboxes.push(building);
+
+    townBounds.minX = Math.min(townBounds.minX, building.minX);
+    townBounds.maxX = Math.max(townBounds.maxX, building.maxX);
     townBounds.minY = Math.min(townBounds.minY, baseY);
     townBounds.maxY = Math.max(townBounds.maxY, baseY + height);
-    townBounds.minZ = Math.min(townBounds.minZ, z - r);
-    townBounds.maxZ = Math.max(townBounds.maxZ, z + r);
+    townBounds.minZ = Math.min(townBounds.minZ, building.minZ);
+    townBounds.maxZ = Math.max(townBounds.maxZ, building.maxZ);
+
+    return building;
   }
 
   function isClearOfHighrises(x, z, pad = 6) {
     if (isOnTownSquare(x, z, pad * 0.5)) return false;
+    if (isInParkingLot(x, z, pad * 0.35)) return false;
+    if (isOnParkWalkway(x, z, pad * 0.35)) return false;
     for (let i = 0; i < highriseClearances.length; i++) {
       const b = highriseClearances[i];
       const dx = x - b.x;
@@ -1801,6 +2284,53 @@ window.PVO = window.PVO || {};
     return entry <= 1 && exit >= 0 ? entry : null;
   }
 
+  function clipSegmentToInterval(start, end, min, max, interval) {
+    const direction = end - start;
+    if (Math.abs(direction) < 1e-8) {
+      return start >= min && start <= max;
+    }
+
+    let near = (min - start) / direction;
+    let far = (max - start) / direction;
+    if (near > far) {
+      const swap = near;
+      near = far;
+      far = swap;
+    }
+    interval[0] = Math.max(interval[0], near);
+    interval[1] = Math.min(interval[1], far);
+    return interval[0] <= interval[1];
+  }
+
+  function getPickupBuildingPenetration(
+    localX, localY, localZ, building,
+    forwardX, forwardZ, rightX, rightZ,
+    halfLength, halfWidth, halfHeight
+  ) {
+    const xOverlap = building.halfWidth + halfLength * Math.abs(forwardX) +
+      halfWidth * Math.abs(rightX) - Math.abs(localX);
+    const zOverlap = building.halfDepth + halfLength * Math.abs(forwardZ) +
+      halfWidth * Math.abs(rightZ) - Math.abs(localZ);
+    const forwardOverlap = halfLength +
+      building.halfWidth * Math.abs(forwardX) +
+      building.halfDepth * Math.abs(forwardZ) -
+      Math.abs(localX * forwardX + localZ * forwardZ);
+    const rightOverlap = halfWidth +
+      building.halfWidth * Math.abs(rightX) +
+      building.halfDepth * Math.abs(rightZ) -
+      Math.abs(localX * rightX + localZ * rightZ);
+    const verticalOverlap = Math.min(
+      localY + halfHeight,
+      building.height + halfHeight - localY
+    );
+    if (xOverlap < -1e-6 || zOverlap < -1e-6 ||
+        forwardOverlap < -1e-6 || rightOverlap < -1e-6 ||
+        verticalOverlap < -1e-6) return null;
+    return Math.max(0, xOverlap) + Math.max(0, zOverlap) +
+      Math.max(0, forwardOverlap) + Math.max(0, rightOverlap) +
+      Math.max(0, verticalOverlap);
+  }
+
   function segmentRoundedAabbEntry(startX, startY, startZ, endX, endY, endZ, minX, maxX, minY, maxY, minZ, maxZ, radius) {
     function distanceSquaredAt(t) {
       const x = THREE.MathUtils.clamp(startX + (endX - startX) * t, minX, maxX);
@@ -1840,7 +2370,6 @@ window.PVO = window.PVO || {};
   PVO.getHighriseImpactPoint = function (start, end, radius = 1.8) {
     if (!highriseHitboxes.length) return null;
 
-    // Быстрая отсечка по общему габариту всех строений (экономит CPU на каждом кадре)
     if (
       segmentAabbEntry(
         start.x, start.y, start.z, end.x, end.y, end.z,
@@ -1852,9 +2381,22 @@ window.PVO = window.PVO || {};
       return null;
     }
 
+    const segMinX = Math.min(start.x, end.x) - radius;
+    const segMaxX = Math.max(start.x, end.x) + radius;
+    const segMinY = Math.min(start.y, end.y) - radius;
+    const segMaxY = Math.max(start.y, end.y) + radius;
+    const segMinZ = Math.min(start.z, end.z) - radius;
+    const segMaxZ = Math.max(start.z, end.z) + radius;
+
     let earliestHit = Infinity;
     for (let i = 0; i < highriseHitboxes.length; i++) {
       const building = highriseHitboxes[i];
+      if (
+        segMaxX < building.minX || segMinX > building.maxX ||
+        segMaxZ < building.minZ || segMinZ > building.maxZ ||
+        segMinY > building.maxY || segMaxY < building.baseY
+      ) continue;
+
       const startX = start.x - building.x;
       const startZ = start.z - building.z;
       const endX = end.x - building.x;
@@ -1908,9 +2450,23 @@ window.PVO = window.PVO || {};
       return null;
     }
 
+    const segMinX = Math.min(start.x, end.x) - broadRadius;
+    const segMaxX = Math.max(start.x, end.x) + broadRadius;
+    const segMinY = Math.min(start.y, end.y) - halfHeight;
+    const segMaxY = Math.max(start.y, end.y) + halfHeight;
+    const segMinZ = Math.min(start.z, end.z) - broadRadius;
+    const segMaxZ = Math.max(start.z, end.z) + broadRadius;
+
     let earliestHit = Infinity;
+    const interval = [0, 1];
     for (let i = 0; i < highriseHitboxes.length; i++) {
       const building = highriseHitboxes[i];
+      if (
+        segMaxX < building.minX || segMinX > building.maxX ||
+        segMaxZ < building.minZ || segMinZ > building.maxZ ||
+        segMinY > building.maxY || segMaxY < building.baseY
+      ) continue;
+
       const relativeHeading = heading - Math.atan2(building.sin, building.cos);
       const sinHeading = Math.abs(Math.sin(relativeHeading));
       const cosHeading = Math.abs(Math.cos(relativeHeading));
@@ -1920,13 +2476,13 @@ window.PVO = window.PVO || {};
       const startZ = start.z - building.z;
       const endX = end.x - building.x;
       const endZ = end.z - building.z;
-      const entry = segmentAabbEntry(
-        startX * building.cos - startZ * building.sin,
-        start.y - building.baseY,
-        startX * building.sin + startZ * building.cos,
-        endX * building.cos - endZ * building.sin,
-        end.y - building.baseY,
-        endX * building.sin + endZ * building.cos,
+      const localStartX = startX * building.cos - startZ * building.sin;
+      const localStartZ = startX * building.sin + startZ * building.cos;
+      const localEndX = endX * building.cos - endZ * building.sin;
+      const localEndZ = endX * building.sin + endZ * building.cos;
+      const broadEntry = segmentAabbEntry(
+        localStartX, start.y - building.baseY, localStartZ,
+        localEndX, end.y - building.baseY, localEndZ,
         -building.halfWidth - extentX,
         building.halfWidth + extentX,
         -halfHeight,
@@ -1934,14 +2490,70 @@ window.PVO = window.PVO || {};
         -building.halfDepth - extentZ,
         building.halfDepth + extentZ
       );
-      if (entry !== null && entry < earliestHit) earliestHit = entry;
+      if (broadEntry === null || broadEntry >= earliestHit) continue;
+
+      const forwardX = -Math.sin(relativeHeading);
+      const forwardZ = -Math.cos(relativeHeading);
+      const rightX = Math.cos(relativeHeading);
+      const rightZ = -Math.sin(relativeHeading);
+      const startPenetration = getPickupBuildingPenetration(
+        localStartX, start.y - building.baseY, localStartZ, building,
+        forwardX, forwardZ, rightX, rightZ, halfLength, halfWidth, halfHeight
+      );
+      if (startPenetration !== null) {
+        const endPenetration = getPickupBuildingPenetration(
+          localEndX, end.y - building.baseY, localEndZ, building,
+          forwardX, forwardZ, rightX, rightZ, halfLength, halfWidth, halfHeight
+        );
+        if (endPenetration === null || endPenetration <= startPenetration + 1e-6) {
+          continue;
+        }
+      }
+
+      interval[0] = 0;
+      interval[1] = 1;
+      if (!clipSegmentToInterval(
+        localStartX, localEndX,
+        -building.halfWidth - extentX,
+        building.halfWidth + extentX,
+        interval
+      ) || !clipSegmentToInterval(
+        localStartZ, localEndZ,
+        -building.halfDepth - extentZ,
+        building.halfDepth + extentZ,
+        interval
+      ) || !clipSegmentToInterval(
+        localStartX * forwardX + localStartZ * forwardZ,
+        localEndX * forwardX + localEndZ * forwardZ,
+        -(halfLength + building.halfWidth * Math.abs(forwardX) +
+          building.halfDepth * Math.abs(forwardZ)),
+        halfLength + building.halfWidth * Math.abs(forwardX) +
+          building.halfDepth * Math.abs(forwardZ),
+        interval
+      ) || !clipSegmentToInterval(
+        localStartX * rightX + localStartZ * rightZ,
+        localEndX * rightX + localEndZ * rightZ,
+        -(halfWidth + building.halfWidth * Math.abs(rightX) +
+          building.halfDepth * Math.abs(rightZ)),
+        halfWidth + building.halfWidth * Math.abs(rightX) +
+          building.halfDepth * Math.abs(rightZ),
+        interval
+      ) || !clipSegmentToInterval(
+        start.y - building.baseY,
+        end.y - building.baseY,
+        -halfHeight,
+        building.height + halfHeight,
+        interval
+      )) continue;
+
+      if (interval[0] < earliestHit) earliestHit = interval[0];
     }
 
     return Number.isFinite(earliestHit) ? start.clone().lerp(end, earliestHit) : null;
   };
 
   // ------------------------------------------------------------------
-  // ЧЕТЫРЁХСКАТНАЯ ВАЛЬМОВАЯ КРЫША (единичный меш для инстансинга)
+  // ЧЕТЫРЁХСКАТНАЯ ВАЛЬМОВАЯ КРЫША
   // ------------------------------------------------------------------
   function createHipRoofGeometry() {
     const fl = [-0.55, 0,  0.55];
@@ -1958,15 +2570,11 @@ window.PVO = window.PVO || {};
       uv.push(ua[0], ua[1], ub[0], ub[1], uc[0], uc[1]);
     }
 
-    // Передний скат (+Z)
     tri(fl, fr, rr, [0, 0], [1, 0], [0.76, 1]);
     tri(fl, rr, rl, [0, 0], [0.76, 1], [0.24, 1]);
-    // Задний скат (-Z)
     tri(br, bl, rl, [0, 0], [1, 0], [0.76, 1]);
     tri(br, rl, rr, [0, 0], [0.76, 1], [0.24, 1]);
-    // Правый скат (+X)
     tri(fr, br, rr, [0, 0], [1, 0], [0.5, 1]);
-    // Левый скат (-X)
     tri(bl, fl, rl, [0, 0], [1, 0], [0.5, 1]);
 
     const g = new THREE.BufferGeometry();
@@ -1977,7 +2585,7 @@ window.PVO = window.PVO || {};
   }
 
   // ------------------------------------------------------------------
-  // НЕБОЛЬШОЙ ГОРОДОК + ПРИГОРОДНЫЕ ДОМИКИ + ОРИЕНТИРЫ
+  // РАСШИРЕННЫЙ ГОРОД: КВАРТАЛЫ, МАГАЗИНЫ, СУПЕРМАРКЕТ, ПАРКИ И ОРИЕНТИРЫ
   // ------------------------------------------------------------------
   function createTown(scene, wTex) {
     highriseClearances.length = 0;
@@ -1985,13 +2593,15 @@ window.PVO = window.PVO || {};
     townBounds.minX = townBounds.minY = townBounds.minZ = Infinity;
     townBounds.maxX = townBounds.maxY = townBounds.maxZ = -Infinity;
 
-    // Бакеты по типу текстуры фасада (по 1 InstancedMesh на тип)
     const wallBuckets = {
       cottageBrick: [],
       cottageWood: [],
       panelBlock: [],
       brickApt: [],
+      modernApt: [],
       shopFront: [],
+      shopCafe: [],
+      supermarket: [],
       civicStone: [],
       industrialMetal: [],
       towerA: [],
@@ -2000,15 +2610,30 @@ window.PVO = window.PVO || {};
     };
     const hipRoofs = [];
     const flatRoofs = [];
-    const plinths = [];
-    const chimneys = [];
+    const archDetails = [];   // цоколи, трубы, парапеты и надстройки крыш (1 draw call!)
+    const shopAwnings = [];   // 3D-козырьки магазинов и кафе (1 draw call!)
+    const glowSigns = [];     // светящиеся вывески магазинов и ТЦ (1 draw call!)
 
     const roofColors = [
-      new THREE.Color(0x8a3f33), // терракота
-      new THREE.Color(0x46525e), // графитовый сланец
-      new THREE.Color(0x3a5443), // хвойный металл
-      new THREE.Color(0x6e4f3d), // тёплый шоколад
-      new THREE.Color(0x5b616a)  // серый шифер
+      new THREE.Color(0x8a3f33),
+      new THREE.Color(0x46525e),
+      new THREE.Color(0x3a5443),
+      new THREE.Color(0x6e4f3d),
+      new THREE.Color(0x5b616a)
+    ];
+
+    const awningColors = [
+      new THREE.Color(0x9e322e),
+      new THREE.Color(0x235943),
+      new THREE.Color(0x284766),
+      new THREE.Color(0xb87b2c)
+    ];
+
+    const signColors = [
+      new THREE.Color(0xffe08a),
+      new THREE.Color(0x74d4ff),
+      new THREE.Color(0x69e6b2),
+      new THREE.Color(0xff9d6e)
     ];
 
     function addBuilding(cfg) {
@@ -2019,7 +2644,8 @@ window.PVO = window.PVO || {};
         roofH = 3.2,
         tint = 0xffffff,
         roofTint = null,
-        chimney = false
+        chimney = false,
+        signColor = null
       } = cfg;
 
       const groundY = PVO.getTerrainHeight(x, z);
@@ -2033,14 +2659,17 @@ window.PVO = window.PVO || {};
         col: new THREE.Color(tint)
       });
 
-      // Небольшой фундамент/цоколь
-      plinths.push({
+      // Фундамент / цоколь
+      archDetails.push({
         x, y: groundY - 0.8, z,
         w: w + 0.9, h: 2.2, d: d + 0.9, rot,
-        col: new THREE.Color(0x525760)
+        col: new THREE.Color(0x50565f)
       });
 
+      const cosR = Math.cos(rot);
+      const sinR = Math.sin(rot);
       let fullH = h;
+
       if (roof === 'hip') {
         const rCol = roofTint ? new THREE.Color(roofTint) : roofColors[Math.floor(randTown() * roofColors.length)];
         hipRoofs.push({
@@ -2051,9 +2680,9 @@ window.PVO = window.PVO || {};
         fullH += roofH;
 
         if (chimney) {
-          const ox = w * 0.24 * Math.cos(rot) - d * 0.16 * Math.sin(rot);
-          const oz = -w * 0.24 * Math.sin(rot) - d * 0.16 * Math.cos(rot);
-          chimneys.push({
+          const ox = w * 0.24 * cosR - d * 0.16 * sinR;
+          const oz = -w * 0.24 * sinR - d * 0.16 * cosR;
+          archDetails.push({
             x: x + ox, y: groundY + h + roofH * 0.62, z: z + oz,
             w: 0.95, h: roofH * 0.72 + 0.8, d: 0.95, rot,
             col: new THREE.Color(0x7d4c3e)
@@ -2067,103 +2696,254 @@ window.PVO = window.PVO || {};
           col: new THREE.Color(0xdbe2ea)
         });
         fullH += rH;
+
+        // Вентшахты / лифтовые надстройки на плоских крышах для живого силуэта
+        if (h >= 11) {
+          const phW = clamp(w * 0.26, 2.8, 7.2);
+          const phD = clamp(d * 0.26, 2.4, 5.8);
+          const phH = h > 30 ? 3.2 : 1.85;
+          const offX = (randTown() - 0.5) * w * 0.22;
+          const offZ = (randTown() - 0.5) * d * 0.22;
+          archDetails.push({
+            x: x + offX * cosR + offZ * sinR,
+            y: groundY + h + rH + phH * 0.5 - 0.1,
+            z: z - offX * sinR + offZ * cosR,
+            w: phW, h: phH, d: phD, rot,
+            col: new THREE.Color(h > 30 ? 0x67727e : 0x767d85)
+          });
+          // Второй компактный блок вентиляции
+          if (w >= 18) {
+            const hvacX = -offX * 0.8;
+            const hvacZ = -offZ * 0.7;
+            archDetails.push({
+              x: x + hvacX * cosR + hvacZ * sinR,
+              y: groundY + h + rH + 0.55,
+              z: z - hvacX * sinR + hvacZ * cosR,
+              w: 2.2, h: 1.1, d: 1.8, rot,
+              col: new THREE.Color(0x959ea8)
+            });
+          }
+        }
+      }
+
+      // 3D-козырьки и светящиеся вывески для магазинов, кафе и супермаркетов
+      if (type === 'shopFront' || type === 'shopCafe' || type === 'supermarket') {
+        const frontDist = d * 0.5 + 0.65;
+        const fx = x + frontDist * sinR;
+        const fz = z + frontDist * cosR;
+        const awningY = groundY + (type === 'supermarket' ? 4.4 : 3.6);
+        const aCol = type === 'shopCafe'
+          ? awningColors[1]
+          : (type === 'supermarket' ? awningColors[2] : awningColors[Math.floor(randTown() * awningColors.length)]);
+
+        shopAwnings.push({
+          x: fx, y: awningY, z: fz,
+          w: w * (type === 'supermarket' ? 0.65 : 0.86),
+          h: 0.28,
+          d: type === 'supermarket' ? 1.8 : 1.3,
+          rot,
+          col: aCol
+        });
+
+        // Светящаяся вывеска на фасаде или крыше супермаркета
+        const sCol = signColor
+          ? new THREE.Color(signColor)
+          : signColors[Math.floor(randTown() * signColors.length)];
+        if (type === 'supermarket') {
+          glowSigns.push({
+            x: x + (d * 0.42) * sinR,
+            y: groundY + h + 1.9,
+            z: z + (d * 0.42) * cosR,
+            w: w * 0.52, h: 1.8, d: 0.35, rot,
+            col: sCol
+          });
+        } else {
+          glowSigns.push({
+            x: x + (d * 0.5 + 0.14) * sinR,
+            y: groundY + 4.35,
+            z: z + (d * 0.5 + 0.14) * cosR,
+            w: w * 0.56, h: 0.68, d: 0.18, rot,
+            col: sCol
+          });
+        }
       }
 
       registerBuildingBounds(x, z, groundY, w * 0.5, d * 0.5, fullH, rot);
     }
 
-    // --- 1. ЗАГОРОДНЫЙ ПРИГОРОД (южный берег реки, до моста — создаёт плавный переход «за городом») ---
+    // --- 1. ЗАГОРОДНЫЙ ПРИГОРОД (южный берег реки) ---
     const outskirts = [
       { x: -34, z: -64, w: 10, h: 5.5, d: 8,  type: 'cottageWood',  rot:  0.18, roof: 'hip', roofH: 3.1, tint: 0xf0e4d2, chimney: true },
       { x: -52, z: -76, w: 11, h: 6.0, d: 9,  type: 'cottageBrick', rot: -0.14, roof: 'hip', roofH: 3.3, tint: 0xeedcd4, chimney: true },
       { x: -24, z: -84, w: 9,  h: 5.2, d: 8,  type: 'cottageWood',  rot:  0.08, roof: 'hip', roofH: 2.8, tint: 0xdbe6dc, chimney: true },
       { x: -72, z: -72, w: 10, h: 5.4, d: 8,  type: 'cottageBrick', rot:  0.26, roof: 'hip', roofH: 3.0, tint: 0xf5e8da, chimney: true },
+      { x: -94, z: -82, w: 11, h: 5.6, d: 9,  type: 'cottageWood',  rot: -0.10, roof: 'hip', roofH: 3.0, tint: 0xece4d4, chimney: true },
+      { x: -62, z: -96, w: 10, h: 5.2, d: 8,  type: 'cottageWood',  rot:  0.05, roof: 'hip', roofH: 2.9, tint: 0xe4e8dc, chimney: true },
       { x:  44, z: -62, w: 11, h: 5.8, d: 9,  type: 'cottageBrick', rot: -0.22, roof: 'hip', roofH: 3.2, tint: 0xf4e4d6, chimney: true },
       { x:  64, z: -76, w: 10, h: 5.4, d: 8,  type: 'cottageWood',  rot:  0.12, roof: 'hip', roofH: 2.9, tint: 0xe9dfc8, chimney: true },
-      { x:  38, z: -80, w: 9,  h: 5.0, d: 7,  type: 'cottageWood',  rot: -0.06, roof: 'hip', roofH: 2.7, tint: 0xf2ebe0, chimney: true },
-      { x:  86, z: -70, w: 12, h: 5.5, d: 9,  type: 'industrialMetal', rot: -0.18, roof: 'hip', roofH: 2.4, tint: 0xdce4ec }
+      { x:  38, z: -80, w: 9,  h: 5.8, d: 7,  type: 'shopCafe',     rot: -0.06, roof: 'hip', roofH: 2.7, tint: 0xf6eee2 },
+      { x:  86, z: -70, w: 12, h: 5.5, d: 9,  type: 'industrialMetal', rot: -0.18, roof: 'hip', roofH: 2.4, tint: 0xdce4ec },
+      { x: 108, z: -78, w: 10, h: 5.4, d: 8,  type: 'cottageBrick', rot:  0.14, roof: 'hip', roofH: 3.0, tint: 0xf0dfd4, chimney: true },
+      { x:  62, z: -56, w: 10, h: 5.2, d: 8,  type: 'cottageWood',  rot: -0.08, roof: 'hip', roofH: 2.8, tint: 0xe8e0cf, chimney: true }
     ];
     outskirts.forEach(addBuilding);
 
-    // --- 2. НАБЕРЕЖНАЯ И ПЕРВАЯ ЛИНИЯ ГОРОДКА (z = -178..-224) ---
+    // Кафе-павильон на Набережном променаде
+    addBuilding({ x: 124, z: -152, w: 13, h: 6.4, d: 8, type: 'shopCafe', rot: 0.04, roof: 'hip', roofH: 2.8, tint: 0xf8f1e5, signColor: 0xffe494 });
+
+    // --- 2. НАБЕРЕЖНАЯ И СТАРЫЙ ЦЕНТР (z = -176..-224) ---
     const row1 = [
-      // Западная набережная (уютные домики)
-      { x: -120, z: -184, w: 11, h: 6.2, d: 9,  type: 'cottageBrick', rot:  0.05, roof: 'hip', roofH: 3.2, tint: 0xf4e4d8, chimney: true },
-      { x: -100, z: -186, w: 10, h: 5.8, d: 9,  type: 'cottageWood',  rot: -0.04, roof: 'hip', roofH: 3.0, tint: 0xe8e2d2, chimney: true },
-      { x: -118, z: -208, w: 12, h: 6.5, d: 10, type: 'cottageWood',  rot:  0.08, roof: 'hip', roofH: 3.3, tint: 0xdde5e0, chimney: true },
-      { x:  -96, z: -212, w: 13, h: 8.5, d: 10, type: 'cottageBrick', rot: -0.03, roof: 'hip', roofH: 3.4, tint: 0xf0dcd0, chimney: true },
+      // Западная окраина (Col W2)
+      { x: -216, z: -184, w: 11, h: 6.2, d: 9,  type: 'cottageBrick', rot:  0.06, roof: 'hip', roofH: 3.1, tint: 0xf2e2d6, chimney: true },
+      { x: -196, z: -184, w: 10, h: 5.8, d: 9,  type: 'cottageWood',  rot: -0.05, roof: 'hip', roofH: 2.9, tint: 0xe8e3d6, chimney: true },
+      { x: -178, z: -186, w: 12, h: 7.4, d: 9,  type: 'shopCafe',     rot:  0.0,  roof: 'hip', roofH: 3.0, tint: 0xf6efe2 },
+      { x: -218, z: -212, w: 12, h: 6.5, d: 10, type: 'cottageWood',  rot:  0.04, roof: 'hip', roofH: 3.1, tint: 0xe4e8e2, chimney: true },
+      { x: -192, z: -214, w: 14, h: 8.2, d: 10, type: 'cottageBrick', rot:  0.0,  roof: 'hip', roofH: 3.3, tint: 0xf0ded2, chimney: true },
 
-      // Внутренний западный квартал (таунхаусы, магазины вдоль главной улицы)
-      { x: -58, z: -184, w: 14, h: 8.0,  d: 10, type: 'cottageBrick', rot: 0.0,  roof: 'hip', roofH: 3.4, tint: 0xf2e4d8, chimney: true },
-      { x: -36, z: -184, w: 15, h: 9.0,  d: 10, type: 'shopFront',    rot: 0.0,  roof: 'hip', roofH: 3.2, tint: 0xf8f3ea },
-      { x:  -6, z: -184, w: 14, h: 9.5,  d: 11, type: 'shopFront',    rot: 0.0,  roof: 'hip', roofH: 3.3, tint: 0xf2ece2 },
-      { x: -56, z: -214, w: 18, h: 12.5, d: 12, type: 'brickApt',     rot: 0.0,  roof: 'hip', roofH: 3.6, tint: 0xf0e0d0 },
+      // Западная набережная (Col W1)
+      { x: -144, z: -184, w: 12, h: 6.4, d: 9,  type: 'cottageBrick', rot:  0.04, roof: 'hip', roofH: 3.2, tint: 0xf4e4d8, chimney: true },
+      { x: -124, z: -184, w: 13, h: 8.4, d: 10, type: 'shopFront',    rot:  0.0,  roof: 'hip', roofH: 3.1, tint: 0xf6f0e6 },
+      { x: -100, z: -185, w: 11, h: 6.0, d: 9,  type: 'cottageWood',  rot: -0.04, roof: 'hip', roofH: 3.0, tint: 0xe8e2d2, chimney: true },
+      { x: -144, z: -212, w: 15, h: 11.5, d: 11, type: 'brickApt',    rot:  0.0,  roof: 'hip', roofH: 3.4, tint: 0xf0e0d0 },
+      { x: -118, z: -212, w: 13, h: 6.8, d: 10, type: 'cottageWood',  rot:  0.06, roof: 'hip', roofH: 3.3, tint: 0xdde5e0, chimney: true },
+      { x:  -94, z: -214, w: 14, h: 8.5, d: 10, type: 'cottageBrick', rot: -0.02, roof: 'hip', roofH: 3.4, tint: 0xf0dcd0, chimney: true },
 
-      // Внутренний восточный квартал (за центральной площадью)
-      { x:  32, z: -184, w: 14, h: 8.8,  d: 10, type: 'shopFront',    rot: 0.0,  roof: 'hip', roofH: 3.1, tint: 0xf6efe4 },
-      { x:  58, z: -184, w: 13, h: 7.5,  d: 10, type: 'cottageBrick', rot: 0.04, roof: 'hip', roofH: 3.2, tint: 0xeee0d2, chimney: true },
-      { x:  78, z: -186, w: 12, h: 6.8,  d: 9,  type: 'cottageWood',  rot: -0.05, roof: 'hip', roofH: 3.0, tint: 0xe6e4d8, chimney: true },
-      { x:  72, z: -212, w: 18, h: 11.5, d: 13, type: 'shopFront',    rot: Math.PI * 0.5, roof: 'flat', tint: 0xeee8dc },
+      // Внутренний западный квартал (Col C1, рядом с Ратушей)
+      { x: -58, z: -184, w: 14, h: 8.0,  d: 10, type: 'cottageBrick', rot: 0.0, roof: 'hip', roofH: 3.4, tint: 0xf2e4d8, chimney: true },
+      { x: -36, z: -184, w: 15, h: 9.0,  d: 10, type: 'shopFront',    rot: 0.0, roof: 'hip', roofH: 3.2, tint: 0xf8f3ea },
+      { x:  -8, z: -184, w: 15, h: 9.2,  d: 11, type: 'shopCafe',     rot: 0.0, roof: 'hip', roofH: 3.3, tint: 0xf5efe4 },
+      { x: -56, z: -214, w: 18, h: 12.5, d: 12, type: 'brickApt',     rot: 0.0, roof: 'hip', roofH: 3.6, tint: 0xf0e0d0 },
 
-      // Восточная окраина набережной
-      { x: 112, z: -184, w: 11, h: 6.2, d: 9,  type: 'cottageWood',  rot:  0.06, roof: 'hip', roofH: 3.0, tint: 0xebe2d0, chimney: true },
-      { x: 144, z: -186, w: 12, h: 6.5, d: 9,  type: 'cottageBrick', rot: -0.08, roof: 'hip', roofH: 3.2, tint: 0xf0dcd0, chimney: true },
-      { x: 118, z: -214, w: 15, h: 8.0, d: 11, type: 'cottageBrick', rot:  0.02, roof: 'hip', roofH: 3.1, tint: 0xe8ded4 },
-      { x: 152, z: -214, w: 20, h: 9.0, d: 14, type: 'industrialMetal', rot: 0.0, roof: 'hip', roofH: 2.8, tint: 0xd4dde6 }
+      // Внутренний восточный квартал (Col C2, у Центральной площади)
+      { x: 32, z: -184, w: 14, h: 8.6,  d: 10, type: 'shopCafe',     rot:  0.0,  roof: 'hip', roofH: 3.1, tint: 0xf6efe4 },
+      { x: 54, z: -184, w: 13, h: 8.4,  d: 10, type: 'shopFront',    rot:  0.0,  roof: 'hip', roofH: 3.1, tint: 0xf4eee4 },
+      { x: 78, z: -184, w: 12, h: 6.8,  d: 9,  type: 'cottageWood',  rot: -0.04, roof: 'hip', roofH: 3.0, tint: 0xe6e4d8, chimney: true },
+      { x: 80, z: -212, w: 12, h: 11.2, d: 20, type: 'shopFront',    rot:  0.0,  roof: 'flat', tint: 0xeee8dc },
+
+      // Восточный квартал набережной (Col E1, рядом с АЗС и водонапорной башней)
+      { x: 144, z: -184, w: 13, h: 8.2,  d: 10, type: 'shopFront',    rot:  0.0,  roof: 'hip', roofH: 3.0, tint: 0xf4eee4 },
+      { x: 164, z: -184, w: 12, h: 6.6,  d: 9,  type: 'cottageBrick', rot: -0.05, roof: 'hip', roofH: 3.1, tint: 0xf0dcd0, chimney: true },
+      { x: 114, z: -214, w: 14, h: 7.4,  d: 11, type: 'cottageWood',  rot:  0.0,  roof: 'hip', roofH: 3.1, tint: 0xebe2d0, chimney: true },
+      { x: 160, z: -214, w: 18, h: 12.0, d: 12, type: 'brickApt',     rot:  0.0,  roof: 'hip', roofH: 3.4, tint: 0xeee0d4 },
+
+      // Дальневосточная набережная (Col E2)
+      { x: 202, z: -184, w: 12, h: 6.2, d: 9,  type: 'cottageWood',     rot:  0.05, roof: 'hip', roofH: 3.0, tint: 0xebe2d0, chimney: true },
+      { x: 226, z: -186, w: 14, h: 6.8, d: 10, type: 'cottageBrick',    rot: -0.04, roof: 'hip', roofH: 3.2, tint: 0xf0dcd0, chimney: true },
+      { x: 204, z: -214, w: 18, h: 8.5, d: 13, type: 'industrialMetal', rot:  0.0,  roof: 'hip', roofH: 2.7, tint: 0xd6dfe8 },
+      { x: 234, z: -214, w: 18, h: 9.0, d: 13, type: 'industrialMetal', rot:  0.03, roof: 'hip', roofH: 2.8, tint: 0xcfd9e2 }
     ];
     row1.forEach(addBuilding);
 
-    // --- 3. СРЕДНИЙ КВАРТАЛ ГОРОДА: 4–5 этажные дома, ДК, магазины, промзона (z = -246..-292) ---
+    // --- 3. ТОРГОВЫЙ И ДЕЛОВОЙ ЦЕНТР, СУПЕРМАРКЕТ И ЦЕНТРАЛЬНЫЙ ПАРК (z = -244..-292) ---
     const row2 = [
-      // Западный массив
-      { x: -134, z: -254, w: 18, h: 15.0, d: 12, type: 'panelBlock', rot:  0.02, roof: 'flat', tint: 0xe6edf2 },
-      { x: -102, z: -256, w: 20, h: 16.5, d: 12, type: 'brickApt',   rot:  0.0,  roof: 'flat', tint: 0xf5e5d4 },
-      { x: -124, z: -282, w: 22, h: 17.5, d: 13, type: 'panelBlock', rot: -0.03, roof: 'flat', tint: 0xf0eadc },
-      { x:  -96, z: -284, w: 16, h: 14.0, d: 12, type: 'brickApt',   rot:  0.0,  roof: 'hip',  roofH: 3.4, tint: 0xecd8c8 },
+      // Западный квартал (Col W2)
+      { x: -218, z: -252, w: 18, h: 14.5, d: 12, type: 'brickApt',   rot: 0.0, roof: 'flat', tint: 0xf3e4d6 },
+      { x: -188, z: -252, w: 16, h: 8.8,  d: 11, type: 'shopCafe',   rot: 0.0, roof: 'hip',  roofH: 3.0, tint: 0xf6efe2 },
+      { x: -218, z: -282, w: 20, h: 16.5, d: 13, type: 'panelBlock', rot: 0.0, roof: 'flat', tint: 0xe6edf2 },
+      { x: -186, z: -282, w: 18, h: 15.0, d: 12, type: 'brickApt',   rot: 0.0, roof: 'flat', tint: 0xf0dfd0 },
 
-      // Центрально-западный квартал
-      { x: -54, z: -252, w: 22, h: 17.0, d: 13, type: 'brickApt',   rot: 0.0, roof: 'flat', tint: 0xf4e4d6 },
-      { x: -14, z: -250, w: 20, h: 11.5, d: 13, type: 'shopFront',  rot: 0.0, roof: 'flat', tint: 0xf8f3eb },
-      { x: -50, z: -282, w: 24, h: 19.0, d: 13, type: 'panelBlock', rot: 0.0, roof: 'flat', tint: 0xe4edf4 },
-      { x: -14, z: -280, w: 22, h: 18.0, d: 13, type: 'brickApt',   rot: 0.0, roof: 'flat', tint: 0xf2dfc8 },
+      // Col W1 (-156..-84) занят Центральным городским парком!
 
-      // Центрально-восточный квартал
-      { x:  36, z: -252, w: 22, h: 13.5, d: 14, type: 'civicStone', rot: 0.0, roof: 'hip',  roofH: 4.2, tint: 0xf8f2e6, roofTint: 0x3b5446 },
-      { x:  72, z: -252, w: 20, h: 16.5, d: 13, type: 'brickApt',   rot: 0.0, roof: 'flat', tint: 0xf0ded0 },
-      { x:  38, z: -282, w: 24, h: 19.5, d: 13, type: 'panelBlock', rot: 0.0, roof: 'flat', tint: 0xedf0e6 },
-      { x:  74, z: -282, w: 20, h: 18.0, d: 13, type: 'panelBlock', rot: 0.0, roof: 'flat', tint: 0xe4ecf2 },
+      // Центрально-западный квартал (Col C1): Супермаркет + большая парковка спереди
+      { x: -46, z: -280, w: 34, h: 9.2,  d: 16, type: 'supermarket', rot: 0.0, roof: 'flat', tint: 0xf6f9fc, signColor: 0xffe07d },
+      { x: -10, z: -252, w: 16, h: 10.5, d: 12, type: 'shopFront',   rot: 0.0, roof: 'flat', tint: 0xf8f3eb },
+      { x: -10, z: -280, w: 16, h: 17.5, d: 13, type: 'brickApt',    rot: 0.0, roof: 'flat', tint: 0xf2dfc8 },
 
-      // Восточная промзона / депо
-      { x: 124, z: -254, w: 24, h: 9.5,  d: 15, type: 'industrialMetal', rot: 0.0,  roof: 'hip', roofH: 3.0, tint: 0xd0dae2 },
-      { x: 158, z: -256, w: 22, h: 10.5, d: 16, type: 'industrialMetal', rot: -0.05, roof: 'hip', roofH: 3.2, tint: 0xdce2e8 },
-      { x: 132, z: -282, w: 26, h: 11.0, d: 14, type: 'industrialMetal', rot: 0.02, roof: 'flat', tint: 0xcbd5de }
+      // Центрально-восточный квартал (Col C2): Дом Культуры + парковка + жильё
+      { x: 38, z: -252, w: 22, h: 13.5, d: 14, type: 'civicStone', rot: 0.0, roof: 'hip', roofH: 4.2, tint: 0xf8f2e6, roofTint: 0x3b5446 },
+      { x: 38, z: -282, w: 24, h: 19.5, d: 13, type: 'panelBlock', rot: 0.0, roof: 'flat', tint: 0xedf0e6 },
+      { x: 74, z: -282, w: 20, h: 21.0, d: 13, type: 'modernApt',  rot: 0.0, roof: 'flat', tint: 0xf5f2ec },
+
+      // Восточный торговый квартал (Col E1)
+      { x: 154, z: -252, w: 20, h: 9.8,  d: 12, type: 'shopFront',  rot: 0.0, roof: 'flat', tint: 0xf6f0e6 },
+      { x: 120, z: -282, w: 22, h: 16.8, d: 13, type: 'brickApt',   rot: 0.0, roof: 'flat', tint: 0xf0ded0 },
+      { x: 156, z: -282, w: 22, h: 18.0, d: 13, type: 'panelBlock', rot: 0.0, roof: 'flat', tint: 0xe4ecf2 },
+
+      // Восточная промзона и логистический терминал (Col E2)
+      { x: 242, z: -254, w: 16, h: 10.2, d: 18, type: 'industrialMetal', rot:  0.0,  roof: 'hip',  roofH: 2.8, tint: 0xd0dae2 },
+      { x: 206, z: -282, w: 22, h: 10.5, d: 14, type: 'industrialMetal', rot:  0.0,  roof: 'hip',  roofH: 3.0, tint: 0xdce2e8 },
+      { x: 238, z: -282, w: 22, h: 11.2, d: 14, type: 'industrialMetal', rot: -0.02, roof: 'flat', tint: 0xcbd5de }
     ];
     row2.forEach(addBuilding);
 
-    // --- 4. СЕВЕРНЫЙ КВАРТАЛ И ГОРИЗОНТ ГОРОДА: современные многоэтажки (z = -316..-368) ---
+    // --- 4. ЖИЛЫЕ МИКРОРАЙОНЫ И БУЛЬВАРНЫЕ МАГАЗИНЫ (z = -312..-362) ---
+    const row3 = [
+      // Col W2
+      { x: -214, z: -320, w: 20, h: 20.5, d: 12, type: 'modernApt',  rot: 0.0, roof: 'flat', tint: 0xf4f0ea },
+      { x: -184, z: -320, w: 15, h: 9.0,  d: 11, type: 'shopFront',  rot: 0.0, roof: 'flat', tint: 0xf6f0e6 },
+      { x: -212, z: -352, w: 22, h: 18.5, d: 13, type: 'panelBlock', rot: 0.0, roof: 'flat', tint: 0xe6edf2 },
+      { x: -182, z: -352, w: 18, h: 16.5, d: 12, type: 'brickApt',   rot: 0.0, roof: 'flat', tint: 0xf2e2d2 },
+
+      // Col W1 (вокруг зелёного дворового сквера и парковки)
+      { x: -144, z: -320, w: 18, h: 18.0, d: 12, type: 'panelBlock', rot: 0.0, roof: 'flat', tint: 0xe5ecf2 },
+      { x: -102, z: -320, w: 20, h: 22.0, d: 12, type: 'modernApt',  rot: 0.0, roof: 'flat', tint: 0xf6f2ec },
+      { x: -144, z: -354, w: 20, h: 17.0, d: 12, type: 'brickApt',   rot: 0.0, roof: 'flat', tint: 0xefdcd0 },
+      { x: -100, z: -354, w: 22, h: 19.5, d: 12, type: 'panelBlock', rot: 0.0, roof: 'flat', tint: 0xebeae0 },
+
+      // Col C1
+      { x: -54, z: -320, w: 20, h: 23.0, d: 12, type: 'modernApt',   rot: 0.0, roof: 'flat', tint: 0xf4f0ea },
+      { x: -12, z: -320, w: 18, h: 9.6,  d: 12, type: 'supermarket', rot: 0.0, roof: 'flat', tint: 0xf5f8fb, signColor: 0x7ae2ff },
+      { x: -54, z: -354, w: 22, h: 18.5, d: 13, type: 'brickApt',    rot: 0.0, roof: 'flat', tint: 0xf2e1d2 },
+      { x: -14, z: -354, w: 22, h: 24.5, d: 13, type: 'modernApt',   rot: 0.0, roof: 'flat', tint: 0xf5f3ee },
+
+      // Col C2
+      { x: 34, z: -320, w: 18, h: 9.2,  d: 12, type: 'shopCafe',   rot: 0.0, roof: 'hip', roofH: 3.0, tint: 0xf7f0e4 },
+      { x: 72, z: -320, w: 20, h: 22.5, d: 12, type: 'modernApt',  rot: 0.0, roof: 'flat', tint: 0xf4f1ec },
+      { x: 36, z: -354, w: 22, h: 20.0, d: 13, type: 'panelBlock', rot: 0.0, roof: 'flat', tint: 0xe6edf4 },
+      { x: 72, z: -354, w: 20, h: 24.0, d: 13, type: 'modernApt',  rot: 0.0, roof: 'flat', tint: 0xf6f3ec },
+
+      // Col E1
+      { x: 114, z: -320, w: 16, h: 9.2,  d: 11, type: 'shopFront',  rot: 0.0, roof: 'flat', tint: 0xf6f0e6 },
+      { x: 160, z: -320, w: 18, h: 18.5, d: 12, type: 'panelBlock', rot: 0.0, roof: 'flat', tint: 0xe8eff4 },
+      { x: 120, z: -354, w: 22, h: 22.0, d: 13, type: 'modernApt',  rot: 0.0, roof: 'flat', tint: 0xf4f1ea },
+      { x: 158, z: -354, w: 22, h: 17.5, d: 13, type: 'brickApt',   rot: 0.0, roof: 'flat', tint: 0xefdcd0 },
+
+      // Col E2
+      { x: 206, z: -320, w: 22, h: 10.5, d: 13, type: 'industrialMetal', rot: 0.0, roof: 'hip', roofH: 2.9, tint: 0xd4dde6 },
+      { x: 236, z: -320, w: 18, h: 9.8,  d: 13, type: 'industrialMetal', rot: 0.0, roof: 'flat', tint: 0xcbd5de },
+      { x: 212, z: -354, w: 24, h: 11.5, d: 14, type: 'industrialMetal', rot: 0.0, roof: 'flat', tint: 0xd0dae2 }
+    ];
+    row3.forEach(addBuilding);
+
+    // --- 5. СЕВЕРНЫЙ ДЕЛОВОЙ РАЙОН И ВЫСОТНЫЙ ГОРИЗОНТ (z = -388..-460) ---
     const skyline = [
-      // Западное крыло
-      { x: -124, z: -322, w: 22, h: 24, d: 14, type: 'panelBlock', rot:  0.04, roof: 'flat', tint: 0xe5ecf2 },
-      { x:  -92, z: -332, w: 22, h: 36, d: 18, type: 'towerB',     rot:  0.06, roof: 'flat', tint: 0xf4eee6 },
-      { x:  -56, z: -324, w: 24, h: 32, d: 18, type: 'towerA',     rot:  0.02, roof: 'flat', tint: 0xebf2f8 },
-      { x:  -70, z: -358, w: 26, h: 48, d: 22, type: 'towerC',     rot:  0.08, roof: 'flat', tint: 0xe2eaf2 },
+      // Row 4
+      { x: -188, z: -394, w: 22, h: 22, d: 14, type: 'panelBlock', rot:  0.03, roof: 'flat', tint: 0xe5ecf2 },
+      { x: -186, z: -420, w: 20, h: 26, d: 14, type: 'modernApt',  rot: -0.02, roof: 'flat', tint: 0xf4f0ea },
+      { x: -140, z: -390, w: 22, h: 24, d: 14, type: 'panelBlock', rot:  0.02, roof: 'flat', tint: 0xe6edf4 },
+      { x: -102, z: -392, w: 22, h: 28, d: 16, type: 'modernApt',  rot:  0.04, roof: 'flat', tint: 0xf4efe8 },
+      { x: -132, z: -418, w: 24, h: 36, d: 16, type: 'towerB',     rot: -0.02, roof: 'flat', tint: 0xf4eee6 },
+      { x:  -96, z: -420, w: 22, h: 42, d: 16, type: 'towerA',     rot:  0.03, roof: 'flat', tint: 0xebf2f8 },
 
-      // Центральная группа (обрамляет главную улицу на горизонте)
-      { x: -20, z: -326, w: 22, h: 42, d: 19, type: 'towerB', rot:  0.0,  roof: 'flat', tint: 0xf6f0e6 },
-      { x: -34, z: -360, w: 26, h: 58, d: 22, type: 'towerA', rot:  0.05, roof: 'flat', tint: 0xeef4fa },
-      { x:  42, z: -326, w: 24, h: 44, d: 20, type: 'towerA', rot:  0.0,  roof: 'flat', tint: 0xeaf2f8 },
-      { x:  58, z: -360, w: 28, h: 64, d: 24, type: 'towerB', rot: -0.05, roof: 'flat', tint: 0xf5efe6 },
-      { x:  14, z: -368, w: 24, h: 52, d: 20, type: 'towerC', rot:  0.0,  roof: 'flat', tint: 0xe4ecf4 },
+      { x: -54, z: -390, w: 22, h: 34, d: 16, type: 'towerA', rot: 0.02, roof: 'flat', tint: 0xeef4fa },
+      { x: -52, z: -418, w: 24, h: 52, d: 18, type: 'towerC', rot: 0.04, roof: 'flat', tint: 0xe4ecf4 },
+      { x: -14, z: -416, w: 24, h: 48, d: 18, type: 'towerB', rot: 0.0,  roof: 'flat', tint: 0xf6f0e6 },
 
-      // Восточное крыло (плавный спуск к лесистым холмам)
-      { x:  88, z: -324, w: 22, h: 34, d: 18, type: 'towerC',     rot: -0.04, roof: 'flat', tint: 0xe6edf4 },
-      { x: 106, z: -354, w: 24, h: 46, d: 20, type: 'towerA',     rot: -0.08, roof: 'flat', tint: 0xeef4fa },
-      { x: 128, z: -324, w: 22, h: 25, d: 14, type: 'panelBlock', rot: -0.04, roof: 'flat', tint: 0xedeae2 },
-      { x: 152, z: -342, w: 20, h: 30, d: 16, type: 'towerB',     rot: -0.10, roof: 'flat', tint: 0xf0eae0 }
+      { x:  32, z: -390, w: 18, h: 11, d: 14, type: 'shopFront', rot:  0.0,  roof: 'flat', tint: 0xf6f0e6 },
+      { x:  78, z: -392, w: 18, h: 38, d: 15, type: 'towerC',    rot: -0.03, roof: 'flat', tint: 0xe6edf4 },
+      { x:  38, z: -418, w: 24, h: 54, d: 18, type: 'towerA',    rot:  0.0,  roof: 'flat', tint: 0xeaf2f8 },
+      { x:  74, z: -418, w: 24, h: 46, d: 18, type: 'towerB',    rot: -0.04, roof: 'flat', tint: 0xf5efe6 },
+
+      { x: 118, z: -390, w: 22, h: 28, d: 15, type: 'modernApt',  rot: -0.02, roof: 'flat', tint: 0xf4f0ea },
+      { x: 156, z: -392, w: 22, h: 24, d: 15, type: 'panelBlock', rot: -0.04, roof: 'flat', tint: 0xedeae2 },
+      { x: 122, z: -418, w: 24, h: 42, d: 17, type: 'towerA',     rot: -0.03, roof: 'flat', tint: 0xeef4fa },
+      { x: 160, z: -418, w: 22, h: 34, d: 16, type: 'towerC',     rot: -0.05, roof: 'flat', tint: 0xe4ecf4 },
+      { x: 200, z: -394, w: 22, h: 13, d: 14, type: 'industrialMetal', rot: -0.04, roof: 'flat', tint: 0xd0dae2 },
+      { x: 200, z: -420, w: 22, h: 22, d: 14, type: 'panelBlock',      rot: -0.03, roof: 'flat', tint: 0xe6edf2 },
+
+      // Row 5: Дальний высотный силуэт за Окружной улицей
+      { x: -126, z: -454, w: 22, h: 32, d: 16, type: 'modernApt', rot:  0.04, roof: 'flat', tint: 0xf2eee6 },
+      { x:  -92, z: -456, w: 24, h: 48, d: 18, type: 'towerC',    rot:  0.05, roof: 'flat', tint: 0xe4ecf4 },
+      { x:  -46, z: -456, w: 26, h: 64, d: 20, type: 'towerA',    rot:  0.03, roof: 'flat', tint: 0xeef4fa },
+      { x:  -12, z: -458, w: 24, h: 58, d: 20, type: 'towerB',    rot:  0.0,  roof: 'flat', tint: 0xf6f0e6 },
+      { x:   38, z: -458, w: 28, h: 70, d: 22, type: 'towerB',    rot:  0.0,  roof: 'flat', tint: 0xf5efe6 },
+      { x:   76, z: -456, w: 26, h: 56, d: 20, type: 'towerC',    rot: -0.04, roof: 'flat', tint: 0xe6edf4 },
+      { x:  118, z: -456, w: 24, h: 46, d: 18, type: 'towerA',    rot: -0.06, roof: 'flat', tint: 0xeef4fa },
+      { x:  154, z: -454, w: 22, h: 30, d: 16, type: 'modernApt', rot: -0.05, roof: 'flat', tint: 0xf0ece4 }
     ];
     skyline.forEach(addBuilding);
 
-    // Сборка всех стен по типам в InstancedMesh (1 draw call на тип текстуры)
+    // Сборка стен по типам в InstancedMesh (1 draw call на тип)
     const unitBox = new THREE.BoxGeometry(1, 1, 1);
     const dummy = new THREE.Object3D();
 
@@ -2174,8 +2954,8 @@ window.PVO = window.PVO || {};
       const mat = new THREE.MeshStandardMaterial({
         map: wTex[type],
         color: 0xffffff,
-        roughness: isGlass ? 0.56 : 0.86,
-        metalness: isGlass ? 0.22 : (type === 'industrialMetal' ? 0.35 : 0.05)
+        roughness: isGlass ? 0.54 : (type === 'supermarket' ? 0.65 : 0.86),
+        metalness: isGlass ? 0.24 : (type === 'industrialMetal' ? 0.35 : 0.06)
       });
       const inst = new THREE.InstancedMesh(unitBox, mat, items.length);
       items.forEach((b, i) => {
@@ -2191,7 +2971,7 @@ window.PVO = window.PVO || {};
       scene.add(inst);
     });
 
-    // Сборка скатных крыш (1 draw call)
+    // Скатные крыши (1 draw call)
     if (hipRoofs.length) {
       const hipGeo = createHipRoofGeometry();
       const hipMat = addSnowDust(new THREE.MeshStandardMaterial({
@@ -2214,7 +2994,7 @@ window.PVO = window.PVO || {};
       scene.add(inst);
     }
 
-    // Сборка плоских крыш (1 draw call)
+    // Плоские крыши (1 draw call)
     if (flatRoofs.length) {
       const flatMat = addSnowDust(new THREE.MeshStandardMaterial({
         map: wTex.highriseRoofTex,
@@ -2236,7 +3016,6 @@ window.PVO = window.PVO || {};
       scene.add(inst);
     }
 
-    // Цоколи и дымоходы (2 draw calls)
     function addBoxBatch(list, mat) {
       if (!list.length) return;
       const inst = new THREE.InstancedMesh(unitBox, mat, list.length);
@@ -2253,15 +3032,21 @@ window.PVO = window.PVO || {};
       scene.add(inst);
     }
 
-    addBoxBatch(plinths, addSnowDust(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.92 }), 0.55, 0.45, 0.25));
-    addBoxBatch(chimneys, addSnowDust(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.88 }), 0.70, 0.45, 0.6));
+    // Цоколи, дымоходы и надстройки крыш (1 draw call)
+    addBoxBatch(archDetails, addSnowDust(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.90 }), 0.60, 0.44, 0.30));
+    // Козырьки магазинов (1 draw call)
+    addBoxBatch(shopAwnings, addSnowDust(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.74, metalness: 0.10 }), 0.65, 0.42, 0.75));
+    // Светящиеся вывески (1 draw call, без динамического освещения)
+    addBoxBatch(glowSigns, new THREE.MeshBasicMaterial({ color: 0xffffff }));
 
-    // --- 5. ЗНАКОВЫЕ ОРИЕНТИРЫ ГОРОДКА ---
+    // Знаковые ориентиры города, парки и АЗС
     createTownLandmarks(scene, wTex);
   }
 
   function createTownLandmarks(scene, wTex) {
-    // A. Ратуша с часовой башней у главного перекрёстка (-16, -214)
+    const unitBox = new THREE.BoxGeometry(1, 1, 1);
+
+    // A. Ратуша с часовой башней (-16, -214)
     {
       const tx = -16, tz = -214;
       const gy = PVO.getTerrainHeight(tx, tz);
@@ -2271,7 +3056,7 @@ window.PVO = window.PVO || {};
       const stoneMat = new THREE.MeshStandardMaterial({ map: wTex.civicStone, roughness: 0.84, metalness: 0.05 });
       const spireMat = addSnowDust(new THREE.MeshStandardMaterial({ color: 0x344c44, roughness: 0.62, metalness: 0.35 }), 0.62, 0.36, 0.35);
 
-      const structure = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), stoneMat, 2);
+      const structure = new THREE.InstancedMesh(unitBox, stoneMat, 2);
       const structureTransform = new THREE.Object3D();
       [
         { position: [0, 5.0, 0], scale: [20, 12.5, 13] },
@@ -2290,7 +3075,6 @@ window.PVO = window.PVO || {};
       hallRoof.position.y = 11.2;
       grp.add(hallRoof);
 
-      // Светящиеся циферблаты на 4 стороны башни
       const clockMat = new THREE.MeshBasicMaterial({ map: wTex.clockFaceTex });
       const clockGeo = new THREE.PlaneGeometry(3.4, 3.4);
       const clockFaces = new THREE.InstancedMesh(clockGeo, clockMat, 4);
@@ -2323,14 +3107,6 @@ window.PVO = window.PVO || {};
       const sx = 38, sz = -212;
       const gy = PVO.getTerrainHeight(sx, sz);
 
-      const plaza = new THREE.Mesh(
-        new THREE.BoxGeometry(30, 0.7, 24),
-        addSnowDust(new THREE.MeshStandardMaterial({ color: 0x8e949c, roughness: 0.90 }), 0.52, 0.45, 0.20)
-      );
-      plaza.position.set(sx, gy - 0.12, sz);
-      scene.add(plaza);
-
-      // Городская ёлка
       const treeGrp = new THREE.Group();
       treeGrp.position.set(sx, gy + 0.15, sz);
       const needles = addSnowDust(new THREE.MeshLambertMaterial({
@@ -2347,7 +3123,6 @@ window.PVO = window.PVO || {};
       star.position.y = 17.8;
       treeGrp.add(star);
 
-      // Золотые светящиеся кольца гирлянд вокруг городской ёлки (дёшево и заметно издалека)
       const ringMat = new THREE.MeshBasicMaterial({ color: 0xffd16e });
       [4.5, 7.6, 10.6, 13.4].forEach((ry, idx) => {
         const rad = 3.4 - idx * 0.72;
@@ -2357,12 +3132,60 @@ window.PVO = window.PVO || {};
         treeGrp.add(ring);
       });
       scene.add(treeGrp);
-
     }
 
-    // C. Старая водонапорная башня на восточной окраине (126, -194)
+    // C. Городская АЗС (114, -184) — навес, колонки, мини-маркет, ценовая стела
     {
-      const wx = 126, wz = -194;
+      const gx = 114, gz = -184;
+      const gy = PVO.getTerrainHeight(gx, gz);
+      const grp = new THREE.Group();
+      grp.position.set(gx, gy, gz);
+
+      const canopyParts = [
+        // Крыша навеса
+        { geo: new THREE.BoxGeometry(12.6, 0.85, 7.2).translate(0, 4.9, 1.5), color: 0xe6ecf2 },
+        // Яркая фирменная полоса по периметру навеса
+        { geo: new THREE.BoxGeometry(12.8, 0.36, 7.4).translate(0, 4.75, 1.5), color: 0x1d7a58 },
+        // 4 опоры навеса
+        { geo: new THREE.BoxGeometry(0.55, 5.0, 0.55).translate(-4.2, 2.4, -0.5), color: 0xd8dfe6 },
+        { geo: new THREE.BoxGeometry(0.55, 5.0, 0.55).translate( 4.2, 2.4, -0.5), color: 0xd8dfe6 },
+        { geo: new THREE.BoxGeometry(0.55, 5.0, 0.55).translate(-4.2, 2.4,  3.5), color: 0xd8dfe6 },
+        { geo: new THREE.BoxGeometry(0.55, 5.0, 0.55).translate( 4.2, 2.4,  3.5), color: 0xd8dfe6 },
+        // 2 топливные колонки на островках
+        { geo: new THREE.BoxGeometry(1.1, 1.65, 0.65).translate(-2.4, 0.85, 1.5), color: 0xd84638 },
+        { geo: new THREE.BoxGeometry(1.1, 1.65, 0.65).translate( 2.4, 0.85, 1.5), color: 0xd84638 },
+        // Ценовая стела АЗС у дороги
+        { geo: new THREE.BoxGeometry(1.6, 6.2, 0.45).translate(-7.2, 3.1, 4.2), color: 0x22384a }
+      ];
+      const canopyMesh = new THREE.Mesh(
+        mergeColoredGeos(canopyParts),
+        addSnowDust(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.68, metalness: 0.18 }), 0.62, 0.44, 0.45)
+      );
+      grp.add(canopyMesh);
+
+      // Мини-маркет при АЗС
+      const mart = new THREE.Mesh(
+        new THREE.BoxGeometry(11.0, 3.9, 4.6),
+        new THREE.MeshStandardMaterial({ map: wTex.supermarket, roughness: 0.75 })
+      );
+      mart.position.set(0, 1.9, -4.4);
+      grp.add(mart);
+
+      // Светящееся табло цен на стеле
+      const priceBoard = new THREE.Mesh(
+        new THREE.BoxGeometry(1.3, 2.6, 0.52),
+        new THREE.MeshBasicMaterial({ color: 0x7effb2 })
+      );
+      priceBoard.position.set(-7.2, 4.2, 4.2);
+      grp.add(priceBoard);
+
+      scene.add(grp);
+      registerBuildingBounds(gx, gz - 4.4, gy - 0.5, 5.7, 2.5, 4.2, 0, 9.5);
+    }
+
+    // D. Водонапорная башня (136, -210)
+    {
+      const wx = 136, wz = -210;
       const gy = PVO.getTerrainHeight(wx, wz);
       const grp = new THREE.Group();
       grp.position.set(wx, gy, wz);
@@ -2387,77 +3210,609 @@ window.PVO = window.PVO || {};
       registerBuildingBounds(wx, wz, gy - 1.5, 4.2, 4.2, 25.0, 0);
     }
 
-    // D. Пригородная автобусная остановка и знак въезда перед мостом (20.2, -74)
+    // E. Беседка в Набережном парке (76, -151) — 1 объединённый меш
     {
-      const bx = 19.6, bz = -74.0;
-      const gy = PVO.getTerrainHeight(bx, bz);
-      const grp = new THREE.Group();
-      grp.position.set(bx, gy, bz);
-
-      const metalMat = addSnowDust(new THREE.MeshStandardMaterial({ color: 0x3b5870, roughness: 0.65, metalness: 0.4 }), 0.68, 0.40, 0.7);
-      const backWall = new THREE.Mesh(new THREE.BoxGeometry(0.18, 2.5, 4.6), metalMat);
-      backWall.position.set(1.1, 1.25, 0);
-      grp.add(backWall);
-
-      const roof = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.18, 5.0), metalMat);
-      roof.position.set(0.2, 2.55, 0);
-      grp.add(roof);
-
-      const bench = new THREE.Mesh(
-        new THREE.BoxGeometry(0.55, 0.14, 3.6),
-        new THREE.MeshStandardMaterial({ color: 0x7a5638, roughness: 0.9 })
+      const gx = 76, gz = -151;
+      const gy = PVO.getTerrainHeight(gx, gz);
+      const parts = [
+        { geo: new THREE.CylinderGeometry(3.4, 3.6, 0.45, 8).translate(0, 0.22, 0), color: 0x8b9096 },
+        { geo: new THREE.ConeGeometry(3.8, 2.2, 8).translate(0, 4.4, 0), color: 0x3b5848 }
+      ];
+      for (let i = 0; i < 6; i++) {
+        const a = (i / 6) * tau;
+        parts.push({
+          geo: new THREE.CylinderGeometry(0.11, 0.13, 3.2, 6).translate(Math.cos(a) * 2.8, 1.9, Math.sin(a) * 2.8),
+          color: 0xe8e4dc
+        });
+      }
+      const gazebo = new THREE.Mesh(
+        mergeColoredGeos(parts),
+        addSnowDust(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.80 }), 0.70, 0.34, 0.5)
       );
-      bench.position.set(0.6, 0.55, 0);
-      grp.add(bench);
-
-      // Въездной указатель рядом с остановкой
-      const signX = bx - 1.6;
-      const signZ = bz - 3.5;
-      const signBaseY = PVO.getTerrainHeight(signX, signZ) - gy;
-      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 3.1, 6), metalMat);
-      post.position.set(-1.6, signBaseY + 1.55, -3.5);
-      grp.add(post);
-
-      const signBoard = new THREE.Mesh(
-        new THREE.BoxGeometry(1.9, 0.72, 0.08),
-        new THREE.MeshStandardMaterial({ color: 0xe8edf2, roughness: 0.6 })
-      );
-      signBoard.position.set(-1.6, signBaseY + 2.75, -3.5);
-      grp.add(signBoard);
-
-      scene.add(grp);
-      registerBuildingBounds(
-        bx, bz, gy - 0.2, 2.8, 4.7,
-        Math.max(3.5, signBaseY + 3.4), 0, 5.5
-      );
+      gazebo.position.set(gx, gy, gz);
+      scene.add(gazebo);
+      registerBuildingBounds(gx, gz, gy - 0.5, 3.5, 3.5, 5.5, 0, 5.0);
     }
 
-    // E. Телевышка / радиомачта на восточной окраине (192, -242)
+    // F. Центральный памятник / зимний фонтан в Городском парке (-120, -268) — 1 меш
     {
-      const tx = 192, tz = -242;
+      const px = -120, pz = -268;
+      const gy = PVO.getTerrainHeight(px, pz);
+      const parts = [
+        { geo: new THREE.CylinderGeometry(4.2, 4.5, 0.65, 12).translate(0, 0.32, 0), color: 0x7d848c },
+        { geo: new THREE.CylinderGeometry(3.5, 3.5, 0.25, 12).translate(0, 0.60, 0), color: 0xbfd6e8 },
+        { geo: new THREE.CylinderGeometry(1.1, 1.45, 1.6, 8).translate(0, 1.35, 0), color: 0x9aa0a8 },
+        { geo: new THREE.BoxGeometry(1.2, 3.8, 1.2).translate(0, 3.9, 0), color: 0xc2bcb0 },
+        { geo: new THREE.OctahedronGeometry(0.75, 0).translate(0, 6.4, 0), color: 0x3b6355 }
+      ];
+      const monument = new THREE.Mesh(
+        mergeColoredGeos(parts),
+        addSnowDust(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.82, metalness: 0.14 }), 0.65, 0.40, 0.45)
+      );
+      monument.position.set(px, gy, pz);
+      scene.add(monument);
+      registerBuildingBounds(px, pz, gy - 0.5, 4.4, 4.4, 7.2, 0, 5.5);
+    }
+
+    // G. Автобусные остановки (пригородная + городская на Центральном проспекте) — 1 InstancedMesh
+    {
+      const stopParts = [
+        { geo: new THREE.BoxGeometry(0.18, 2.5, 4.6).translate(1.1, 1.25, 0), color: 0x3b5870 },
+        { geo: new THREE.BoxGeometry(2.4, 0.18, 5.0).translate(0.2, 2.55, 0), color: 0x3b5870 },
+        { geo: new THREE.BoxGeometry(0.55, 0.14, 3.6).translate(0.6, 0.55, 0), color: 0x7a5638 },
+        { geo: new THREE.CylinderGeometry(0.06, 0.06, 3.1, 6).translate(-1.2, 1.55, -2.7), color: 0x455a6c },
+        { geo: new THREE.BoxGeometry(1.4, 0.62, 0.08).translate(-1.2, 2.75, -2.7), color: 0xe8edf2 }
+      ];
+      const stopGeo = mergeColoredGeos(stopParts);
+      const stopMat = addSnowDust(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.72, metalness: 0.30 }), 0.68, 0.40, 0.7);
+      function stopFacingRoad(x, z) {
+        let roadX = mainRoadX(z);
+        let roadZ = z;
+        let nearestDistance = Math.abs(roadX - x);
+
+        TOWN_STREETS.forEach((street) => {
+          let candidateX;
+          let candidateZ;
+          if (street.axis === 'x' && x >= street.from && x <= street.to) {
+            candidateX = x;
+            candidateZ = street.fixed;
+          } else if (street.axis === 'z' && z >= street.from && z <= street.to) {
+            candidateX = street.fixed;
+            candidateZ = z;
+          } else {
+            return;
+          }
+
+          const distance = Math.hypot(candidateX - x, candidateZ - z);
+          if (distance < nearestDistance) {
+            nearestDistance = distance;
+            roadX = candidateX;
+            roadZ = candidateZ;
+          }
+        });
+
+        const towardRoadX = roadX - x;
+        const towardRoadZ = roadZ - z;
+        return Math.atan2(towardRoadZ, -towardRoadX);
+      }
+
+      function registerStopPartBounds(
+        stop, groundY, rotation, localX, localY, localZ, halfWidth, halfDepth, height
+      ) {
+        const cos = Math.cos(rotation);
+        const sin = Math.sin(rotation);
+        const worldX = stop.x + localX * cos + localZ * sin;
+        const worldZ = stop.z - localX * sin + localZ * cos;
+        const clearance = Math.hypot(halfWidth, halfDepth) + 0.15;
+        registerBuildingBounds(
+          worldX, worldZ, groundY + localY - height * 0.5,
+          halfWidth, halfDepth, height, rotation, clearance
+        );
+      }
+
+      const stops = [
+        { x:  19.4, z: -206.0 },
+        { x: -34.0, z: -228.5 }
+      ];
+      const inst = new THREE.InstancedMesh(stopGeo, stopMat, stops.length);
+      const dummy = new THREE.Object3D();
+      stops.forEach((s, i) => {
+        const gy = PVO.getTerrainHeight(s.x, s.z);
+        const ry = stopFacingRoad(s.x, s.z);
+        dummy.position.set(s.x, gy, s.z);
+        dummy.rotation.set(0, ry, 0);
+        dummy.scale.set(1, 1, 1);
+        dummy.updateMatrix();
+        inst.setMatrixAt(i, dummy.matrix);
+        registerStopPartBounds(s, gy, ry, 1.1, 1.25, 0, 0.09, 2.3, 2.5);
+        registerStopPartBounds(s, gy, ry, 0.2, 2.55, 0, 1.2, 2.5, 0.18);
+        registerStopPartBounds(s, gy, ry, 0.6, 0.55, 0, 0.275, 1.8, 0.14);
+        registerStopPartBounds(s, gy, ry, -1.2, 1.55, -2.7, 0.07, 0.07, 3.1);
+        registerStopPartBounds(s, gy, ry, -1.2, 2.75, -2.7, 0.7, 0.04, 0.62);
+      });
+      inst.instanceMatrix.needsUpdate = true;
+      scene.add(inst);
+
+      const giftX = 19.6;
+      const giftZ = -74.0;
+      const giftGroup = new THREE.Group();
+      const giftWrapMaterial = new THREE.MeshStandardMaterial({
+        color: 0xb3262d, roughness: 0.48, metalness: 0.06
+      });
+      const giftRibbonMaterial = new THREE.MeshStandardMaterial({
+        color: 0xe6be4c, roughness: 0.32, metalness: 0.48
+      });
+      const giftMeshes = [
+        new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.72, 0.78), giftWrapMaterial),
+        new THREE.Mesh(new THREE.BoxGeometry(0.98, 0.16, 0.86), giftWrapMaterial),
+        new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.9, 0.88), giftRibbonMaterial),
+        new THREE.Mesh(new THREE.BoxGeometry(0.96, 0.9, 0.14), giftRibbonMaterial),
+        new THREE.Mesh(new THREE.TorusGeometry(0.105, 0.03, 6, 12), giftRibbonMaterial),
+        new THREE.Mesh(new THREE.TorusGeometry(0.105, 0.03, 6, 12), giftRibbonMaterial),
+        new THREE.Mesh(new THREE.SphereGeometry(0.075, 8, 6), giftRibbonMaterial)
+      ];
+      giftMeshes[0].position.y = 0.36;
+      giftMeshes[1].position.y = 0.78;
+      giftMeshes[2].position.y = 0.43;
+      giftMeshes[3].position.y = 0.43;
+      giftMeshes[4].position.set(-0.105, 0.92, 0);
+      giftMeshes[4].rotation.z = -0.42;
+      giftMeshes[5].position.set(0.105, 0.92, 0);
+      giftMeshes[5].rotation.z = 0.42;
+      giftMeshes[6].position.y = 0.93;
+      giftMeshes.forEach(mesh => {
+        mesh.castShadow = true;
+        mesh.receiveShadow = true;
+        giftGroup.add(mesh);
+      });
+      const giftGroundY = PVO.getTerrainSurfaceHeight(giftX, giftZ);
+      giftGroup.position.set(giftX, giftGroundY, giftZ);
+      giftGroup.visible = !(PVO.profile && PVO.profile.spawnGiftClaimed);
+      scene.add(giftGroup);
+      PVO.spawnGift = {
+        group: giftGroup,
+        position: new THREE.Vector3(giftX, giftGroundY, giftZ),
+        id: 'spawnGift',
+        rewardType: 'fixed',
+        reward: 3000
+      };
+    }
+
+    // H. Телевышка / радиомачта на восточной окраине (262, -246)
+    {
+      const tx = 262, tz = -246;
       const ty = PVO.getTerrainHeight(tx, tz);
       const towerGroup = new THREE.Group();
       towerGroup.position.set(tx, ty, tz);
 
       const towerMat = new THREE.MeshStandardMaterial({ color: 0x5c6064, roughness: 0.6, metalness: 0.7 });
-      const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.92, 42, 4), towerMat);
-      mast.position.y = 21;
+      const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.96, 48, 4), towerMat);
+      mast.position.y = 24;
       towerGroup.add(mast);
 
       const beacon = new THREE.Mesh(
-        new THREE.SphereGeometry(0.52, 8, 8),
+        new THREE.SphereGeometry(0.56, 8, 8),
         new THREE.MeshBasicMaterial({ color: 0xff2a1a })
       );
-      beacon.position.y = 42.5;
+      beacon.position.y = 48.5;
       towerGroup.add(beacon);
       scene.add(towerGroup);
-      registerBuildingBounds(tx, tz, ty - 1.5, 1.1, 1.1, 44.5, 0, 6);
+      registerBuildingBounds(tx, tz, ty - 1.5, 1.2, 1.2, 50.0, 0, 6);
     }
   }
 
   // ------------------------------------------------------------------
-  // ОГНЕВАЯ ПОЗИЦИЯ НА ХОЛМЕ ЗА ГОРОДОМ
+  // ПРИПАРКОВАННЫЕ И ДВИЖУЩИЕСЯ АВТОМОБИЛИ (до 8 draw calls на весь город)
   // ------------------------------------------------------------------
+  function createParkedVehicles(scene) {
+    const low = PVO.isTouchDevice || getQuality() === 'low';
+
+    const vehicleModels = PVO.createCityVehicleModels();
+    const carPalette = vehicleModels.carPalette;
+    const vanPalette = vehicleModels.vanPalette;
+
+    const cars = [];
+    const vans = [];
+    const trafficVehicles = [];
+
+    function pushCar(x, z, rot, isSUV = false) {
+      if (randTown() < (low ? 0.62 : 0.36)) return;
+      const jitterRot = rot + (randTown() - 0.5) * 0.11;
+      const sx = isSUV ? 1.05 : (0.94 + randTown() * 0.10);
+      const sy = isSUV ? 1.18 : (0.94 + randTown() * 0.12);
+      const sz = isSUV ? 1.06 : (0.94 + randTown() * 0.12);
+      const gy = PVO.getTerrainHeight(x, z) + 0.065;
+      cars.push({
+        x, y: gy, z, rot: jitterRot, sx, sy, sz,
+        col: new THREE.Color(carPalette[Math.floor(randTown() * carPalette.length)])
+      });
+      registerBuildingBounds(x, z, gy, 0.96 * sx, 2.15 * sz, 1.55 * sy, jitterRot, 2.6);
+    }
+
+    function pushVan(x, z, rot) {
+      if (randTown() < (low ? 0.58 : 0.34)) return;
+      const jitterRot = rot + (randTown() - 0.5) * 0.08;
+      const gy = PVO.getTerrainHeight(x, z) + 0.065;
+      vans.push({
+        x, y: gy, z, rot: jitterRot,
+        col: new THREE.Color(vanPalette[Math.floor(randTown() * vanPalette.length)])
+      });
+      registerBuildingBounds(x, z, gy, 1.12, 2.65, 2.45, jitterRot, 3.2);
+    }
+
+    function setTrafficCarPose(vehicle) {
+      const route = vehicle.route;
+      const direction = vehicle.direction;
+      // Cars face local +Z, so their right-hand side changes sign by road axis.
+      const laneOffset = direction * 0.86;
+      if (route.axis === 'x') {
+        vehicle.car.x = vehicle.position;
+        vehicle.car.z = route.fixed + laneOffset;
+        vehicle.car.rot = direction > 0 ? Math.PI * 0.5 : -Math.PI * 0.5;
+      } else {
+        vehicle.car.x = route.fixed - laneOffset;
+        vehicle.car.z = vehicle.position;
+        vehicle.car.rot = direction > 0 ? 0 : Math.PI;
+      }
+      vehicle.car.y = PVO.getTerrainHeight(vehicle.car.x, vehicle.car.z) +
+        getRoadSurfaceOffset(vehicle.car.x, vehicle.car.z) + 0.065;
+    }
+
+    function createCityTraffic() {
+      const routes = [
+        { axis: 'x', fixed: -234, start: -214, end: 226, count: low ? 3 : 5 },
+        { axis: 'x', fixed: -302, start: -205, end: 218, count: low ? 2 : 4 },
+        { axis: 'x', fixed: -168, start: -200, end: 220, count: low ? 2 : 3 },
+        { axis: 'z', fixed: 96, start: -420, end: -182, count: low ? 2 : 3 },
+        { axis: 'z', fixed: -76, start: -420, end: -182, count: low ? 1 : 2 }
+      ];
+
+      routes.forEach((route) => {
+        const roadPadding = 3;
+        if (route.axis === 'x') {
+          townBounds.minX = Math.min(townBounds.minX, Math.min(route.start, route.end) - roadPadding);
+          townBounds.maxX = Math.max(townBounds.maxX, Math.max(route.start, route.end) + roadPadding);
+          townBounds.minZ = Math.min(townBounds.minZ, route.fixed - roadPadding);
+          townBounds.maxZ = Math.max(townBounds.maxZ, route.fixed + roadPadding);
+        } else {
+          townBounds.minX = Math.min(townBounds.minX, route.fixed - roadPadding);
+          townBounds.maxX = Math.max(townBounds.maxX, route.fixed + roadPadding);
+          townBounds.minZ = Math.min(townBounds.minZ, Math.min(route.start, route.end) - roadPadding);
+          townBounds.maxZ = Math.max(townBounds.maxZ, Math.max(route.start, route.end) + roadPadding);
+        }
+
+        for (let i = 0; i < route.count; i++) {
+          const car = {
+            x: 0, y: 0, z: 0, rot: 0,
+            sx: 0.94 + randTown() * 0.10,
+            sy: 0.96 + randTown() * 0.12,
+            sz: 0.95 + randTown() * 0.10,
+            col: new THREE.Color(carPalette[Math.floor(randTown() * carPalette.length)])
+          };
+          const vehicle = {
+            car,
+            route,
+            position: THREE.MathUtils.lerp(route.start, route.end, (i + 0.5) / route.count),
+            direction: i % 5 === 4 ? -1 : 1,
+            speed: 1.8 + randTown() * 2.2,
+            desiredSpeed: 3.4 + randTown() * 2.0,
+            pauseTimer: 0,
+            pauseIn: 10 + randTown() * 28,
+            turnTimer: 0,
+            instanceIndex: cars.length
+          };
+          setTrafficCarPose(vehicle);
+          cars.push(car);
+          vehicle.hitbox = registerBuildingBounds(
+            car.x, car.z, car.y,
+            0.96 * car.sx, 2.15 * car.sz, 1.55 * car.sy, car.rot, 2.6
+          );
+          trafficVehicles.push(vehicle);
+        }
+      });
+    }
+
+    function fillRowX(xs, z, rot, skipChance = 0.14) {
+      xs.forEach((x) => {
+        if (randTown() < skipChance) return;
+        const flip = randTown() < 0.35 ? Math.PI : 0;
+        pushCar(x, z, rot + flip, randTown() < 0.34);
+      });
+    }
+
+    function fillColZ(x, zs, rot, skipChance = 0.14) {
+      zs.forEach((z) => {
+        if (randTown() < skipChance) return;
+        const flip = randTown() < 0.35 ? Math.PI : 0;
+        pushCar(x, z, rot + flip, randTown() < 0.34);
+      });
+    }
+
+    // 1. Парковка набережного парка (44, -156)
+    fillRowX([38, 42, 46, 50], -156, 0, 0.10);
+
+    // 2. Парковка у Центральной площади (63, -210)
+    fillColZ(59.5, [-217, -212.5, -208, -203.5], Math.PI * 0.5, 0.12);
+    fillColZ(66.5, [-217, -212.5, -208, -203.5], -Math.PI * 0.5, 0.15);
+
+    // 3. Большая парковка супермаркета (-46, -254)
+    fillRowX([-59, -55, -51, -47, -43, -39, -35, -31], -247.5, Math.PI, 0.10);
+    fillRowX([-55, -51, -47, -43, -39, -35, -31], -260.5, 0, 0.12);
+    pushVan(-60.5, -260.5, 0);
+
+    // 4. Парковка у Дома Культуры (72, -254)
+    fillRowX([63.5, 68, 72.5, 77, 81], -249.5, Math.PI, 0.15);
+    fillRowX([63.5, 68, 72.5, 77, 81], -258.5, 0, 0.18);
+
+    // 5. Парковка у восточных магазинов (122, -254)
+    fillRowX([113.5, 118, 122.5, 127, 131], -249.5, Math.PI, 0.15);
+    fillRowX([113.5, 118, 122.5, 127, 131], -258.5, 0, 0.20);
+
+    // 6. Восточный логистический терминал (212, -254) — фургоны и рабочие авто
+    [201, 206.5, 212, 217.5, 223].forEach((vx) => pushVan(vx, -248, Math.PI));
+    fillRowX([203, 208, 214, 220], -260.5, 0, 0.12);
+
+    // 7. Дворовые парковки жилых кварталов (Row 3)
+    fillRowX([-128, -123.5, -119, -114.5, -110], -333.5, Math.PI, 0.20);
+    fillRowX([-128, -123.5, -119, -114.5, -110], -342.5, 0, 0.22);
+
+    fillRowX([-51, -46.5, -42, -37.5], -334, Math.PI, 0.18);
+    fillRowX([-51, -46.5, -42, -37.5], -342, 0, 0.20);
+
+    fillRowX([51, 55.5, 60, 64.5], -334, Math.PI, 0.18);
+    fillRowX([51, 55.5, 60, 64.5], -342, 0, 0.20);
+
+    fillRowX([129.5, 133.5, 137.5, 141.5], -322, 0, 0.12);
+
+    // 8. Бизнес-парковки северного делового района (Row 4)
+    fillRowX([-32, -27.5, -23, -18.5, -14], -383.5, Math.PI, 0.15);
+    fillRowX([-32, -27.5, -23, -18.5, -14], -392.5, 0, 0.18);
+
+    fillRowX([47, 51.5, 56, 60.5], -383.5, Math.PI, 0.15);
+    fillRowX([47, 51.5, 56, 60.5], -392.5, 0, 0.18);
+
+    // 9. Машины на заправке под навесом АЗС (114, -184)
+    pushCar(111.5, -182.5, Math.PI * 0.5, false);
+    pushCar(116.5, -182.5, Math.PI * 0.5, true);
+
+    createCityTraffic();
+
+    const dummy = new THREE.Object3D();
+    let carInstances = null;
+
+    if (cars.length) {
+      const bodyGeo = vehicleModels.car.body;
+      const cabinGeo = vehicleModels.car.cabin;
+      const wheelsGeo = vehicleModels.car.wheels;
+      const trimGeo = vehicleModels.car.trim;
+
+      const bodyMat = addSnowDust(new THREE.MeshStandardMaterial({
+        color: 0xffffff, roughness: 0.36, metalness: 0.45
+      }), 0.52, 0.56, 1.1);
+      const cabinMat = new THREE.MeshStandardMaterial({
+        color: 0x1d2d3d, roughness: 0.16, metalness: 0.72
+      });
+      const wheelsMat = new THREE.MeshStandardMaterial({
+        vertexColors: true, roughness: 0.80, metalness: 0.18
+      });
+      const trimMat = new THREE.MeshStandardMaterial({
+        vertexColors: true, roughness: 0.42, metalness: 0.22
+      });
+
+      const bodyInst = new THREE.InstancedMesh(bodyGeo, bodyMat, cars.length);
+      const cabinInst = new THREE.InstancedMesh(cabinGeo, cabinMat, cars.length);
+      const wheelsInst = new THREE.InstancedMesh(wheelsGeo, wheelsMat, cars.length);
+      const trimInst = new THREE.InstancedMesh(trimGeo, trimMat, cars.length);
+      carInstances = { body: bodyInst, cabin: cabinInst, wheels: wheelsInst, trim: trimInst };
+      Object.keys(carInstances).forEach((key) => {
+        carInstances[key].frustumCulled = false;
+      });
+
+      cars.forEach((c, i) => {
+        dummy.position.set(c.x, c.y, c.z);
+        dummy.rotation.set(0, c.rot, 0);
+        dummy.scale.set(c.sx, c.sy, c.sz);
+        dummy.updateMatrix();
+        bodyInst.setMatrixAt(i, dummy.matrix);
+        bodyInst.setColorAt(i, c.col);
+        cabinInst.setMatrixAt(i, dummy.matrix);
+        wheelsInst.setMatrixAt(i, dummy.matrix);
+        trimInst.setMatrixAt(i, dummy.matrix);
+      });
+      bodyInst.instanceMatrix.needsUpdate = true;
+      if (bodyInst.instanceColor) bodyInst.instanceColor.needsUpdate = true;
+      cabinInst.instanceMatrix.needsUpdate = true;
+      wheelsInst.instanceMatrix.needsUpdate = true;
+      trimInst.instanceMatrix.needsUpdate = true;
+
+      scene.add(bodyInst, cabinInst, wheelsInst, trimInst);
+    }
+
+    PVO.updateCityTraffic = function (dt) {
+      if (!trafficVehicles.length || !carInstances) return;
+      const step = Math.min(Math.max(dt, 0), 0.05);
+      if (!step) return;
+
+      trafficVehicles.forEach((vehicle) => {
+        let targetSpeed = vehicle.desiredSpeed;
+        if (vehicle.turnTimer > 0) {
+          vehicle.turnTimer = Math.max(0, vehicle.turnTimer - step);
+          targetSpeed = 0;
+        } else if (vehicle.pauseTimer > 0) {
+          vehicle.pauseTimer = Math.max(0, vehicle.pauseTimer - step);
+          targetSpeed = 0;
+        } else {
+          vehicle.pauseIn -= step;
+          if (vehicle.pauseIn <= 0) {
+            vehicle.pauseTimer = 4 + Math.random() * 3;
+            vehicle.pauseIn = 25 + Math.random() * 35;
+            targetSpeed = 0;
+          }
+        }
+
+        trafficVehicles.forEach((leader) => {
+          if (leader === vehicle || leader.route !== vehicle.route ||
+              leader.direction !== vehicle.direction) return;
+          const gap = (leader.position - vehicle.position) * vehicle.direction;
+          if (gap > 0 && gap < 8) {
+            targetSpeed = Math.min(targetSpeed, Math.max(0, (gap - 4.9) * 1.25));
+          }
+        });
+
+        const acceleration = targetSpeed < vehicle.speed ? 5.2 : 1.5;
+        vehicle.speed += THREE.MathUtils.clamp(
+          targetSpeed - vehicle.speed,
+          -acceleration * step,
+          acceleration * step
+        );
+        vehicle.position += vehicle.direction * vehicle.speed * step;
+        if (vehicle.position >= vehicle.route.end) {
+          vehicle.position = vehicle.route.end;
+          vehicle.speed = 0;
+          vehicle.direction = -1;
+          vehicle.turnTimer = 1.2 + Math.random() * 0.8;
+        } else if (vehicle.position <= vehicle.route.start) {
+          vehicle.position = vehicle.route.start;
+          vehicle.speed = 0;
+          vehicle.direction = 1;
+          vehicle.turnTimer = 1.2 + Math.random() * 0.8;
+        }
+
+        setTrafficCarPose(vehicle);
+        const car = vehicle.car;
+        updateBuildingHitboxBounds(
+          vehicle.hitbox, car.x, car.z, car.y,
+          0.96 * car.sx, 2.15 * car.sz, 1.55 * car.sy, car.rot
+        );
+        dummy.position.set(car.x, car.y, car.z);
+        dummy.rotation.set(0, car.rot, 0);
+        dummy.scale.set(car.sx, car.sy, car.sz);
+        dummy.updateMatrix();
+        carInstances.body.setMatrixAt(vehicle.instanceIndex, dummy.matrix);
+        carInstances.cabin.setMatrixAt(vehicle.instanceIndex, dummy.matrix);
+        carInstances.wheels.setMatrixAt(vehicle.instanceIndex, dummy.matrix);
+        carInstances.trim.setMatrixAt(vehicle.instanceIndex, dummy.matrix);
+      });
+
+      carInstances.body.instanceMatrix.needsUpdate = true;
+      carInstances.cabin.instanceMatrix.needsUpdate = true;
+      carInstances.wheels.instanceMatrix.needsUpdate = true;
+      carInstances.trim.instanceMatrix.needsUpdate = true;
+    };
+
+    if (vans.length) {
+      const vanBodyGeo = vehicleModels.van.body;
+      const vanCabinGeo = vehicleModels.van.cabin;
+      const vanWheelsGeo = vehicleModels.van.wheels;
+      const vanTrimGeo = vehicleModels.van.trim;
+
+      const vanBodyMat = addSnowDust(new THREE.MeshStandardMaterial({
+        vertexColors: true, roughness: 0.52, metalness: 0.25
+      }), 0.56, 0.54, 0.9);
+      const vanCabinMat = new THREE.MeshStandardMaterial({
+        vertexColors: true, roughness: 0.25, metalness: 0.55
+      });
+      const vanWheelsMat = new THREE.MeshStandardMaterial({
+        vertexColors: true, roughness: 0.82, metalness: 0.18
+      });
+      const vanTrimMat = new THREE.MeshStandardMaterial({
+        vertexColors: true, roughness: 0.58, metalness: 0.26
+      });
+
+      const vanBodyInst = new THREE.InstancedMesh(vanBodyGeo, vanBodyMat, vans.length);
+      const vanCabinInst = new THREE.InstancedMesh(vanCabinGeo, vanCabinMat, vans.length);
+      const vanWheelsInst = new THREE.InstancedMesh(vanWheelsGeo, vanWheelsMat, vans.length);
+      const vanTrimInst = new THREE.InstancedMesh(vanTrimGeo, vanTrimMat, vans.length);
+
+      vans.forEach((van, index) => {
+        dummy.position.set(van.x, van.y, van.z);
+        dummy.rotation.set(0, van.rot, 0);
+        dummy.scale.set(1, 1, 1);
+        dummy.updateMatrix();
+        vanBodyInst.setMatrixAt(index, dummy.matrix);
+        vanBodyInst.setColorAt(index, van.col);
+        vanCabinInst.setMatrixAt(index, dummy.matrix);
+        vanWheelsInst.setMatrixAt(index, dummy.matrix);
+        vanTrimInst.setMatrixAt(index, dummy.matrix);
+      });
+
+      vanBodyInst.instanceMatrix.needsUpdate = true;
+      if (vanBodyInst.instanceColor) vanBodyInst.instanceColor.needsUpdate = true;
+      vanCabinInst.instanceMatrix.needsUpdate = true;
+      vanWheelsInst.instanceMatrix.needsUpdate = true;
+      vanTrimInst.instanceMatrix.needsUpdate = true;
+      scene.add(vanBodyInst, vanCabinInst, vanWheelsInst, vanTrimInst);
+    }
+  }
+
+  function createCityProps(scene) {
+    const low = PVO.isTouchDevice || getQuality() === 'low';
+    const candidates = [];
+
+    TOWN_STREETS.forEach((street, streetIndex) => {
+      const start = street.from;
+      const end = street.to;
+      const length = end - start;
+      const sampleCount = Math.max(2, Math.floor(length / 88));
+      for (let sample = 1; sample < sampleCount; sample++) {
+        const along = start + length * sample / sampleCount;
+        const side = (sample + streetIndex) % 2 === 0 ? -1 : 1;
+        const offset = street.hw + 2.8;
+        const x = street.axis === 'x' ? along : street.fixed + side * offset;
+        const z = street.axis === 'x' ? street.fixed + side * offset : along;
+        if (isInParkingLot(x, z, 2.4) || !isClearOfHighrises(x, z, 1.4)) continue;
+        candidates.push({
+          x,
+          z,
+          rot: street.axis === 'x'
+            ? (side > 0 ? 0 : Math.PI)
+            : (side > 0 ? Math.PI * 0.5 : -Math.PI * 0.5)
+        });
+      }
+    });
+
+    const maxLamps = low ? 16 : 32;
+    const lampCount = Math.min(maxLamps, candidates.length);
+    if (!lampCount) return;
+    const lamps = Array.from({ length: lampCount }, (_, index) =>
+      candidates[Math.floor((index + 0.5) * candidates.length / lampCount)]
+    );
+
+    const lampGeo = mergeColoredGeos([
+      { geo: new THREE.CylinderGeometry(0.08, 0.12, 5.8, 6).translate(0, 2.9, 0), color: 0x53616b },
+      { geo: new THREE.CylinderGeometry(0.18, 0.22, 0.24, 8).translate(0, 0.12, 0), color: 0x3e4951 },
+      { geo: new THREE.BoxGeometry(0.08, 0.08, 1.25).translate(0, 5.62, -0.46), color: 0x53616b },
+      { geo: new THREE.BoxGeometry(0.68, 0.16, 0.42).translate(0, 5.55, -1.02), color: 0x37434c }
+    ]);
+    const lampMaterial = new THREE.MeshStandardMaterial({
+      vertexColors: true, roughness: 0.76, metalness: 0.36
+    });
+    const lightMaterial = new THREE.MeshBasicMaterial({ color: 0xffe1ae });
+    const lampInstances = new THREE.InstancedMesh(lampGeo, lampMaterial, lampCount);
+    const lightGeo = new THREE.BoxGeometry(0.44, 0.045, 0.22).translate(0, 5.455, -1.02);
+    const lightInstances = new THREE.InstancedMesh(lightGeo, lightMaterial, lampCount);
+    const transform = new THREE.Object3D();
+
+    lamps.forEach((lamp, index) => {
+      const groundY = PVO.getTerrainSurfaceHeight(lamp.x, lamp.z);
+      transform.position.set(lamp.x, groundY, lamp.z);
+      transform.rotation.set(0, lamp.rot, 0);
+      transform.scale.set(1, 1, 1);
+      transform.updateMatrix();
+      lampInstances.setMatrixAt(index, transform.matrix);
+      lightInstances.setMatrixAt(index, transform.matrix);
+      registerBuildingBounds(lamp.x, lamp.z, groundY, 0.16, 0.16, 6.0, lamp.rot, 0.9);
+    });
+
+    lampInstances.instanceMatrix.needsUpdate = true;
+    lightInstances.instanceMatrix.needsUpdate = true;
+    lampInstances.castShadow = false;
+    lampInstances.receiveShadow = false;
+    lightInstances.castShadow = false;
+    lightInstances.receiveShadow = false;
+    scene.add(lampInstances, lightInstances);
+  }
+
   function createFiringPosition(scene, wTex, textures) {
     const bagMat = addSnowDust(new THREE.MeshStandardMaterial({
       map: wTex.burlapDiff,
@@ -2629,6 +3984,7 @@ window.PVO = window.PVO || {};
       const a = rand() * tau;
       const x = Math.cos(a) * r, z = Math.sin(a) * r;
 
+      if (isNearCityGiftPickup(x, z, 2.4)) continue;
       if (getRoadDistance(x, z) < 4.5) continue;
       if (isInRiver(x, z, 3.5)) continue;
       if (!isClearOfHighrises(x, z, 2.5)) continue;
@@ -2669,6 +4025,7 @@ window.PVO = window.PVO || {};
       const r = 19 + Math.pow(rand(), 1.32) * 215;
       const a = rand() * tau;
       const x = Math.cos(a) * r, z = Math.sin(a) * r;
+      if (isNearCityGiftPickup(x, z, 4.0)) continue;
       if (getRoadDistance(x, z) < 5.5) continue;
       if (isInRiver(x, z, 3.0)) continue;
       if (!isClearOfHighrises(x, z, 3.5)) continue;
@@ -2729,6 +4086,7 @@ window.PVO = window.PVO || {};
     }), 0.70, 0.38, 0.48);
 
     function stone(x, z, r) {
+      if (isNearCityGiftPickup(x, z, 5.5)) return;
       if (Math.hypot(x, z) < 6 || getRoadDistance(x, z) < 5.0) return;
       if (isInRiver(x, z, -1.5)) return; // разрешаем отдельные валуны прямо у кромки берега
       if (!isClearOfHighrises(x, z, 3.5)) return;
@@ -2811,6 +4169,7 @@ window.PVO = window.PVO || {};
     function placeTree(x, z, r, forcePine) {
       const key = Math.floor(x / 6) + ',' + Math.floor(z / 6);
       if (occupied.has(key)) return;
+      if (isNearCityGiftPickup(x, z, 5.5)) return;
       if (getRoadDistance(x, z) < 7.2) return;
       if (isInRiver(x, z, 5.2)) return;
       if (!isClearOfHighrises(x, z, 5.5)) return;
@@ -2892,6 +4251,114 @@ window.PVO = window.PVO || {};
     });
     geo.center();
     return geo;
+  }
+
+  function createCityGiftPickup(scene, gift) {
+    const scale = gift.scale;
+    const bodyWidth = 0.82 * scale;
+    const bodyDepth = 0.72 * scale;
+    const bodyHeight = 0.64 * scale;
+    const lidHeight = 0.14 * scale;
+    const top = bodyHeight + lidHeight;
+    const ribbonColor = gift.palette.ribbon;
+    const parts = [
+      {
+        geo: new THREE.BoxGeometry(bodyWidth, bodyHeight, bodyDepth)
+          .translate(0, bodyHeight * 0.5, 0),
+        color: gift.palette.box
+      },
+      {
+        geo: new THREE.BoxGeometry(bodyWidth * 1.08, lidHeight, bodyDepth * 1.08)
+          .translate(0, bodyHeight + lidHeight * 0.5, 0),
+        color: gift.palette.lid
+      },
+      {
+        geo: new THREE.BoxGeometry(bodyWidth * 0.16, top, bodyDepth * 1.1)
+          .translate(0, top * 0.5, 0),
+        color: ribbonColor
+      },
+      {
+        geo: new THREE.BoxGeometry(bodyWidth * 1.1, top, bodyDepth * 0.16)
+          .translate(0, top * 0.5, 0),
+        color: ribbonColor
+      }
+    ];
+
+    [-1, 1].forEach(direction => {
+      const loop = new THREE.TorusGeometry(0.11 * scale, 0.032 * scale, 6, 12);
+      loop.rotateZ(direction * 0.48);
+      loop.translate(direction * 0.09 * scale, top + 0.075 * scale, 0);
+      parts.push({ geo: loop, color: ribbonColor });
+    });
+
+    const bowKnot = new THREE.SphereGeometry(0.065 * scale, 8, 6);
+    bowKnot.translate(0, top + 0.075 * scale, 0);
+    parts.push({ geo: bowKnot, color: gift.palette.lid });
+
+    const group = new THREE.Group();
+    const pickup = new THREE.Mesh(
+      mergeColoredGeos(parts),
+      new THREE.MeshStandardMaterial({
+        vertexColors: true,
+        roughness: 0.62,
+        metalness: 0.04
+      })
+    );
+    pickup.castShadow = true;
+    pickup.receiveShadow = true;
+    group.add(pickup);
+
+    const groundY = PVO.getTerrainSurfaceHeight(gift.x, gift.z);
+    group.position.set(gift.x, groundY + 0.045, gift.z);
+    group.name = gift.id;
+    group.userData.giftId = gift.id;
+    scene.add(group);
+    return {
+      id: gift.id,
+      claimKey: gift.id,
+      rewardType: gift.rewardType,
+      reward: gift.reward,
+      interactionRadius: gift.id === 'cityGift10' ? 2.8 : 4.5,
+      position: new THREE.Vector3(gift.x, groundY, gift.z),
+      group
+    };
+  }
+
+  function createCityGiftPickups(scene) {
+    const gifts = [
+      { id: 'cityGift02', x: 44, z: -156, scale: 1.1, rewardType: 'random', palette: { box: 0xc13e35, lid: 0xe7bd60, ribbon: 0xf6e1a3 } },
+      { id: 'cityGift03', x: -46, z: -254, scale: 1.12, rewardType: 'random', palette: { box: 0x275f99, lid: 0x70a8d7, ribbon: 0xe8edf4 } },
+      { id: 'cityGift04', x: 72, z: -254, scale: 1.08, rewardType: 'random', palette: { box: 0x287a53, lid: 0x68ad73, ribbon: 0xf0c767 } },
+      { id: 'cityGift05', x: 212, z: -254, scale: 1.14, rewardType: 'random', palette: { box: 0xc16e28, lid: 0xe1a444, ribbon: 0x3e75a6 } },
+      { id: 'cityGift06', x: -120, z: -338, scale: 1.1, rewardType: 'random', palette: { box: 0x733d8e, lid: 0x9b68b2, ribbon: 0xf0d46f } },
+      { id: 'cityGift07', x: -44, z: -338, scale: 1.12, rewardType: 'random', palette: { box: 0xb43869, lid: 0xdf6e84, ribbon: 0xf1e6e8 } },
+      { id: 'cityGift08', x: 58, z: -338, scale: 1.08, rewardType: 'random', palette: { box: 0x208185, lid: 0x51b4ad, ribbon: 0xf2c66b } },
+      { id: 'cityGift09', x: 136, z: -322, scale: 1.12, rewardType: 'random', palette: { box: 0x9e3432, lid: 0xd45b43, ribbon: 0xe9d9a1 } },
+      { id: 'cityGift10', x: -151, z: -290, scale: 0.48, rewardType: 'fixed', reward: 15000, palette: { box: 0x49394a, lid: 0x735a70, ribbon: 0xd6b85f } }
+    ];
+
+    PVO.cityGifts = gifts.map(gift => {
+      const pickup = createCityGiftPickup(scene, gift);
+      const owned = PVO.profile && PVO.profile.owned;
+      pickup.group.visible = !(owned && owned[pickup.claimKey] === true);
+      return pickup;
+    });
+  }
+
+  function isNearCityGiftPickup(x, z, clearance) {
+    const clearanceSquared = clearance * clearance;
+    const pickups = PVO.cityGifts || [];
+    for (let i = 0; i < pickups.length; i++) {
+      const gift = pickups[i];
+      const dx = x - gift.position.x;
+      const dz = z - gift.position.z;
+      if (dx * dx + dz * dz < clearanceSquared) return true;
+    }
+
+    if (!PVO.spawnGift) return false;
+    const dx = x - PVO.spawnGift.position.x;
+    const dz = z - PVO.spawnGift.position.z;
+    return dx * dx + dz * dz < clearanceSquared;
   }
 
   function createNewYearDecor(scene, wTex) {
@@ -3235,4 +4702,5 @@ window.PVO = window.PVO || {};
     snow.frustumCulled = false;
     scene.add(snow);
   }
+
 })(window.PVO);

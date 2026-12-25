@@ -5,8 +5,9 @@ window.PVO = window.PVO || {};
 
   const weapons = [
     { id: 'machinegun', nameKey: 'weaponMachinegunName', descriptionKey: 'weaponMachinegunDescription', price: 0 },
-    { id: 'machinegun2', nameKey: 'weaponMachinegun2Name', descriptionKey: 'weaponMachinegun2Description', price: PVO.ZU23_WEAPON_PRICE },
-    { id: 'zrk2m', nameKey: 'weaponZrkName', descriptionKey: 'weaponZrkDescription', price: PVO.ZRK_WEAPON_PRICE }
+    { id: 'browning', nameKey: 'weaponBrowningName', descriptionKey: 'weaponBrowningDescription', price: PVO.BROWNING_M2_PRICE },
+    { id: 'zrk2m', nameKey: 'weaponZrkName', descriptionKey: 'weaponZrkDescription', price: PVO.ZRK_WEAPON_PRICE },
+    { id: 'machinegun2', nameKey: 'weaponMachinegun2Name', descriptionKey: 'weaponMachinegun2Description', price: PVO.ZU23_WEAPON_PRICE }
   ];
 
   PVO.profile.ownedWeapons = Array.isArray(PVO.profile.ownedWeapons)
@@ -19,11 +20,38 @@ window.PVO = window.PVO || {};
   }
 
   PVO.getSelectedWeaponId = function () {
-    return PVO.profile.ownedWeapons.includes(PVO.profile.selectedWeapon)
-      ? PVO.profile.selectedWeapon
+    if (PVO.isDriveOnlyVehicle()) return 'none';
+    const weapon = weapons.find(item =>
+      item.id === PVO.profile.selectedWeapon && PVO.profile.ownedWeapons.includes(item.id)
+    );
+    return weapon && (!weapon.vehicleId || weapon.vehicleId === PVO.profile.selectedVehicle)
+      ? weapon.id
       : 'machinegun';
   };
+  PVO.isWeaponCompatible = function (weaponId, vehicleId) {
+    if (PVO.isDriveOnlyVehicle(vehicleId)) return false;
+    const weapon = weapons.find(item => item.id === weaponId);
+    return !!weapon && (!weapon.vehicleId || weapon.vehicleId === (vehicleId || PVO.profile.selectedVehicle));
+  };
+  if (!PVO.isDriveOnlyVehicle() && !PVO.isWeaponCompatible(PVO.profile.selectedWeapon)) {
+    PVO.profile.selectedWeapon = 'machinegun';
+  }
+  if (PVO.profile.selectedWeapon === 's60') {
+    PVO.profile.selectedAmmoType = '57x348sr';
+  } else if (PVO.profile.selectedAmmoType === '57x348sr') {
+    PVO.profile.selectedAmmoType = PVO.FREE_MISSION_AMMO.id;
+  }
+  PVO.isS60Selected = function () {
+    return PVO.getSelectedWeaponId() === 's60';
+  };
+  PVO.getAmmunitionForSelectedWeapon = function () {
+    const s60Selected = PVO.isS60Selected();
+    return PVO.AMMUNITION.filter(ammo =>
+      (ammo.id === '57x348sr') === s60Selected
+    );
+  };
   PVO.isZRKSelected = function () {
+    if (PVO.isDriveOnlyVehicle()) return false;
     return PVO.getSelectedWeaponId() === 'zrk2m' ||
       (PVO.profile.selectedVehicle === 'strela10' &&
         PVO.profile.ownedVehicles.includes('strela10'));
@@ -55,26 +83,34 @@ window.PVO = window.PVO || {};
     },
 
     move(offset) {
-      if (PVO.profile.selectedVehicle === 'strela10') return;
+      if (PVO.profile.selectedVehicle === 'strela10' || PVO.isDriveOnlyVehicle()) return;
       this.selectedIndex = (this.selectedIndex + offset + weapons.length) % weapons.length;
       this.render();
     },
 
     selectCurrent() {
-      if (PVO.profile.selectedVehicle === 'strela10' ||
+      if (PVO.profile.selectedVehicle === 'strela10' || PVO.isDriveOnlyVehicle() ||
           (PVO.state && PVO.state.missionStarted)) return;
       const weapon = weapons[this.selectedIndex];
+      if (!PVO.isWeaponCompatible(weapon.id)) return;
       const owned = PVO.profile.ownedWeapons.includes(weapon.id);
       if (!owned && PVO.profile.dollars < weapon.price) return;
       if (!owned) {
         PVO.profile.dollars -= weapon.price;
         PVO.profile.ownedWeapons.push(weapon.id);
       }
+      const previousWeaponId = PVO.getSelectedWeaponId();
       PVO.profile.selectedWeapon = weapon.id;
+      if (weapon.id === 's60') PVO.profile.selectedAmmoType = '57x348sr';
+      else if (previousWeaponId === 's60' || PVO.profile.selectedAmmoType === '57x348sr') {
+        PVO.profile.selectedAmmoType = PVO.FREE_MISSION_AMMO.id;
+      }
       PVO.saveProfile('urgent');
       PVO.updateMoneyUI();
       if (PVO.resetMissionForWeaponChange) PVO.resetMissionForWeaponChange();
-      if (PVO.applySelectedVehicle) PVO.applySelectedVehicle(true);
+      if (PVO.applySelectedVehicle && PVO.profile.selectedVehicle !== 'kraz6322') {
+        PVO.applySelectedVehicle(true);
+      }
       this.render();
     },
 
@@ -82,9 +118,29 @@ window.PVO = window.PVO || {};
       const elements = this.elements;
       if (!elements.name) return;
       const integratedVehicle = PVO.profile.selectedVehicle === 'strela10';
-      elements.previous.hidden = integratedVehicle;
-      elements.next.hidden = integratedVehicle;
-      elements.counter.hidden = integratedVehicle;
+      const driveOnly = PVO.isDriveOnlyVehicle();
+      elements.previous.hidden = integratedVehicle || driveOnly;
+      elements.next.hidden = integratedVehicle || driveOnly;
+      elements.counter.hidden = integratedVehicle || driveOnly;
+      if (driveOnly) {
+        const vehicle = PVO.VEHICLES.find(item => item.id === PVO.profile.selectedVehicle);
+        const language = PVO.profile.settings.language;
+        elements.name.textContent = vehicle.name[language] || vehicle.name.ru;
+        elements.description.textContent = vehicle.description[language] || vehicle.description.ru;
+        elements.price.textContent = PVO.t('vehicleDriveOnly');
+        elements.counter.textContent = '';
+        const icon = document.createElement('i');
+        icon.className = 'fa-solid fa-car';
+        icon.setAttribute('aria-hidden', 'true');
+        const label = document.createElement('span');
+        label.textContent = PVO.t('vehicleDriveOnly');
+        elements.action.replaceChildren(icon, label);
+        elements.action.disabled = true;
+        if (PVO.setMenuShowcaseVehicle) {
+          PVO.setMenuShowcaseVehicle(PVO.profile.selectedVehicle, 'none');
+        }
+        return;
+      }
       if (integratedVehicle) {
         elements.name.textContent = PVO.t('weaponStrelaBuiltInName');
         elements.description.textContent = PVO.t('weaponStrelaBuiltInDescription');
@@ -107,6 +163,7 @@ window.PVO = window.PVO || {};
       const owned = PVO.profile.ownedWeapons.includes(weapon.id);
       const selected = PVO.getSelectedWeaponId() === weapon.id;
       const missionActive = !!(PVO.state && PVO.state.missionStarted);
+      const compatible = PVO.isWeaponCompatible(weapon.id);
 
       elements.name.textContent = PVO.t(weapon.nameKey);
       elements.description.textContent = PVO.t(weapon.descriptionKey);
@@ -117,7 +174,11 @@ window.PVO = window.PVO || {};
       let actionKey = 'armamentBuy';
       let actionIcon = 'fa-cart-shopping';
       let disabled = false;
-      if (selected) {
+      if (!compatible) {
+        actionKey = 'weaponRequiresKraz';
+        actionIcon = 'fa-lock';
+        disabled = true;
+      } else if (selected) {
         actionKey = 'armamentSelected';
         actionIcon = 'fa-crosshairs';
         disabled = true;

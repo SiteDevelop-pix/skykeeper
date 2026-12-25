@@ -15,6 +15,7 @@
   const canvas = PVO.canvas;
   const sound = PVO.sound;
   const baseHeight = PVO.baseHeight;
+  const recordingPickupTargetHeight = 1.5;
   const terrainGroundHeightAt = (x, z) => PVO.getTerrainSurfaceHeight(x, z);
 
   const camera = new THREE.PerspectiveCamera(PVO.profile.settings.fov, window.innerWidth / window.innerHeight, 0.08, 2200);
@@ -43,6 +44,13 @@
   };
   const CRITICAL_12_7_HIT_CHANCE = 0.04;
   const DRONE_IGNITION_CHANCE = 0.4;
+  const GERAN4_SPEED_MULTIPLIER = 2.15;
+  const GERAN4_KILL_REWARD_MULTIPLIER = 1.2;
+  const GERAN4_SMOKE_LIFETIME = 3;
+  const GERAN4_SMOKE_SAMPLE_INTERVAL = 0.075;
+  const GERAN4_SMOKE_MAX_POINTS = Math.ceil(
+    GERAN4_SMOKE_LIFETIME / GERAN4_SMOKE_SAMPLE_INTERVAL
+  ) + 2;
 
   const state = {
     playing: false,
@@ -96,6 +104,7 @@
     nextDroneId: 1
   };
   PVO.state = state;
+  let missionStartTicket = 0;
   const zrkMission = {
     lockProgress: 0,
     lockCandidate: null,
@@ -228,7 +237,11 @@
   const menuShowcaseVehicle = new THREE.Group();
   menuShowcaseScene.add(menuShowcaseVehicle);
   function getMenuShowcaseVehicleId(vehicleId) {
-    return vehicleId === 'armored' || vehicleId === 'landtrek' || vehicleId === 'strela10'
+    return vehicleId === 'newYearPickup' ||
+      vehicleId === 'armored' || vehicleId === 'landtrek' ||
+      vehicleId === 'kraz6322' || vehicleId === 'strela10' ||
+      vehicleId === 'contentCreator' || vehicleId === 'heavyTactical' ||
+      vehicleId === 'tauron4x4'
       ? vehicleId
       : 'standard';
   }
@@ -334,6 +347,9 @@
     menuShowcaseVehicle.add(model);
     menuShowcaseVehicle.userData.previewVehicleId = modelId;
     menuShowcaseCanvas.dataset.vehicleId = modelId;
+    if (PVO.preloadVehicleModel && modelId !== 'kraz6322') {
+      PVO.preloadVehicleModel(modelId, weaponId);
+    }
     return model;
   };
 
@@ -403,6 +419,8 @@
   });
 
   function getWeaponMagazineCapacity() {
+    if (PVO.activeWeaponId === 'none') return 0;
+    if (PVO.activeWeaponId === 's60') return 4;
     return PVO.activeWeaponId === 'machinegun2' ? 200 : 100;
   }
 
@@ -413,6 +431,11 @@
 
   const keys = {};
   const drones = [];
+  PVO.getRecordingDrones = () => drones.filter(drone => drone.alive);
+  const geran4SmokeTrails = [];
+  let geran4SmokeMaterial = null;
+  let geran4ModelReady = false;
+  let geran4Remaining = 0;
   const bullets = [];
   const casings = [];
   const debrisPieces = [];
@@ -427,8 +450,15 @@
   const explosionLights = [];
   const impactSites = [];
   const droneAttackTarget = new THREE.Vector3();
+  const geran4SmokeCameraPosition = new THREE.Vector3();
+  const geran4SmokeTangent = new THREE.Vector3();
+  const geran4SmokeViewDirection = new THREE.Vector3();
+  const geran4SmokeSide = new THREE.Vector3();
+  const geran4SmokeDirection = new THREE.Vector3();
   const EXPLOSION_SIZE_MULTIPLIER = 3.5;
+  let applyingSharedExplosion = false;
   const zrkCameraOrigin = new THREE.Vector3();
+  const s60CameraOrigin = new THREE.Vector3();
   const pickupFireLocalPos = new THREE.Vector3();
   let pickupFireRemaining = 0;
   let pickupFireTimer = 0;
@@ -449,18 +479,23 @@
 
   function placeTurretCamera() {
     const zrkSight = getZRKCameraMount();
+    const s60Sight = !zrkSight && PVO.activeWeaponId === 's60' && PVO.activeS60
+      ? PVO.activeS60.sightCameraAnchor
+      : null;
     const zu23Sight = !zrkSight && PVO.activeWeaponId === 'machinegun2';
-    const cameraMount = zrkSight || (zu23Sight ? PVO.gunGroup : PVO.turretPitch);
+    const cameraMount = zrkSight || s60Sight || (zu23Sight ? PVO.gunGroup : PVO.turretPitch);
     if (camera.parent !== cameraMount) cameraMount.add(camera);
     camera.position.copy(zrkSight
       ? (PVO.activeVehicleId === 'strela10' ? zrkCameraOrigin : zrkCamLocalPos)
-      : zu23Sight ? zu23CamLocalPos : turretCamLocalPos);
+      : s60Sight ? s60CameraOrigin : zu23Sight ? zu23CamLocalPos : turretCamLocalPos);
     camera.rotation.set(0, 0, 0);
+    if (PVO.activeS60) PVO.activeS60.sightOccludingParts.visible = !s60Sight;
   }
 
   function attachCameraToTurret() {
     if (!state.onTurret && PVO.pickupGroup) {
-      state.yaw -= PVO.pickupGroup.rotation.y;
+      state.yaw -= PVO.pickupGroup.rotation.y +
+        (PVO.activeVehicleId === 'tauron4x4' ? Math.PI : 0);
     }
     placeTurretCamera();
     syncAimTargets();
@@ -507,7 +542,10 @@
     state.walkVelY = 0;
     state.grounded = true;
     state.onTurret = false;
-    if (wasOnTurret && PVO.pickupGroup) state.yaw += PVO.pickupGroup.rotation.y;
+    if (wasOnTurret && PVO.pickupGroup) {
+      state.yaw += PVO.pickupGroup.rotation.y +
+        (PVO.activeVehicleId === 'tauron4x4' ? Math.PI : 0);
+    }
     syncAimTargets();
     state.firing = false;
     state.zoomed = false;
@@ -519,6 +557,7 @@
 
   const bulletGeo = new THREE.BoxGeometry(0.06, 0.06, 0.9);
   const tracerGeo = new THREE.BoxGeometry(0.11, 0.11, 4.8);
+  const s60ShellGeo = new THREE.BoxGeometry(0.09, 0.09, 1.25);
   const bulletMat = new THREE.MeshBasicMaterial({ color: 0xffe8a3 });
   const tracerMat = new THREE.MeshBasicMaterial({ color: 0xff5a22 });
   const redTracerMat = new THREE.MeshBasicMaterial({ color: 0xff1d2d });
@@ -946,6 +985,14 @@
   }
 
   function spawnExplosion(pos, isMidAir = false) {
+    if (!applyingSharedExplosion && PVO.multiplayer && PVO.multiplayer.connected) {
+      PVO.multiplayer.publishEvent('explosion', {
+        x: pos.x,
+        y: pos.y,
+        z: pos.z,
+        midAir: isMidAir
+      });
+    }
     const durationScale = 1.28;
     const spawnExplosionParticle = (particlePos, velocity, color, size, life, gravity, isSmoke, opacity, options) => {
       velocity.multiplyScalar(0.84);
@@ -1181,6 +1228,15 @@
     }
   }
 
+  PVO.playSharedExplosion = function (data) {
+    applyingSharedExplosion = true;
+    try {
+      spawnExplosion(new THREE.Vector3(data.x, data.y, data.z), data.midAir);
+    } finally {
+      applyingSharedExplosion = false;
+    }
+  };
+
   function spawnDroneDebris(pos, droneVelocity) {
     for (let i = 0; i < 7; i++) {
       const mesh = new THREE.Mesh(debrisGeo, debrisMaterials[Math.floor(Math.random() * debrisMaterials.length)]);
@@ -1335,8 +1391,14 @@
   }
 
   function fireShot() {
-    if (!state.onTurret || PVO.isZRKSelected()) {
+    if (!state.onTurret || PVO.isZRKSelected() || PVO.isDriveOnlyVehicle()) {
       state.firing = false;
+      return;
+    }
+    const s60 = PVO.activeWeaponId === 's60';
+    if (s60 && (!PVO.activeS60 || PVO.activeVehicleId !== 'kraz6322')) {
+      state.firing = false;
+      console.error('Cannot fire the S-60: it is only supported on the KrAZ-6322.');
       return;
     }
     const barrelCount = Math.min(
@@ -1345,8 +1407,9 @@
       Array.isArray(PVO.muzzleLocalPositions) ? PVO.muzzleLocalPositions.length : 0
     );
     const dualBarrel = PVO.activeWeaponId === 'machinegun2';
+    const browning = PVO.activeWeaponId === 'browning';
     const roundsPerShot = 1;
-    if (barrelCount < (dualBarrel ? 2 : 1)) {
+    if (!s60 && barrelCount < (dualBarrel ? 2 : 1)) {
       state.firing = false;
       console.error('Cannot fire: machine-gun barrel assets are not initialized.');
       return;
@@ -1359,7 +1422,7 @@
       }
       return;
     }
-    if (state.reloading || state.overheated) {
+    if (state.reloading || (!s60 && state.overheated)) {
       return;
     }
 
@@ -1372,19 +1435,21 @@
       return;
     }
     const ammoType = PVO.AMMUNITION_BY_ID[state.ammoType];
-    const barrelIndices = [state.barrelIdx % barrelCount];
-    state.barrelIdx = (barrelIndices[0] + 1) % barrelCount;
+    const barrelIndices = s60 ? [0] : [state.barrelIdx % barrelCount];
+    if (!s60) state.barrelIdx = (barrelIndices[0] + 1) % barrelCount;
 
-    const heatStep = PVO.profile.owned.coolingPro ? 1.1 : PVO.profile.owned.cooling ? 1.5 : 2.35;
-    const heatMultiplier = dualBarrel ? 1.12 * 1.5 * 1.3 * 5 : 1;
-    state.heat = Math.min(100, state.heat + heatStep * roundsPerShot * heatMultiplier);
-    if (state.heat >= 100) {
-      state.overheated = true;
-      sound.playReloadCool();
+    if (!s60) {
+      const heatStep = PVO.profile.owned.coolingPro ? 1.1 : PVO.profile.owned.cooling ? 1.5 : 2.35;
+      const heatMultiplier = dualBarrel ? 1.12 * 1.5 * 1.3 * 5 * 0.49 : 1;
+      state.heat = Math.min(100, state.heat + heatStep * roundsPerShot * heatMultiplier);
+      if (state.heat >= 100) {
+        state.overheated = true;
+        sound.playReloadCool();
+      }
     }
 
     const spreadFactor = PVO.profile.owned.stabilizer ? 0.55 : 1;
-    const spread = (state.zoomed ? 0.0020 : 0.0035) * spreadFactor;
+    const spread = s60 ? 0.00055 : (state.zoomed ? 0.0020 : 0.0035) * spreadFactor;
 
     let tracerMaterial = PVO.profile.owned.redTracers ? redTracerMat : tracerMat;
     if (ammoType.tracer) {
@@ -1407,8 +1472,13 @@
       const isTracer = ammoType.tracer ||
         (PVO.profile.owned.redTracers && state.shotCounter % 2 === 0);
 
-      if (dualBarrel) {
+      if (s60) {
+        PVO.activeS60.triggerShot();
+        PVO.activeS60.setAmmo(state.ammo);
+      } else if (dualBarrel) {
         PVO.activeWeaponModel.triggerShot(idx);
+      } else if (browning) {
+        PVO.activeWeaponModel.triggerShot();
       } else {
         PVO.barrelAssemblies[idx].recoil = 0.14;
         const flash = PVO.muzzleFlashMeshes[idx];
@@ -1419,17 +1489,40 @@
         spawnCasing(idx);
       }
 
-      const startPos = PVO.muzzleLocalPositions[idx].clone();
-      PVO.gunGroup.localToWorld(startPos);
+      const s60Muzzle = s60 ? PVO.activeS60.getMuzzleWorldPositionAndDir() : null;
+      const startPos = s60
+        ? s60Muzzle.pos
+        : browning
+          ? PVO.activeWeaponModel.getMuzzleWorldPositionAndDir().pos
+          : PVO.muzzleLocalPositions[idx].clone();
+      if (!browning && !s60) PVO.gunGroup.localToWorld(startPos);
       const aimPoint = new THREE.Vector3(0, 0.20, -240);
       PVO.turretPitch.localToWorld(aimPoint);
-      const dir = aimPoint.sub(startPos).normalize();
+      const dir = s60
+        ? s60Muzzle.dir.clone()
+        : aimPoint.sub(startPos).normalize();
       dir.x += (Math.random() - 0.5) * spread;
       dir.y += (Math.random() - 0.5) * spread;
       dir.z += (Math.random() - 0.5) * spread;
       dir.normalize();
 
-      const mesh = new THREE.Mesh(isTracer ? tracerGeo : bulletGeo, isTracer ? tracerMaterial : bulletMat);
+      if (PVO.multiplayer && PVO.multiplayer.connected) {
+        PVO.multiplayer.reportShot({
+          kind: s60 ? 's60-shell' : 'bullet',
+          x: startPos.x,
+          y: startPos.y,
+          z: startPos.z,
+          dx: dir.x,
+          dy: dir.y,
+          dz: dir.z,
+          tracer: isTracer,
+          ammoType: state.ammoType
+        });
+      }
+      const mesh = new THREE.Mesh(
+        s60 ? s60ShellGeo : isTracer ? tracerGeo : bulletGeo,
+        isTracer ? tracerMaterial : bulletMat
+      );
       mesh.position.copy(startPos);
       mesh.lookAt(startPos.clone().add(dir));
       scene.add(mesh);
@@ -1439,12 +1532,20 @@
         prevPos: startPos.clone(),
         vel: dir.multiplyScalar(430),
         life: 2.6,
-        isTracer
+        isTracer,
+        ammoType: state.ammoType,
+        kind: s60 ? 's60-shell' : 'bullet'
       });
     }
-    if (dualBarrel) {
+    if (s60) {
+      sound.playS60Shot();
+      state.shake = Math.min(0.25, state.shake + 0.095);
+    } else if (dualBarrel) {
       sound.playZu23Shot();
       state.shake = Math.min(0.18, state.shake + 0.045);
+    } else if (browning) {
+      sound.playBrowningShot();
+      state.shake = Math.min(0.14, state.shake + 0.03);
     } else {
       PVO.muzzleLight.intensity = 7.5;
       sound.playShot(barrelIndices[0]);
@@ -1453,9 +1554,39 @@
     if (state.ammo < roundsPerShot && state.reserveAmmo <= 0) {
       scheduleAmmoEmptyEnd();
     }
+    if (s60 && state.ammo === 0 && state.reserveAmmo > 0) startReload();
   }
 
+  PVO.applySharedShot = function (data) {
+    const position = new THREE.Vector3(data.x, data.y, data.z);
+    const direction = new THREE.Vector3(data.dx, data.dy, data.dz).normalize();
+    const isMissile = data.kind === 'missile';
+    const speed = isMissile ? 220 : 430;
+    const material = data.tracer
+      ? new THREE.MeshBasicMaterial({ color: isMissile ? 0xff9a32 : 0xff5a22 })
+      : bulletMat;
+    const mesh = new THREE.Mesh(
+      isMissile ? tracerGeo : data.kind === 's60-shell' ? s60ShellGeo : bulletGeo,
+      material
+    );
+    mesh.position.copy(position);
+    mesh.lookAt(position.clone().add(direction));
+    scene.add(mesh);
+    bullets.push({
+      mesh,
+      pos: position,
+      prevPos: position.clone(),
+      vel: direction.multiplyScalar(speed),
+      life: isMissile ? 10 : 2.6,
+      isTracer: data.tracer,
+      ammoType: data.ammoType,
+      kind: data.kind,
+      targetId: isMissile && data.hit ? data.targetId : null
+    });
+  };
+
   function startReload() {
+    if (PVO.isDriveOnlyVehicle()) return;
     if (PVO.isZRKSelected()) {
       const launcher = PVO.activeZRKLauncher;
       const rocketSystem = PVO.getRocketSystem(PVO.activeVehicleId);
@@ -1470,6 +1601,19 @@
       zrkMission.lockCandidate = null;
       zrkMission.lockedTarget = null;
       sound.playReloadCool();
+      return;
+    }
+    if (PVO.activeWeaponId === 's60') {
+      if (!state.missionStarted || !state.onTurret || state.ammo >= state.maxAmmo ||
+          state.reserveAmmo <= 0 || state.reloading) return;
+      if (!PVO.activeS60) {
+        console.error('Cannot reload the S-60: its model is not initialized.');
+        return;
+      }
+      state.reloading = true;
+      state.reloadTimer = 3;
+      PVO.activeS60.setReloadProgress(0);
+      sound.playS60Reload();
       return;
     }
     if (state.reloading) return;
@@ -1580,12 +1724,30 @@
 
   function registerDroneKill(drone) {
     state.kills++;
+    if (PVO.recordingDirector && PVO.recordingDirector.active &&
+        typeof PVO.recordingDirector.noteDroneKill === 'function') {
+      PVO.recordingDirector.noteDroneKill(drone);
+    }
+    if (PVO.multiplayer && PVO.multiplayer.connected) {
+      PVO.multiplayer.publishEvent('kill', {
+        droneId: drone.id,
+        x: drone.pos.x,
+        y: drone.pos.y,
+        z: drone.pos.z
+      });
+    }
     PVO.ui.triggerHitmarker(true);
     sound.playHit(true);
     const isAttackingTarget = drone.mode === 'attack';
     if (isAttackingTarget) PVO.quests.addProgress('attack', 1);
+    const baseReward = isAttackingTarget
+      ? PVO.KILL_REWARDS.attack
+      : PVO.KILL_REWARDS.standard;
+    const reward = drone.modelType === 'geran4'
+      ? Math.round(baseReward * GERAN4_KILL_REWARD_MULTIPLIER)
+      : baseReward;
     awardKillDollars(
-      isAttackingTarget ? PVO.KILL_REWARDS.attack : PVO.KILL_REWARDS.standard,
+      reward,
       isAttackingTarget ? 'attack' : 'standard'
     );
   }
@@ -1594,11 +1756,160 @@
     state.wave = waveNum;
     PVO.quests.addProgress('waves', 1);
     state.dronesToSpawn = 4 + waveNum * 2;
+    geran4Remaining = geran4ModelReady
+      ? Math.floor(Math.random() * (Math.min(4, state.dronesToSpawn) + 1))
+      : 0;
     state.spawnTimer = 1.2;
     PVO.ui.showBanner(PVO.t('waveFound', { wave: waveNum }));
   }
 
+  function createGeran4SmokeTrail(source) {
+    if (!geran4SmokeMaterial) {
+      geran4SmokeMaterial = new THREE.MeshBasicMaterial({
+        color: 0x454545,
+        transparent: true,
+        opacity: 0.82,
+        depthWrite: false,
+        side: THREE.DoubleSide
+      });
+    }
+
+    const geometry = new THREE.BufferGeometry();
+    const positions = new Float32Array(GERAN4_SMOKE_MAX_POINTS * 2 * 3);
+    const positionAttribute = new THREE.BufferAttribute(positions, 3);
+    positionAttribute.setUsage(THREE.DynamicDrawUsage);
+    geometry.setAttribute('position', positionAttribute);
+    const indices = [];
+    for (let i = 0; i < GERAN4_SMOKE_MAX_POINTS - 1; i++) {
+      const start = i * 2;
+      indices.push(start, start + 1, start + 2, start + 1, start + 3, start + 2);
+    }
+    geometry.setIndex(indices);
+    geometry.setDrawRange(0, 0);
+
+    const mesh = new THREE.Mesh(geometry, geran4SmokeMaterial);
+    mesh.frustumCulled = false;
+    scene.add(mesh);
+
+    geran4SmokeDirection.copy(source.vel);
+    if (geran4SmokeDirection.lengthSq() > 0.0001) {
+      geran4SmokeDirection.normalize();
+    } else {
+      geran4SmokeDirection.set(0, 0, 1);
+    }
+    const smokeOrigin = source.pos.clone().addScaledVector(geran4SmokeDirection, -3.8);
+    const trail = {
+      source,
+      mesh,
+      points: [
+        {
+          position: smokeOrigin.clone().addScaledVector(geran4SmokeDirection, -0.5),
+          time: 0
+        },
+        { position: smokeOrigin, time: 0 }
+      ],
+      age: 0,
+      sampleTimer: 0
+    };
+    geran4SmokeTrails.push(trail);
+    return trail;
+  }
+
+  function updateGeran4SmokeTrails(dt) {
+    camera.getWorldPosition(geran4SmokeCameraPosition);
+
+    for (let trailIndex = geran4SmokeTrails.length - 1; trailIndex >= 0; trailIndex--) {
+      const trail = geran4SmokeTrails[trailIndex];
+      trail.age += dt;
+      if (trail.source && (!trail.source.alive || trail.source.dying)) {
+        trail.source = null;
+      }
+
+      if (trail.source) {
+        trail.sampleTimer += dt;
+        while (trail.sampleTimer >= GERAN4_SMOKE_SAMPLE_INTERVAL) {
+          trail.sampleTimer -= GERAN4_SMOKE_SAMPLE_INTERVAL;
+          geran4SmokeDirection.copy(trail.source.vel);
+          if (geran4SmokeDirection.lengthSq() > 0.0001) {
+            geran4SmokeDirection.normalize();
+          } else {
+            geran4SmokeDirection.set(0, 0, 1);
+          }
+          trail.points.push({
+            position: trail.source.pos.clone().addScaledVector(geran4SmokeDirection, -3.8),
+            time: trail.age
+          });
+        }
+      }
+
+      const oldestVisibleTime = trail.age - GERAN4_SMOKE_LIFETIME;
+      while (trail.points.length && trail.points[0].time < oldestVisibleTime) {
+        trail.points.shift();
+      }
+
+      if (!trail.source && trail.points.length === 0) {
+        scene.remove(trail.mesh);
+        trail.mesh.geometry.dispose();
+        geran4SmokeTrails.splice(trailIndex, 1);
+        continue;
+      }
+
+      const pointCount = trail.points.length;
+      const positions = trail.mesh.geometry.attributes.position.array;
+      for (let i = 0; i < pointCount; i++) {
+        const point = trail.points[i];
+        const previous = trail.points[Math.max(0, i - 1)].position;
+        const next = trail.points[Math.min(pointCount - 1, i + 1)].position;
+        geran4SmokeTangent.subVectors(next, previous);
+        geran4SmokeViewDirection.subVectors(
+          geran4SmokeCameraPosition,
+          point.position
+        );
+        geran4SmokeSide.crossVectors(
+          geran4SmokeTangent,
+          geran4SmokeViewDirection
+        );
+        if (geran4SmokeSide.lengthSq() < 0.0001) {
+          geran4SmokeSide.set(1, 0, 0);
+        } else {
+          geran4SmokeSide.normalize();
+        }
+
+        const progress = Math.max(
+          0,
+          Math.min(1, 1 - (trail.age - point.time) / GERAN4_SMOKE_LIFETIME)
+        );
+        const fade = progress * progress * (3 - 2 * progress);
+        const widthVariation = 0.92 + 0.08 * Math.sin(point.time * 4 + i * 0.35);
+        const halfWidth = 0.95 * fade * widthVariation;
+        const offset = i * 6;
+        positions[offset] = point.position.x - geran4SmokeSide.x * halfWidth;
+        positions[offset + 1] = point.position.y - geran4SmokeSide.y * halfWidth;
+        positions[offset + 2] = point.position.z - geran4SmokeSide.z * halfWidth;
+        positions[offset + 3] = point.position.x + geran4SmokeSide.x * halfWidth;
+        positions[offset + 4] = point.position.y + geran4SmokeSide.y * halfWidth;
+        positions[offset + 5] = point.position.z + geran4SmokeSide.z * halfWidth;
+      }
+
+      trail.mesh.geometry.attributes.position.needsUpdate = true;
+      trail.mesh.geometry.setDrawRange(0, Math.max(0, (pointCount - 1) * 6));
+    }
+  }
+
+  function clearGeran4SmokeTrails() {
+    geran4SmokeTrails.forEach(trail => {
+      scene.remove(trail.mesh);
+      trail.mesh.geometry.dispose();
+    });
+    geran4SmokeTrails.length = 0;
+    if (geran4SmokeMaterial) {
+      geran4SmokeMaterial.dispose();
+      geran4SmokeMaterial = null;
+    }
+  }
+
   function clearMissionEntities() {
+    geran4Remaining = 0;
     if (PVO.activeZRKLauncher) PVO.activeZRKLauncher.resetAll(0);
     zrkMission.lockProgress = 0;
     zrkMission.lockCandidate = null;
@@ -1607,6 +1918,7 @@
     zrkMission.reloadRemaining = 0;
     drones.forEach(drone => scene.remove(drone.mesh));
     drones.length = 0;
+    clearGeran4SmokeTrails();
     bullets.forEach(bullet => scene.remove(bullet.mesh));
     bullets.length = 0;
     casings.forEach(casing => scene.remove(casing.mesh));
@@ -1645,25 +1957,37 @@
     state.vehicleSpeed = 0;
     state.vehicleSteering = 0;
     const selectedDifficulty = difficultyPresets[difficulty] ? difficulty : 'medium';
+    const driveOnly = PVO.isDriveOnlyVehicle();
     const zrkSelected = PVO.isZRKSelected();
+    const s60Selected = PVO.isS60Selected();
     const requestedAmmoType = PVO.AMMUNITION_BY_ID[selectedAmmoId || PVO.profile.selectedAmmoType];
+    const regularAmmoType = requestedAmmoType && requestedAmmoType.id !== '57x348sr'
+      ? requestedAmmoType
+      : PVO.AMMUNITION_BY_ID[PVO.FREE_MISSION_AMMO.id];
     const ammoType = zrkSelected
-      ? requestedAmmoType || PVO.AMMUNITION_BY_ID[PVO.profile.selectedAmmoType] || PVO.AMMUNITION_BY_ID['12-7x108']
-      : requestedAmmoType;
-    if (!zrkSelected && !ammoType) return false;
+      ? regularAmmoType || PVO.AMMUNITION_BY_ID['12-7x108']
+      : s60Selected
+        ? PVO.AMMUNITION_BY_ID['57x348sr']
+        : regularAmmoType;
+    if (!driveOnly && !zrkSelected && !ammoType) return false;
+    if (s60Selected && PVO.profile.selectedVehicle !== 'kraz6322') return false;
     const stockAmmo = Math.max(0, Math.floor(PVO.profile.ammoStock[ammoType.id] || 0));
-    const starterAmmo = !zrkSelected && ammoType.id === PVO.FREE_MISSION_AMMO.id
+    const starterAmmo = !zrkSelected && !s60Selected && ammoType.id === PVO.FREE_MISSION_AMMO.id
       ? PVO.FREE_MISSION_AMMO.count
       : 0;
     let beltBonusAmmo = 0;
-    if (!zrkSelected) {
+    if (!zrkSelected && !s60Selected) {
       if (PVO.profile.owned.belt400) beltBonusAmmo = 100;
       else if (PVO.profile.owned.belt300) beltBonusAmmo = 50;
     }
     const freeAmmo = starterAmmo + beltBonusAmmo;
     const availableAmmo = stockAmmo + freeAmmo;
-    if (!zrkSelected && availableAmmo <= 0) return false;
+    if (!driveOnly && !zrkSelected && availableAmmo <= 0) return false;
     if (PVO.applySelectedVehicle) PVO.applySelectedVehicle(true);
+    if (s60Selected && !PVO.activeS60) {
+      console.error('Cannot start the mission: the S-60 model failed to initialize.');
+      return false;
+    }
     restorePickupAppearance();
     clearMissionEntities();
     detachCameraToWalk(true);
@@ -1708,15 +2032,29 @@
     state.heat = 0;
     state.shake = 0;
     state.maxAmmo = getWeaponMagazineCapacity();
-    const missionAmmo = zrkSelected ? 0 : availableAmmo;
+    const missionAmmo = driveOnly || zrkSelected ? 0 : availableAmmo;
     state.ammoType = ammoType.id;
     state.ammo = Math.min(missionAmmo, state.maxAmmo);
     state.reserveAmmo = Math.max(0, missionAmmo - state.ammo);
-    state.freeAmmo = zrkSelected ? 0 : freeAmmo;
+    state.freeAmmo = driveOnly || zrkSelected || s60Selected ? 0 : freeAmmo;
+    if (PVO.activeS60) {
+      PVO.activeS60.setAmmo(state.ammo);
+      PVO.activeS60.setReloadProgress(1);
+    }
     if (ammoType) PVO.profile.selectedAmmoType = ammoType.id;
     PVO.saveProfile('background');
     PVO.ui.updateHealth(state.health);
-    startWave(1);
+    const missionTicket = ++missionStartTicket;
+    const droneModelReady = Promise.all([
+      PVO.preloadGeran2 ? PVO.preloadGeran2() : Promise.resolve(false),
+      PVO.preloadGeran4 ? PVO.preloadGeran4() : Promise.resolve(false)
+    ]);
+    geran4ModelReady = false;
+    droneModelReady.then(([, geran4Ready]) => {
+      if (missionTicket !== missionStartTicket || !state.missionStarted || state.dead) return;
+      geran4ModelReady = geran4Ready;
+      startWave(1);
+    });
     return true;
   }
 
@@ -1730,6 +2068,7 @@
     const completedWaves = Math.max(0, state.wave -
       (state.dronesToSpawn === 0 && !activeDrones ? 0 : 1));
     const shotsFired = state.shotCounter;
+    missionStartTicket++;
     state.missionStarted = false;
     state.playing = false;
     state.drivingPickup = false;
@@ -1756,13 +2095,41 @@
     if (document.pointerLockElement === canvas) document.exitPointerLock();
   };
 
-  function spawnDroneGroup() {
-    const groupSize = (state.wave >= 2 && state.dronesToSpawn >= 2 && Math.random() < 0.45)
-      ? Math.min(state.dronesToSpawn, 2 + (Math.random() < 0.35 ? 1 : 0))
-      : 1;
+  function updateDroneAttackTarget() {
+    const recordingDive = PVO.recordingMode && PVO.recordingDirector &&
+      PVO.recordingDirector.active && PVO.recordingDirector.flightPattern === 'dive';
+    if (recordingDive && PVO.pickupGroup) {
+      PVO.pickupGroup.getWorldPosition(droneAttackTarget);
+      droneAttackTarget.y += recordingPickupTargetHeight;
+      return true;
+    }
+    camera.getWorldPosition(droneAttackTarget);
+    return false;
+  }
 
+  function spawnDroneGroup() {
+    const flightPattern = PVO.recordingMode && PVO.recordingDirector && PVO.recordingDirector.active
+      ? PVO.recordingDirector.flightPattern
+      : null;
+    const groupSize = flightPattern === 'group'
+      ? Math.min(state.dronesToSpawn, 3)
+      : flightPattern === 'snake'
+        ? Math.min(state.dronesToSpawn, 4)
+        : flightPattern === 'single' || flightPattern === 'dive'
+          ? 1
+          : (state.wave >= 2 && state.dronesToSpawn >= 2 && Math.random() < 0.45)
+            ? Math.min(state.dronesToSpawn, 2 + (Math.random() < 0.35 ? 1 : 0))
+            : 1;
+
+    const defendedPosition = new THREE.Vector3(0, baseHeight, 0);
+    if (PVO.recordingMode && PVO.pickupGroup) {
+      PVO.pickupGroup.getWorldPosition(defendedPosition);
+      defendedPosition.y += recordingPickupTargetHeight;
+    }
     const spawnAngle = Math.random() * Math.PI * 2;
-    const spawnDist = 520 + Math.random() * 120;
+    const spawnDist = PVO.recordingMode
+      ? 220 + Math.random() * 100
+      : 520 + Math.random() * 120;
     const lowFlight = Math.random() < 0.18;
     const baseAlt = lowFlight
       ? 28 + Math.random() * 32
@@ -1775,14 +2142,17 @@
     let mode = 'flyby';
     if (modeRoll < difficulty.attackChance) mode = 'attack';
     else if (modeRoll < difficulty.attackChance + 0.38) mode = 'weave';
+    if (flightPattern === 'single' || flightPattern === 'group') mode = 'flyby';
+    if (flightPattern === 'snake') mode = 'weave';
+    if (flightPattern === 'dive') mode = 'attack';
 
     const missOffset = mode === 'attack'
-      ? new THREE.Vector3(0, baseHeight + 3, 0)
-      : new THREE.Vector3(
+      ? defendedPosition.clone().add(new THREE.Vector3(0, 3, 0))
+      : defendedPosition.clone().add(new THREE.Vector3(
           Math.cos(spawnAngle + Math.PI + (Math.random() - 0.5) * 0.55) * 600,
           baseAlt + (Math.random() - 0.5) * 28,
           Math.sin(spawnAngle + Math.PI + (Math.random() - 0.5) * 0.55) * 600
-        );
+        ));
 
     const passAngle = spawnAngle + Math.PI / 2;
     const passOffset = mode === 'attack' ? 0 : (Math.random() < 0.5 ? -1 : 1) * (35 + Math.random() * 85);
@@ -1791,36 +2161,53 @@
     const droneMaxHp = Math.max(1, selectedAmmo.hitsToDestroy - bztReduction);
 
     for (let i = 0; i < groupSize; i++) {
-      state.dronesToSpawn--;
-      const formOff = new THREE.Vector3(
-        Math.cos(passAngle) * (i * 22 - (groupSize - 1) * 11),
-        (i % 2) * 8,
-        Math.sin(passAngle) * (i * 22 - (groupSize - 1) * 11)
+      const geran4Selected = geran4Remaining > 0 && (
+        geran4Remaining >= state.dronesToSpawn ||
+        Math.random() < geran4Remaining / state.dronesToSpawn
       );
+      if (geran4Selected) geran4Remaining--;
+      state.dronesToSpawn--;
+      const formationOffset = i - (groupSize - 1) / 2;
+      const formOff = flightPattern === 'snake'
+        ? new THREE.Vector3(
+          Math.cos(spawnAngle) * formationOffset * 30,
+          i * 1.5,
+          Math.sin(spawnAngle) * formationOffset * 30
+        )
+        : new THREE.Vector3(
+          Math.cos(passAngle) * formationOffset * 22,
+          (i % 2) * 8,
+          Math.sin(passAngle) * formationOffset * 22
+        );
 
-      const startPos = new THREE.Vector3(
+      const startPos = defendedPosition.clone().add(new THREE.Vector3(
         Math.cos(spawnAngle) * spawnDist + Math.cos(passAngle) * passOffset,
-        baseHeight + baseAlt,
+        baseAlt,
         Math.sin(spawnAngle) * spawnDist + Math.sin(passAngle) * passOffset
-      ).add(formOff);
+      )).add(formOff);
 
       const endPos = missOffset.clone().add(
         mode === 'attack' ? new THREE.Vector3(0, 0, 0) : new THREE.Vector3(Math.cos(passAngle) * passOffset, 0, Math.sin(passAngle) * passOffset)
       ).add(formOff);
 
       const dir = endPos.clone().sub(startPos).normalize();
-      const mesh = PVO.createGeran2Mesh();
+      const modelType = geran4Selected ? 'geran4' : 'geran2';
+      const droneSpeed = geran4Selected
+        ? speed * GERAN4_SPEED_MULTIPLIER
+        : speed;
+      const mesh = geran4Selected ? PVO.createGeran4Mesh() : PVO.createGeran2Mesh();
       mesh.position.copy(startPos);
       scene.add(mesh);
 
-      drones.push({
+      const drone = {
         id: state.nextDroneId++,
         mesh,
+        modelType,
         pos: startPos,
         prevPos: startPos.clone(),
-        vel: dir.multiplyScalar(speed),
-        baseDir: dir.clone().normalize(),
-        speed,
+        vel: dir.clone().multiplyScalar(droneSpeed),
+        baseDir: dir,
+        speed: droneSpeed,
         hp: droneMaxHp,
         maxHp: droneMaxHp,
         mode,
@@ -1832,9 +2219,118 @@
         spinRate: 0,
         smokeTimer: 0,
         age: 0
-      });
+      };
+      if (modelType === 'geran4') {
+        drone.smokeTrail = createGeran4SmokeTrail(drone);
+      }
+      drones.push(drone);
     }
   }
+
+  PVO.getMultiplayerGameState = function () {
+    return {
+      missionStarted: state.missionStarted,
+      wave: state.wave,
+      kills: state.kills,
+      earnings: state.shiftEarnings,
+      missed: state.missed,
+      health: state.health,
+      dronesToSpawn: state.dronesToSpawn,
+      drones: drones.filter(drone => drone.alive).map(drone => ({
+        id: drone.id,
+        modelType: drone.modelType,
+        x: drone.pos.x,
+        y: drone.pos.y,
+        z: drone.pos.z,
+        vx: drone.vel.x,
+        vy: drone.vel.y,
+        vz: drone.vel.z,
+        hp: drone.hp,
+        maxHp: drone.maxHp,
+        rotationX: drone.mesh.rotation.x,
+        rotationY: drone.mesh.rotation.y,
+        rotationZ: drone.mesh.rotation.z,
+        spinRate: drone.spinRate,
+        speed: drone.speed,
+        phase: drone.phase,
+        dying: drone.dying,
+        burning: drone.burning,
+        mode: drone.mode
+      }))
+    };
+  };
+
+  PVO.applyMultiplayerGameState = function (gameState) {
+    if (!gameState || !PVO.multiplayer || PVO.multiplayer.isAuthority) return;
+    state.wave = gameState.wave;
+    state.kills = gameState.kills;
+    state.shiftEarnings = gameState.earnings;
+    state.missed = gameState.missed;
+    state.health = gameState.health;
+    state.dronesToSpawn = gameState.dronesToSpawn;
+
+    const activeIds = new Set(gameState.drones.map(drone => drone.id));
+    for (let i = drones.length - 1; i >= 0; i--) {
+      if (!activeIds.has(drones[i].id)) {
+        drones[i].alive = false;
+        scene.remove(drones[i].mesh);
+        drones.splice(i, 1);
+      }
+    }
+
+    for (const data of gameState.drones) {
+      let drone = drones.find(candidate => candidate.id === data.id);
+      if (!drone) {
+        const modelType = data.modelType === 'geran4' && typeof PVO.createGeran4Mesh === 'function'
+          ? 'geran4'
+          : 'geran2';
+        const mesh = modelType === 'geran4' ? PVO.createGeran4Mesh() : PVO.createGeran2Mesh();
+        mesh.userData.multiplayerDroneId = data.id;
+        const pos = new THREE.Vector3(data.x, data.y, data.z);
+        const vel = new THREE.Vector3(data.vx, data.vy, data.vz);
+        drone = {
+          id: data.id,
+          mesh,
+          modelType,
+          pos,
+          prevPos: pos.clone(),
+          vel,
+          baseDir: vel.clone().normalize(),
+          speed: data.speed,
+          hp: data.hp,
+          maxHp: data.maxHp,
+          mode: data.mode,
+          phase: data.phase,
+          alive: true,
+          dying: data.dying,
+          burning: data.burning,
+          hitsTaken: Math.max(0, data.maxHp - data.hp),
+          spinRate: data.spinRate,
+          smokeTimer: 0,
+          age: 0
+        };
+        if (modelType === 'geran4') {
+          drone.smokeTrail = createGeran4SmokeTrail(drone);
+        }
+        drones.push(drone);
+        scene.add(mesh);
+      }
+      drone.prevPos.copy(drone.pos);
+      drone.pos.set(data.x, data.y, data.z);
+      drone.vel.set(data.vx, data.vy, data.vz);
+      drone.hp = data.hp;
+      drone.maxHp = data.maxHp;
+      drone.speed = data.speed;
+      drone.mode = data.mode;
+      drone.phase = data.phase;
+      drone.dying = data.dying;
+      drone.burning = data.burning;
+      drone.spinRate = data.spinRate;
+      drone.alive = true;
+      drone.mesh.position.copy(drone.pos);
+      drone.mesh.rotation.set(data.rotationX, data.rotationY, data.rotationZ);
+    }
+  };
 
   function getDistanceToTurret() {
     if (state.onTurret || state.drivingPickup) return 0;
@@ -1866,9 +2362,14 @@
 
   PVO.canDrivePickup = function () {
     return PVO.activeVehicleId === 'standard' ||
+      PVO.activeVehicleId === 'newYearPickup' ||
       PVO.activeVehicleId === 'armored' ||
+      PVO.activeVehicleId === 'heavyTactical' ||
       PVO.activeVehicleId === 'landtrek' ||
-      PVO.activeVehicleId === 'strela10';
+      PVO.activeVehicleId === 'kraz6322' ||
+      PVO.activeVehicleId === 'contentCreator' ||
+      PVO.activeVehicleId === 'strela10' ||
+      PVO.activeVehicleId === 'tauron4x4';
   };
   PVO.togglePickupDrive = function () {
     if (!PVO.canDrivePickup() || !state.playing || state.dead) return false;
@@ -1914,6 +2415,24 @@
       attachCameraToTurret();
     }
   };
+  function tryToggleKrazTailgateFromClick() {
+    const pickupModel = PVO.activePickupModel;
+    if (PVO.activeVehicleId !== 'kraz6322' || !pickupModel ||
+        !pickupModel.tailgatePivot || !state.playing) return false;
+
+    if (!state.drivingPickup) {
+      pickupModel.tailgatePivot.getWorldPosition(driveExitOffset);
+      if (Math.hypot(
+        state.walkPos.x - driveExitOffset.x,
+        state.walkPos.z - driveExitOffset.z
+      ) > 6) return false;
+    }
+
+    tailgateRaycaster.setFromCamera(centerScreen, camera);
+    if (!tailgateRaycaster.intersectObject(pickupModel.tailgatePivot, true).length) return false;
+    pickupModel.setTailgateOpen(pickupModel.getTailgateProgress() < 0.5);
+    return true;
+  }
   PVO.setTouchMovement = function (x, y) {
     keys.KeyW = y < -0.28;
     keys.KeyS = y > 0.28;
@@ -2026,7 +2545,9 @@
     const dy = event.clientY - touchAimY;
     touchAimX = event.clientX;
     touchAimY = event.clientY;
-    const baseSens = state.onTurret ? (state.zoomed ? 0.0024 : 0.0043) : 0.0048;
+    const baseSens = state.onTurret
+      ? (state.zoomed || PVO.activeWeaponId === 's60' ? 0.0024 : 0.0043)
+      : 0.0048;
     applyAimInput(dx, dy, baseSens);
     event.preventDefault();
   });
@@ -2131,12 +2652,18 @@
     const mx = e.movementX || 0;
     const my = e.movementY || 0;
 
-    const baseSens = state.onTurret ? (state.zoomed ? 0.0008 : 0.0017) : 0.0019;
+    const baseSens = state.onTurret
+      ? (state.zoomed || PVO.activeWeaponId === 's60' ? 0.0008 : 0.0017)
+      : 0.0019;
     applyAimInput(mx, my, baseSens);
   });
 
   window.addEventListener('mousedown', (e) => {
     if (!state.playing || PVO.isTouchDevice) return;
+    if (e.button === 0 && tryToggleKrazTailgateFromClick()) {
+      e.preventDefault();
+      return;
+    }
     if (e.button === 0 && state.onTurret) {
       if (PVO.isZRKSelected()) {
         e.preventDefault();
@@ -2162,6 +2689,72 @@
     if (!state.playing || state.onTurret || state.drivingPickup || !state.grounded) return;
     state.walkVelY = 7.2;
     state.grounded = false;
+  };
+
+  PVO.getNearbyGiftPickup = function () {
+    if (!PVO.profile) return null;
+
+    const availableGifts = [];
+    if (PVO.spawnGift) {
+      PVO.spawnGift.group.visible = PVO.profile.spawnGiftClaimed !== true;
+      if (PVO.spawnGift.group.visible) availableGifts.push(PVO.spawnGift);
+    }
+
+    const owned = PVO.profile.owned && typeof PVO.profile.owned === 'object'
+      ? PVO.profile.owned
+      : {};
+    (PVO.cityGifts || []).forEach(gift => {
+      gift.group.visible = owned[gift.claimKey] !== true;
+      if (gift.group.visible) availableGifts.push(gift);
+    });
+
+    if (!state.playing || !state.missionStarted || state.dead ||
+        state.onTurret || state.drivingPickup) return null;
+
+    let nearestGift = null;
+    let nearestDistanceSquared = Infinity;
+    availableGifts.forEach(gift => {
+      const dx = state.walkPos.x - gift.position.x;
+      const dz = state.walkPos.z - gift.position.z;
+      const distanceSquared = dx * dx + dz * dz;
+      const radius = gift.interactionRadius || 4.5;
+      if (distanceSquared <= radius * radius && distanceSquared < nearestDistanceSquared) {
+        nearestDistanceSquared = distanceSquared;
+        nearestGift = gift;
+      }
+    });
+    return nearestGift;
+  };
+
+  PVO.collectNearbyGift = function () {
+    const gift = PVO.getNearbyGiftPickup();
+    if (!gift) return false;
+
+    let reward;
+    if (gift.id === 'spawnGift') {
+      if (PVO.profile.spawnGiftClaimed === true) return false;
+      PVO.profile.spawnGiftClaimed = true;
+      reward = gift.reward;
+    } else {
+      if (!PVO.profile.owned || typeof PVO.profile.owned !== 'object' ||
+          Array.isArray(PVO.profile.owned)) {
+        PVO.profile.owned = {};
+      }
+      if (PVO.profile.owned[gift.claimKey] === true) return false;
+      PVO.profile.owned[gift.claimKey] = true;
+      reward = gift.rewardType === 'fixed'
+        ? gift.reward
+        : 2000 + Math.floor(Math.random() * 3001);
+    }
+
+    gift.group.visible = false;
+    PVO.profile.dollars += reward;
+    if (state.missionStarted) state.shiftEarnings += reward;
+    PVO.quests.addProgress('earnings', reward);
+    PVO.saveProfile('urgent');
+    PVO.updateMoneyUI();
+    PVO.ui.showGiftRewardNotice(reward);
+    return true;
   };
 
   window.addEventListener('keydown', (e) => {
@@ -2191,7 +2784,9 @@
     }
 
     if (e.code === 'KeyR' && state.onTurret) startReload();
-    if (e.code === 'KeyE' || e.code === 'KeyF') PVO.toggleTurret();
+    if ((e.code === 'KeyE' || e.code === 'KeyF') && !e.repeat) {
+      if (!PVO.collectNearbyGift()) PVO.toggleTurret();
+    }
     if (e.code === 'KeyG' && !e.repeat) {
       PVO.togglePickupDrive();
       e.preventDefault();
@@ -2238,6 +2833,8 @@
   const walkCollisionEnd = new THREE.Vector3();
   const worldUp = new THREE.Vector3(0, 1, 0);
   const driveExitOffset = new THREE.Vector3();
+  const centerScreen = new THREE.Vector2(0, 0);
+  const tailgateRaycaster = new THREE.Raycaster();
   const driveStartPosition = new THREE.Vector3();
   const driveNextPosition = new THREE.Vector3();
   const driveForward = new THREE.Vector3();
@@ -2256,7 +2853,11 @@
   const zrkZeroVelocity = new THREE.Vector3();
 
   function resetPickupWheelSteering() {
-    const wheelGroups = PVO.activePickupModel && PVO.activePickupModel.wheelGroups;
+    const pickupModel = PVO.activePickupModel;
+    if (pickupModel && typeof pickupModel.setSteerAngle === 'function') {
+      pickupModel.setSteerAngle(0);
+    }
+    const wheelGroups = pickupModel && pickupModel.wheelGroups;
     if (!Array.isArray(wheelGroups)) return;
     wheelGroups.forEach(wheel => {
       wheel.rotation.y = wheel.userData.suspension.restSteeringY;
@@ -2274,19 +2875,40 @@
       : keyboardSteering;
     state.vehicleSteering = steeringInput;
     const speed = state.vehicleSpeed;
+    const isKraz = PVO.activeVehicleId === 'kraz6322';
+    const isHeavyTactical = PVO.activeVehicleId === 'heavyTactical';
+    const isStrela = PVO.activeVehicleId === 'strela10';
+    const isNewYearPickup = PVO.activeVehicleId === 'newYearPickup';
+    const isContentCreatorPickup = PVO.activeVehicleId === 'contentCreator';
+    const isTauron = PVO.activeVehicleId === 'tauron4x4';
+    const maxReverseSpeed = PVO.activeVehicleId === 'strela10'
+      ? -4.5
+      : isKraz ? -2.6 : isHeavyTactical ? -3.5 : isTauron ? -8 : -6;
 
     if (state.touchBrake && speed > 0) {
       state.vehicleSpeed = Math.max(0, speed - 13 * dt);
     } else if (state.touchBrake) {
-      const maxReverseSpeed = PVO.activeVehicleId === 'strela10' ? -4.5 : -6;
       state.vehicleSpeed = Math.max(maxReverseSpeed, speed - 5 * dt);
     } else if (forwardInput > 0) {
-      const maxForwardSpeed = PVO.activeVehicleId === 'strela10' ? 11.5 : 17;
+      const maxForwardSpeed = PVO.activeVehicleId === 'strela10'
+        ? 11.5
+        : isKraz ? 6.5
+          : isHeavyTactical ? 10
+            : isContentCreatorPickup ? 21
+              : isTauron ? 24
+                : isNewYearPickup ? 19 : 17;
+      const acceleration = PVO.activeVehicleId === 'strela10'
+        ? 5.5
+        : isKraz ? 3
+          : isHeavyTactical ? 4
+            : isContentCreatorPickup ? 6.5
+              : isTauron ? 8.5
+                : isNewYearPickup ? 6.2 : 7.5;
       state.vehicleSpeed = speed < 0
         ? Math.min(0, speed + 13 * dt)
-        : Math.min(maxForwardSpeed, speed + (PVO.activeVehicleId === 'strela10' ? 5.5 : 7.5) * dt);
+        : Math.min(maxForwardSpeed, speed +
+          acceleration * dt);
     } else if (forwardInput < 0) {
-      const maxReverseSpeed = PVO.activeVehicleId === 'strela10' ? -4.5 : -6;
       state.vehicleSpeed = speed > 0
         ? Math.max(0, speed - 13 * dt)
         : Math.max(maxReverseSpeed, speed - 5 * dt);
@@ -2297,7 +2919,8 @@
     if (steeringInput && Math.abs(state.vehicleSpeed) > 0.1) {
       const speedFactor = Math.min(1, Math.abs(state.vehicleSpeed) / 4);
       const direction = state.vehicleSpeed < 0 ? -1 : 1;
-      const yawDelta = steeringInput * direction * 1.25 * speedFactor * dt;
+      const steeringRate = isHeavyTactical ? 0.95 : isTauron ? 1.1 : 1.25;
+      const yawDelta = steeringInput * direction * steeringRate * speedFactor * dt;
       pickup.rotation.y += yawDelta;
       state.yaw += yawDelta;
       state.targetYaw += yawDelta;
@@ -2305,7 +2928,9 @@
 
     const wheelSteeringAlpha = 1 - Math.exp(-14 * dt);
     const wheelGroups = PVO.activePickupModel && PVO.activePickupModel.wheelGroups;
-    if (Array.isArray(wheelGroups)) {
+    if (PVO.activePickupModel && typeof PVO.activePickupModel.setSteerAngle === 'function') {
+      PVO.activePickupModel.setSteerAngle(steeringInput * 0.48);
+    } else if (Array.isArray(wheelGroups)) {
       wheelGroups.forEach(wheel => {
         const suspension = wheel.userData.suspension;
         wheel.rotation.order = 'YXZ';
@@ -2337,13 +2962,14 @@
 
     driveStartPosition.y += 1;
     driveNextPosition.y += 1;
-    const buildingImpact = PVO.activeVehicleId === 'strela10'
-      ? PVO.getHighriseImpactPoint(driveStartPosition, driveNextPosition, 2.4)
-      : PVO.getPickupBuildingImpactPoint(
-        driveStartPosition,
-        driveNextPosition,
-        driveHeading
-      );
+    const buildingImpact = PVO.getPickupBuildingImpactPoint(
+      driveStartPosition,
+      driveNextPosition,
+      driveHeading,
+      isKraz ? 4.65 : isHeavyTactical ? 3.1 : isStrela ? 2.85 : isTauron ? 2.94 : undefined,
+      isKraz ? 1.28 : isHeavyTactical ? 1.2 : isStrela ? 1.35 : isTauron ? 1.1 : undefined,
+      isKraz ? 1.4 : isHeavyTactical ? 1.35 : isStrela ? 1.6 : isTauron ? 1.1 : undefined
+    );
     if (buildingImpact) {
       state.vehicleSpeed = 0;
       return;
@@ -2381,8 +3007,6 @@
     driveWheelGrounds.length = wheelGroups.length;
 
     pickup.rotation.order = 'YXZ';
-    const yawCos = Math.cos(pickup.rotation.y);
-    const yawSin = Math.sin(pickup.rotation.y);
     let groundTotal = 0;
     let frontTotal = 0;
     let rearTotal = 0;
@@ -2394,9 +3018,12 @@
     let rightCount = 0;
 
     for (let i = 0; i < wheelGroups.length; i++) {
-      const suspension = wheelGroups[i].userData.suspension;
-      const worldX = pickup.position.x + yawCos * suspension.localX + yawSin * suspension.localZ;
-      const worldZ = pickup.position.z - yawSin * suspension.localX + yawCos * suspension.localZ;
+      const wheel = wheelGroups[i];
+      const suspension = wheel.userData.suspension;
+      driveWheelLocal.set(suspension.localX, wheel.position.y, suspension.localZ)
+        .applyEuler(pickup.rotation);
+      const worldX = pickup.position.x + driveWheelLocal.x;
+      const worldZ = pickup.position.z + driveWheelLocal.z;
       const groundY = PVO.getTerrainSurfaceHeight(worldX, worldZ);
       driveWheelGrounds[i] = groundY;
       groundTotal += groundY;
@@ -2421,10 +3048,20 @@
     const rearGround = rearTotal / rearCount;
     const leftGround = leftTotal / leftCount;
     const rightGround = rightTotal / rightCount;
-    const targetPitch = THREE.MathUtils.clamp(Math.atan2(frontGround - rearGround, 3.2), -0.35, 0.35);
-    const targetRoll = THREE.MathUtils.clamp(Math.atan2(rightGround - leftGround, 1.72), -0.32, 0.32);
-    const suspensionAlpha = 1 - Math.exp(-9 * dt);
-    const bodyAlpha = 1 - Math.exp(-7 * dt);
+    const suspensionPitchDirection = PVO.activePickupModel.suspensionPitchDirection || -1;
+    const targetPitch = THREE.MathUtils.clamp(
+      suspensionPitchDirection * Math.atan2(
+        rearGround - frontGround,
+        PVO.activePickupModel.suspensionWheelbase || 5.3
+      ), -0.24, 0.24);
+    const suspensionRollDirection = PVO.activePickupModel.suspensionRollDirection || 1;
+    const targetRoll = THREE.MathUtils.clamp(
+      suspensionRollDirection * Math.atan2(
+        rightGround - leftGround,
+        PVO.activePickupModel.suspensionTrackWidth || 2.04
+      ), -0.14, 0.14);
+    const suspensionAlpha = 1 - Math.exp(-20 * dt);
+    const bodyAlpha = 1 - Math.exp(-12 * dt);
     const suspensionAxes = PVO.activePickupModel.suspensionAxes || {
       pitch: 'x',
       roll: 'z'
@@ -2434,6 +3071,8 @@
     pickup.rotation[suspensionAxes.roll] +=
       (targetRoll - pickup.rotation[suspensionAxes.roll]) * bodyAlpha;
 
+    const maxCompression = PVO.activePickupModel.maxSuspensionCompression ||
+      MAX_PICKUP_SUSPENSION_COMPRESSION;
     const verticalScale = Math.max(0.9,
       Math.cos(pickup.rotation.x) * Math.cos(pickup.rotation.z));
     let targetBodyHeight = averageGround;
@@ -2444,7 +3083,7 @@
       targetBodyHeight = Math.max(
         targetBodyHeight,
         driveWheelGrounds[i] + suspension.radius - driveWheelLocal.y -
-          MAX_PICKUP_SUSPENSION_COMPRESSION * verticalScale
+          maxCompression * verticalScale
       );
     }
     pickup.position.y += (targetBodyHeight - pickup.position.y) * suspensionAlpha;
@@ -2452,17 +3091,18 @@
     for (let i = 0; i < wheelGroups.length; i++) {
       const wheel = wheelGroups[i];
       const suspension = wheel.userData.suspension;
-      wheel.position.y = suspension.restY;
       driveWheelLocal.set(suspension.localX, suspension.restY, suspension.localZ)
         .applyEuler(pickup.rotation);
       const currentCenterY = pickup.position.y + driveWheelLocal.y;
       const targetCenterY = driveWheelGrounds[i] + suspension.radius;
       const travel = THREE.MathUtils.clamp(
         (targetCenterY - currentCenterY) / verticalScale,
-        -0.48,
-        MAX_PICKUP_SUSPENSION_COMPRESSION
+        -(suspension.maxDroop || 0.48),
+        maxCompression
       );
-      wheel.position.y = suspension.restY + travel;
+      const targetWheelY = suspension.restY + travel;
+      const wheelAlpha = 1 - Math.exp(-24 * dt);
+      wheel.position.y += (targetWheelY - wheel.position.y) * wheelAlpha;
     }
   }
 
@@ -2679,6 +3319,21 @@
         missile.arcadeOutcome = outcome;
         missile.arcadeTarget = target;
         missile.impactResolved = false;
+        if (PVO.multiplayer && PVO.multiplayer.connected) {
+          PVO.multiplayer.reportShot({
+            kind: 'missile',
+            x: missile.pos.x,
+            y: missile.pos.y,
+            z: missile.pos.z,
+            dx: missile.dir.x,
+            dy: missile.dir.y,
+            dz: missile.dir.z,
+            tracer: true,
+            ammoType: 'zrk',
+            hit: outcome === 'hit',
+            targetId: target.id
+          });
+        }
       },
       onFire: () => PVO.activeVehicleId === 'strela10'
         ? sound.playStrelaLaunch()
@@ -2745,15 +3400,29 @@
   function animate() {
     requestAnimationFrame(animate);
     const dt = Math.min(clock.getDelta(), 0.05);
+    if (typeof PVO.updateCityTraffic === 'function') PVO.updateCityTraffic(dt);
     PVO.windUniform.value += dt;
     PVO.skyUniforms.uTime.value += dt;
+    if (PVO.activePickupModel &&
+        typeof PVO.activePickupModel.updateFestiveLights === 'function') {
+      PVO.activePickupModel.updateFestiveLights(clock.elapsedTime);
+    }
+    if (PVO.activeVehicleId === 'kraz6322' &&
+        PVO.activePickupModel && typeof PVO.activePickupModel.update === 'function') {
+      PVO.activePickupModel.update(dt);
+    }
 
     const smoothFactor = 1 - Math.exp(-32 * dt);
     state.yaw += (state.targetYaw - state.yaw) * smoothFactor;
     state.pitch += (state.targetPitch - state.pitch) * smoothFactor;
 
-    const zoomFov = PVO.profile.owned.optics4 ? 16 : PVO.profile.owned.optics ? 22 : 30;
-    const targetFov = (state.onTurret && state.zoomed) ? zoomFov : PVO.profile.settings.fov;
+    const zoomFov = PVO.activeWeaponId === 's60'
+      ? 18
+      : PVO.profile.owned.optics4 ? 16 : PVO.profile.owned.optics ? 22 : 30;
+    const s60SightActive = state.onTurret && PVO.activeWeaponId === 's60' && !!PVO.activeS60;
+    const targetFov = s60SightActive
+      ? zoomFov
+      : state.onTurret && state.zoomed ? zoomFov : PVO.profile.settings.fov;
     camera.fov = THREE.MathUtils.lerp(camera.fov, targetFov, dt * 12);
     camera.updateProjectionMatrix();
 
@@ -2766,7 +3435,10 @@
       PVO.turretPitch.rotation.x = PVO.activeVehicleId === 'strela10'
         ? -(state.pitch + shakeY)
         : state.pitch + shakeY;
-      placeTurretCamera();
+      if (!(PVO.recordingDirector && PVO.recordingDirector.active &&
+            PVO.recordingDirector.cameraMode !== 'sight')) {
+        placeTurretCamera();
+      }
     } else if (state.drivingPickup) {
       if (state.playing) updatePickupDriving(dt);
       updatePickupSuspension(dt);
@@ -2854,16 +3526,16 @@
       camera.rotation.x = state.pitch;
     }
 
-    const hasZu23Effects = PVO.activeWeaponId === 'machinegun2' &&
+    const hasCustomWeaponEffects = ['machinegun2', 'browning', 's60'].includes(PVO.activeWeaponId) &&
       PVO.activeWeaponModel && typeof PVO.activeWeaponModel.updateEffects === 'function';
-    if (hasZu23Effects) {
+    if (hasCustomWeaponEffects) {
       PVO.activeWeaponModel.updateEffects(dt);
     } else {
       PVO.muzzleLight.intensity = Math.max(0, PVO.muzzleLight.intensity - dt * 75);
     }
     for (let i = 0; i < PVO.barrelAssemblies.length; i++) {
       const ba = PVO.barrelAssemblies[i];
-      if (!hasZu23Effects) {
+      if (!hasCustomWeaponEffects) {
         ba.recoil = THREE.MathUtils.lerp(ba.recoil, 0, dt * 22);
         ba.group.position.z = ba.recoil;
       }
@@ -2896,8 +3568,10 @@
           groundHeightAt: terrainGroundHeightAt
         });
         updateZRKTargeting(dt);
-        updateZRKMissileImpacts();
-        if (zrkMission.ammoOut && PVO.activeZRKLauncher.getActiveMissiles().length === 0) {
+        const combatAuthority = !PVO.multiplayer || !PVO.multiplayer.connected ||
+          PVO.multiplayer.isAuthority;
+        if (combatAuthority) updateZRKMissileImpacts();
+        if (combatAuthority && zrkMission.ammoOut && PVO.activeZRKLauncher.getActiveMissiles().length === 0) {
           PVO.endMission('ammo-empty');
           return;
         }
@@ -2914,6 +3588,12 @@
           state.ammo += loaded;
           state.reserveAmmo -= loaded;
           state.overheated = false;
+          if (PVO.activeS60) {
+            PVO.activeS60.setAmmo(state.ammo);
+            PVO.activeS60.setReloadProgress(1);
+          }
+        } else if (PVO.activeS60 && PVO.activeWeaponId === 's60') {
+          PVO.activeS60.setReloadProgress(1 - state.reloadTimer / 3);
         }
       } else {
         const coolMult = PVO.profile.owned.coolingPro ? 2 : PVO.profile.owned.cooling ? 1.45 : 1.0;
@@ -2925,16 +3605,20 @@
       state.fireTimer -= dt;
       if (state.onTurret && state.firing && !PVO.isZRKSelected() && state.fireTimer <= 0) {
         fireShot();
-        state.fireTimer = PVO.profile.owned.rapidFeed ? 0.075 : 0.092;
+        state.fireTimer = PVO.activeWeaponId === 's60'
+          ? 0.55
+          : PVO.profile.owned.rapidFeed ? 0.075 : 0.092;
       }
 
-      if (state.dronesToSpawn > 0) {
+      const combatAuthority = !PVO.multiplayer || !PVO.multiplayer.connected ||
+        PVO.multiplayer.isAuthority;
+      if (combatAuthority && state.dronesToSpawn > 0) {
         state.spawnTimer -= dt;
         if (state.spawnTimer <= 0) {
           spawnDroneGroup();
           state.spawnTimer = Math.max(2.2, 5.2 - state.wave * 0.25) + Math.random() * 2.2;
         }
-      } else if (drones.filter(d => d.alive).length === 0) {
+      } else if (combatAuthority && drones.filter(d => d.alive).length === 0) {
         state.waveCooldown += dt;
         if (state.waveCooldown > 3.2) {
           state.waveCooldown = 0;
@@ -2942,7 +3626,7 @@
         }
       }
 
-      for (let i = drones.length - 1; i >= 0; i--) {
+      if (combatAuthority) for (let i = drones.length - 1; i >= 0; i--) {
         const d = drones[i];
         if (!d.alive) {
           scene.remove(d.mesh);
@@ -2986,10 +3670,13 @@
         } else {
           if (d.mode === 'weave') {
             const perp = new THREE.Vector3(-d.baseDir.z, 0, d.baseDir.x);
-            const sway = Math.sin(d.age * 1.15 + d.phase) * 14;
+            const swayMultiplier = d.modelType === 'geran4'
+              ? GERAN4_SPEED_MULTIPLIER
+              : 1;
+            const sway = Math.sin(d.age * 1.15 + d.phase) * 14 * swayMultiplier;
             d.vel.copy(d.baseDir).multiplyScalar(d.speed).addScaledVector(perp, sway);
           } else if (d.mode === 'attack') {
-            camera.getWorldPosition(droneAttackTarget);
+            updateDroneAttackTarget();
             const desired = droneAttackTarget.clone().sub(d.pos).normalize().multiplyScalar(d.speed * 1.08);
             d.vel.lerp(desired, dt * 1.6);
           }
@@ -3025,12 +3712,17 @@
           }
 
           if (d.mode === 'attack') {
-            camera.getWorldPosition(droneAttackTarget);
-            const hitPlayer = d.pos.distanceTo(droneAttackTarget) < 9.5;
+            const recordingDive = updateDroneAttackTarget();
+            const hitPlayer = !recordingDive && d.pos.distanceTo(droneAttackTarget) < 9.5;
             const hitPickup = d.pos.distanceTo(PVO.pickupGroup.position) < 5.5;
             if (hitPlayer || hitPickup) {
               spawnExplosion(d.pos, true);
-              if (hitPickup) damagePickup();
+              if (hitPickup) {
+                damagePickup();
+                if (recordingDive && PVO.recordingDirector.noteDroneTargetImpact) {
+                  PVO.recordingDirector.noteDroneTargetImpact(d);
+                }
+              }
               if (hitPlayer) takeImpactDamage();
               else state.missed++;
               d.alive = false;
@@ -3044,6 +3736,16 @@
           }
         }
       }
+
+      if (!combatAuthority) {
+        for (const drone of drones) {
+          if (drone.alive && drone.mesh.userData.prop) {
+            drone.mesh.userData.prop.rotation.z += dt * 45;
+          }
+        }
+      }
+
+      updateGeran4SmokeTrails(dt);
 
       for (const site of impactSites) {
         site.smokeRemaining = Math.max(0, site.smokeRemaining - dt);
@@ -3141,7 +3843,14 @@
       for (let i = bullets.length - 1; i >= 0; i--) {
         const b = bullets[i];
         b.prevPos.copy(b.pos);
-        b.vel.y -= 13.5 * dt;
+        if (b.kind === 'missile' && b.targetId) {
+          const target = drones.find(drone => drone.id === b.targetId && drone.alive && !drone.dying);
+          if (target) {
+            const desiredVelocity = target.pos.clone().sub(b.pos).normalize().multiplyScalar(220);
+            b.vel.lerp(desiredVelocity, Math.min(1, dt * 2.8));
+          }
+        }
+        b.vel.y -= b.kind === 'missile' ? 1.5 * dt : 13.5 * dt;
         b.vel.multiplyScalar(1 - 0.04 * dt);
         b.pos.addScaledVector(b.vel, dt);
         b.life -= dt;
@@ -3150,14 +3859,16 @@
         b.mesh.lookAt(b.pos.clone().add(b.vel));
 
         let hit = false;
-        for (const d of drones) {
+        if (combatAuthority) for (const d of drones) {
           if (!d.alive) continue;
           if (segmentHitsSphere(b.prevPos, b.pos, d.pos, 3.3, bulletImpact)) {
             hit = true;
             d.hitsTaken++;
-            const isLuckyHit = state.ammoType === '12-7x108' && d.hitsTaken <= 2 &&
+            const hitAmmoType = b.ammoType || state.ammoType;
+            const isLuckyHit = hitAmmoType === '12-7x108' && d.hitsTaken <= 2 &&
               Math.random() < CRITICAL_12_7_HIT_CHANCE;
-            if (isLuckyHit) d.hp = d.hitsTaken === 1 ? 1 : 0;
+            if (b.kind === 'missile') d.hp = 0;
+            else if (isLuckyHit) d.hp = d.hitsTaken === 1 ? 1 : 0;
             else d.hp--;
             if (d.hp > 0 && !d.burning && Math.random() < DRONE_IGNITION_CHANCE) {
               d.burning = true;
@@ -3172,7 +3883,13 @@
 
             if (d.hp <= 0 && !d.dying) {
               registerDroneKill(d);
-              if (Math.random() >= 0.65) {
+              const cameraMode = PVO.recordingDirector && PVO.recordingDirector.active
+                ? PVO.recordingDirector.cameraMode
+                : null;
+              const forceFallView = cameraMode === 'fall';
+              const forceImpactView = cameraMode === 'impact';
+              if (b.kind === 'missile' || b.kind === 's60-shell' || forceImpactView ||
+                  (!forceFallView && Math.random() >= 0.65)) {
                 spawnExplosion(d.pos, true);
                 spawnDroneDebris(d.pos, d.vel);
                 d.alive = false;
@@ -3346,6 +4063,9 @@
       PVO.ui.updateHUD(state, drones, getDistanceToTurret());
     }
 
+    if (PVO.recordingDirector && PVO.recordingDirector.active) {
+      PVO.recordingDirector.update(dt);
+    }
     camera.getWorldPosition(listenerPos);
     listenerRight.set(1, 0, 0).applyQuaternion(camera.getWorldQuaternion(new THREE.Quaternion()));
     sound.updateVehicleEngine(state.drivingPickup && state.playing, state.vehicleSpeed);

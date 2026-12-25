@@ -4,7 +4,8 @@ window.PVO = window.PVO || {};
   'use strict';
 
   PVO.createPickupModel3 = function (options) {
-    const { scene, baseHeight = 0 } = options || {};
+    const { scene, baseHeight = 0, brandTheme } = options || {};
+    const useSkyKeepBranding = brandTheme === 'skyKeep';
     const textureCache = PVO._pickupModel3Textures || (PVO._pickupModel3Textures = {});
     const textureScale = PVO.isTouchDevice ? 0.5 : 1;
     const detailScale = PVO.isTouchDevice ? 0.25 : 1;
@@ -99,6 +100,40 @@ window.PVO = window.PVO || {};
       ctx.lineTo(136, 146);
       ctx.closePath();
       ctx.fill();
+
+      const tex = new THREE.CanvasTexture(c);
+      markTextureSRGB(tex);
+      return tex;
+    }
+
+    function createSkyKeepBadgeTexture() {
+      const { c, ctx } = mkCanvas(256, 256);
+      ctx.clearRect(0, 0, 256, 256);
+      ctx.fillStyle = '#14232a';
+      ctx.beginPath();
+      ctx.roundRect(24, 24, 208, 208, 34);
+      ctx.fill();
+      ctx.strokeStyle = '#73cfc2';
+      ctx.lineWidth = 9;
+      ctx.stroke();
+
+      ctx.strokeStyle = '#e4ece8';
+      ctx.lineWidth = 6;
+      ctx.beginPath();
+      ctx.arc(128, 104, 49, 0, Math.PI * 2);
+      ctx.stroke();
+      for (let i = 0; i < 6; i++) {
+        const a = i * Math.PI / 3;
+        ctx.beginPath();
+        ctx.moveTo(128 + Math.cos(a) * 13, 104 + Math.sin(a) * 13);
+        ctx.lineTo(128 + Math.cos(a + 0.32) * 41, 104 + Math.sin(a + 0.32) * 41);
+        ctx.stroke();
+      }
+      ctx.fillStyle = '#e4ece8';
+      ctx.font = 'bold 25px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('SKY KEEP', 128, 184);
 
       const tex = new THREE.CanvasTexture(c);
       markTextureSRGB(tex);
@@ -350,7 +385,7 @@ window.PVO = window.PVO || {};
       return tex;
     }
 
-    function createInfotainmentTexture() {
+    function createInfotainmentTexture(brandLabel = 'PEUGEOT i-CONNECT') {
       const { c, ctx } = mkCanvas(512, 256);
       ctx.fillStyle = '#0d1522';
       ctx.fillRect(0, 0, 512, 256);
@@ -361,7 +396,7 @@ window.PVO = window.PVO || {};
       ctx.font = 'bold 15px sans-serif';
       ctx.fillText('14:30', 18, 22);
       ctx.fillStyle = '#93c5fd';
-      ctx.fillText('PEUGEOT i-CONNECT', 175, 22);
+      ctx.fillText(brandLabel, 175, 22);
       ctx.fillStyle = '#4ade80';
       ctx.fillText('4G  BT', 442, 22);
 
@@ -530,7 +565,9 @@ window.PVO = window.PVO || {};
       metalness: 0.05
     });
 
-    const screenTex = textureCache.screen || (textureCache.screen = createInfotainmentTexture());
+    const screenTex = useSkyKeepBranding
+      ? textureCache.skyKeepScreen || (textureCache.skyKeepScreen = createInfotainmentTexture('SKY KEEP STUDIO'))
+      : textureCache.screen || (textureCache.screen = createInfotainmentTexture());
     const screenMat = new THREE.MeshStandardMaterial({
       map: screenTex,
       emissiveMap: screenTex,
@@ -540,7 +577,9 @@ window.PVO = window.PVO || {};
       metalness: 0.08
     });
 
-    const badgeTex = textureCache.badge || (textureCache.badge = createPeugeotBadgeTexture());
+    const badgeTex = useSkyKeepBranding
+      ? textureCache.skyKeepBadge || (textureCache.skyKeepBadge = createSkyKeepBadgeTexture())
+      : textureCache.badge || (textureCache.badge = createPeugeotBadgeTexture());
     const badgeMat = new THREE.MeshStandardMaterial({
       map: badgeTex,
       transparent: true,
@@ -548,7 +587,9 @@ window.PVO = window.PVO || {};
       metalness: 0.45
     });
 
-    const plateTex = textureCache.plate || (textureCache.plate = createLicensePlateTexture('LANDTREK'));
+    const plateTex = useSkyKeepBranding
+      ? textureCache.skyKeepPlate || (textureCache.skyKeepPlate = createLicensePlateTexture('SKY KEEP'))
+      : textureCache.plate || (textureCache.plate = createLicensePlateTexture('LANDTREK'));
     const plateMat = new THREE.MeshStandardMaterial({
       map: plateTex,
       roughness: 0.35,
@@ -682,7 +723,7 @@ window.PVO = window.PVO || {};
 
 
     const truckRoot = new THREE.Group();
-    truckRoot.name = 'pickup_landtrek';
+    truckRoot.name = useSkyKeepBranding ? 'pickup_skykeep_creator' : 'pickup_landtrek';
     truckRoot.position.set(0, baseHeight, 0);
     truckRoot.rotation.y = Math.PI / 2;
     if (scene) scene.add(truckRoot);

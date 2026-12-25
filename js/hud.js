@@ -11,11 +11,20 @@ window.PVO = window.PVO || {};
   const damageVig = document.getElementById('damage-vignette');
   const interactPrompt = document.getElementById('interact-prompt');
   const touchPause = document.getElementById('touch-pause');
+  const touchJump = document.getElementById('touch-jump');
   const touchFire = document.getElementById('touch-fire');
   const touchReload = document.getElementById('touch-reload');
   const touchInteract = document.getElementById('touch-interact');
   const touchZoom = document.getElementById('touch-zoom');
   const zrkCameraPosition = new THREE.Vector3();
+  let touchFirePointerId = null;
+
+  function stopTouchFiring(event) {
+    if (touchFirePointerId === null ||
+        (event && event.pointerId !== touchFirePointerId)) return;
+    touchFirePointerId = null;
+    if (PVO.state) PVO.state.firing = false;
+  }
 
   const overlay = document.getElementById('overlay');
   const hud = document.getElementById('hud');
@@ -36,14 +45,286 @@ window.PVO = window.PVO || {};
   const shiftResultsScreen = document.getElementById('shift-results-screen');
   const btnPlay = document.getElementById('btn-play');
   const btnEndShift = document.getElementById('btn-end-shift');
+  const mainMenuActions = Array.from(menuMain.querySelectorAll('.menu-actions .menu-btn'))
+    .filter(button => button !== btnPlay && button !== btnEndShift);
   const controlsToggle = document.getElementById('controls-toggle');
   const controlsHint = document.getElementById('controls-hint');
+  const touchLayoutEditor = document.getElementById('touch-layout-editor');
+  const touchLayoutStage = document.getElementById('touch-layout-stage');
+  const touchLayoutToolbar = document.querySelector('.touch-layout-toolbar');
+  const touchLayoutExpand = document.getElementById('touch-layout-expand');
+  const touchLayoutSize = document.getElementById('touch-layout-size');
+  const touchLayoutStatus = document.getElementById('touch-layout-status');
+  const touchLayoutStorageKey = 'pvo_touch_layout_v1';
+  const touchLayoutControlIds = [
+    'touch-joystick', 'touch-jump', 'touch-interact', 'touch-reload',
+    'touch-zoom', 'touch-fire', 'touch-pause'
+  ];
+  const touchLayoutPositionProperties = [
+    'left', 'right', 'top', 'bottom', 'transform', 'scale', 'transform-origin'
+  ];
+  let touchLayout = loadTouchLayout();
+  let touchLayoutItems = [];
 
   let hitmarkerTimer = 0;
   let rewardTimeout = null;
   let loadingTimer = null;
   let loadingProgressTimer = null;
   const loadingStartedAt = performance.now();
+
+  function clampTouchLayoutValue(value, minimum, maximum) {
+    return Math.max(minimum, Math.min(maximum, value));
+  }
+
+  function loadTouchLayout() {
+    try {
+      const saved = localStorage.getItem(touchLayoutStorageKey);
+      if (!saved) return {};
+      const parsed = JSON.parse(saved);
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+        throw new TypeError('Saved touch layout has an invalid shape.');
+      }
+      const layout = {};
+      touchLayoutControlIds.forEach(id => {
+        const item = parsed[id];
+        if (item === undefined) return;
+        if (!item || !Number.isFinite(item.x) || !Number.isFinite(item.y) ||
+            !Number.isFinite(item.scale)) {
+          throw new TypeError(`Saved touch layout entry "${id}" is invalid.`);
+        }
+        layout[id] = {
+          x: clampTouchLayoutValue(item.x, 0, 1),
+          y: clampTouchLayoutValue(item.y, 0, 1),
+          scale: clampTouchLayoutValue(item.scale, 0.6, 1.6)
+        };
+      });
+      return layout;
+    } catch (error) {
+      console.error('Could not load Sky Keeper touch layout:', error);
+      return {};
+    }
+  }
+
+  function applyTouchLayout(layout) {
+    const sizes = {};
+    touchLayoutControlIds.forEach(id => {
+      const computed = getComputedStyle(document.getElementById(id));
+      sizes[id] = {
+        width: parseFloat(computed.width) || 52,
+        height: parseFloat(computed.height) || 52
+      };
+    });
+    touchLayoutControlIds.forEach(id => {
+      const element = document.getElementById(id);
+      const item = layout[id];
+      if (!item) return;
+      element.style.left = `${item.x * 100}%`;
+      element.style.right = 'auto';
+      element.style.top = `${item.y * 100}%`;
+      element.style.bottom = 'auto';
+      if (id === 'touch-interact') element.style.transform = 'none';
+      else element.style.removeProperty('transform');
+      element.style.transformOrigin = 'top left';
+      item.x = clampTouchLayoutValue(item.x, 0, 1 - sizes[id].width * item.scale / Math.max(1, window.innerWidth));
+      item.y = clampTouchLayoutValue(item.y, 0, 1 - sizes[id].height * item.scale / Math.max(1, window.innerHeight));
+      element.style.scale = String(item.scale);
+    });
+  }
+
+  function getTouchLayoutDefaults() {
+    const elements = touchLayoutControlIds.map(id => document.getElementById(id));
+    const hiddenStates = elements.map(element => element.hidden);
+    const hudDisplay = hud.style.display;
+    const styles = elements.map(element => {
+      const savedStyles = {};
+      touchLayoutPositionProperties.forEach(property => {
+        savedStyles[property] = element.style.getPropertyValue(property);
+      });
+      return savedStyles;
+    });
+
+    hud.style.display = 'block';
+    elements.forEach(element => {
+      element.hidden = false;
+      touchLayoutPositionProperties.forEach(property => element.style.removeProperty(property));
+    });
+    void hud.offsetHeight;
+
+    const viewportWidth = Math.max(1, window.innerWidth);
+    const viewportHeight = Math.max(1, window.innerHeight);
+    const defaults = {};
+    elements.forEach(element => {
+      const rect = element.getBoundingClientRect();
+      const computed = getComputedStyle(element);
+      const width = parseFloat(computed.width) || rect.width || 52;
+      const height = parseFloat(computed.height) || rect.height || 52;
+      defaults[element.id] = {
+        x: clampTouchLayoutValue(rect.left / viewportWidth, 0, 1 - width / viewportWidth),
+        y: clampTouchLayoutValue(rect.top / viewportHeight, 0, 1 - height / viewportHeight),
+        width,
+        height
+      };
+    });
+    elements.forEach((element, index) => {
+      touchLayoutPositionProperties.forEach(property => {
+        const value = styles[index][property];
+        if (value) element.style.setProperty(property, value);
+        else element.style.removeProperty(property);
+      });
+      element.hidden = hiddenStates[index];
+    });
+    hud.style.display = hudDisplay;
+    return defaults;
+  }
+
+  function updateTouchLayoutItem(item, stageRect) {
+    const bounds = stageRect || touchLayoutStage.getBoundingClientRect();
+    item.x = clampTouchLayoutValue(item.x, 0, Math.max(0, 1 - item.width * item.scale / Math.max(1, bounds.width)));
+    item.y = clampTouchLayoutValue(item.y, 0, Math.max(0, 1 - item.height * item.scale / Math.max(1, bounds.height)));
+    item.element.style.left = `${item.x * 100}%`;
+    item.element.style.top = `${item.y * 100}%`;
+    item.element.style.scale = String(item.scale);
+  }
+
+  function closeTouchLayoutEditor() {
+    if (touchLayoutEditor.hidden) return;
+    touchLayoutEditor.hidden = true;
+    touchLayoutStage.replaceChildren();
+    touchLayoutItems = [];
+  }
+
+  function openTouchLayoutEditor() {
+    touchLayoutEditor.hidden = false;
+    const defaults = getTouchLayoutDefaults();
+    touchLayoutItems = [];
+    touchLayoutStage.replaceChildren();
+    const fragment = document.createDocumentFragment();
+    touchLayoutStatus.hidden = true;
+    touchLayoutSize.value = '100';
+    touchLayoutToolbar.hidden = false;
+    touchLayoutExpand.hidden = true;
+
+    touchLayoutControlIds.forEach(id => {
+      const original = document.getElementById(id);
+      const base = defaults[id];
+      const saved = touchLayout[id];
+      const item = {
+        id,
+        x: saved ? saved.x : base.x,
+        y: saved ? saved.y : base.y,
+        scale: saved ? saved.scale : 1,
+        width: base.width,
+        height: base.height,
+        element: original.cloneNode(true)
+      };
+      item.element.removeAttribute('id');
+      if (id === 'touch-joystick') {
+        const knob = item.element.querySelector('#touch-joystick-knob');
+        if (knob) {
+          knob.classList.add('touch-layout-joystick-knob');
+          knob.style.transform = 'translate(0, 0)';
+        }
+      }
+      item.element.querySelectorAll('[id]').forEach(child => child.removeAttribute('id'));
+      item.element.removeAttribute('hidden');
+      item.element.classList.add('touch-layout-item');
+      if (id === 'touch-joystick') item.element.classList.add('touch-control');
+      item.element.dataset.controlId = id;
+      item.element.style.position = 'absolute';
+      item.element.style.left = '0';
+      item.element.style.right = 'auto';
+      item.element.style.top = '0';
+      item.element.style.bottom = 'auto';
+      item.element.style.width = `${base.width}px`;
+      item.element.style.height = `${base.height}px`;
+      item.element.style.transform = 'none';
+      item.element.style.transformOrigin = 'top left';
+      item.element.style.scale = String(item.scale);
+      item.element.addEventListener('pointerdown', event => {
+        event.preventDefault();
+        touchLayoutItems.forEach(layoutItem =>
+          layoutItem.element.classList.toggle('is-selected', layoutItem === item));
+        touchLayoutSize.value = String(Math.round(item.scale * 100));
+        touchLayoutStatus.hidden = true;
+        const bounds = touchLayoutStage.getBoundingClientRect();
+        const itemRect = item.element.getBoundingClientRect();
+        const drag = {
+          pointerId: event.pointerId,
+          offsetX: event.clientX - itemRect.left,
+          offsetY: event.clientY - itemRect.top
+        };
+        try {
+          item.element.setPointerCapture(event.pointerId);
+        } catch (error) {
+          console.error('Could not capture touch-layout pointer:', error);
+        }
+        const move = moveEvent => {
+          if (moveEvent.pointerId !== drag.pointerId) return;
+          item.x = (moveEvent.clientX - bounds.left - drag.offsetX) / bounds.width;
+          item.y = (moveEvent.clientY - bounds.top - drag.offsetY) / bounds.height;
+          updateTouchLayoutItem(item, bounds);
+        };
+        const stop = stopEvent => {
+          if (stopEvent.pointerId !== drag.pointerId) return;
+          item.element.removeEventListener('pointermove', move);
+          item.element.removeEventListener('pointerup', stop);
+          item.element.removeEventListener('pointercancel', stop);
+        };
+        item.element.addEventListener('pointermove', move);
+        item.element.addEventListener('pointerup', stop);
+        item.element.addEventListener('pointercancel', stop);
+        updateTouchLayoutItem(item, bounds);
+      });
+      fragment.appendChild(item.element);
+      touchLayoutItems.push(item);
+    });
+    touchLayoutStage.appendChild(fragment);
+    const stageRect = touchLayoutStage.getBoundingClientRect();
+    touchLayoutItems.forEach(item => updateTouchLayoutItem(item, stageRect));
+  }
+
+  function saveTouchLayout() {
+    const saved = {};
+    touchLayoutItems.forEach(item => {
+      saved[item.id] = { x: item.x, y: item.y, scale: item.scale };
+    });
+    try {
+      localStorage.setItem(touchLayoutStorageKey, JSON.stringify(saved));
+      touchLayout = saved;
+      applyTouchLayout(touchLayout);
+      closeTouchLayoutEditor();
+    } catch (error) {
+      console.error('Could not save Sky Keeper touch layout:', error);
+      touchLayoutStatus.textContent = PVO.t('touchLayoutSaveError');
+      touchLayoutStatus.hidden = false;
+    }
+  }
+
+  function resetTouchLayout() {
+    try {
+      localStorage.removeItem(touchLayoutStorageKey);
+      touchLayout = {};
+      touchLayoutControlIds.forEach(id => {
+        const element = document.getElementById(id);
+        touchLayoutPositionProperties.forEach(property => element.style.removeProperty(property));
+      });
+      closeTouchLayoutEditor();
+    } catch (error) {
+      console.error('Could not reset Sky Keeper touch layout:', error);
+      touchLayoutStatus.textContent = PVO.t('touchLayoutSaveError');
+      touchLayoutStatus.hidden = false;
+    }
+  }
+
+  applyTouchLayout(touchLayout);
+  window.addEventListener('resize', () => {
+    if (touchLayoutItems.length) {
+      const stageRect = touchLayoutStage.getBoundingClientRect();
+      touchLayoutItems.forEach(item => updateTouchLayoutItem(item, stageRect));
+    } else {
+      applyTouchLayout(touchLayout);
+    }
+  });
 
   const isCompactPhoneLandscape = () =>
     window.matchMedia('(max-height: 700px) and (pointer: coarse) and (orientation: landscape)').matches;
@@ -61,6 +342,18 @@ window.PVO = window.PVO || {};
   };
   window.addEventListener('resize', syncCompactPanelLayout);
 
+  function syncMainMenuActionAvailability() {
+    const missionActive = !!(PVO.state && PVO.state.missionStarted && !PVO.state.dead);
+    mainMenuActions.forEach(button => { button.disabled = missionActive; });
+    btnPlay.disabled = false;
+    btnEndShift.disabled = false;
+    if (!PVO.state) return;
+
+    const key = missionActive ? 'continueMission' : 'startMission';
+    btnPlay.querySelector('[data-i18n]').textContent = PVO.t(key);
+    btnEndShift.hidden = !PVO.state.missionStarted || PVO.state.dead;
+  }
+
   PVO.ui = {
     overlay,
     hud,
@@ -76,6 +369,7 @@ window.PVO = window.PVO || {};
       overlay.dataset.activeScreen = screen;
       menuMain.style.display = screen === 'main' ? 'grid' : 'none';
       menuMain.hidden = screen !== 'main';
+      if (screen === 'main') syncMainMenuActionAvailability();
       overlay.classList.toggle('has-menu-showcase', screen === 'main');
       overlay.classList.toggle('has-window-screen', screen !== 'main');
       overlay.classList.toggle('has-garage-showcase', screen === 'garage');
@@ -128,8 +422,7 @@ window.PVO = window.PVO || {};
         }
       }
       if (screen === 'inventory') {
-        PVO.ui.renderInventory();
-        if (PVO.shop) PVO.shop.selectShopTab('upgrades');
+        PVO.shop.renderConsumables();
       }
       if (screen === 'quests') PVO.quests.render();
       if (screen === 'ammo-selection') PVO.shop.renderAmmoSelection();
@@ -197,6 +490,8 @@ window.PVO = window.PVO || {};
     enterGameplay() {
       if (PVO.isTouchDevice) {
         PVO.state.playing = true;
+        controlsHint.hidden = false;
+        controlsToggle.setAttribute('aria-expanded', 'true');
         overlay.style.display = 'none';
         hud.style.display = 'block';
         return;
@@ -207,6 +502,7 @@ window.PVO = window.PVO || {};
     pauseGameplay() {
       if (!PVO.isTouchDevice || !PVO.state.playing) return;
       PVO.state.playing = false;
+      stopTouchFiring();
       PVO.state.firing = false;
       PVO.state.zoomed = false;
       PVO.clearTouchMovement();
@@ -222,13 +518,7 @@ window.PVO = window.PVO || {};
     },
 
     refreshLanguage() {
-      if (PVO.state) {
-        const key = PVO.state.missionStarted && !PVO.state.dead ? 'continueMission' : 'startMission';
-        btnPlay.querySelector('[data-i18n]').textContent = PVO.t(key);
-        btnEndShift.hidden = !PVO.state.missionStarted || PVO.state.dead;
-      }
-      if (panelInventory.style.display !== 'none' &&
-          !document.getElementById('shop-upgrades').hidden) PVO.ui.renderInventory();
+      syncMainMenuActionAvailability();
       if (panelInventory.style.display !== 'none' &&
           !document.getElementById('shop-consumables').hidden) PVO.shop.renderConsumables();
       if (panelQuests.style.display !== 'none') PVO.quests.render();
@@ -243,69 +533,10 @@ window.PVO = window.PVO || {};
       PVO.ui.showLoading(Math.max(1000, remaining));
     },
 
-    renderInventory() {
-      const list = document.getElementById('inv-list');
-      list.innerHTML = '';
-      PVO.INVENTORY_ITEMS.forEach(item => {
-        const isOwned = !!PVO.profile.owned[item.id];
-        const row = document.createElement('div');
-        row.className = 'inv-item' + (isOwned ? ' owned' : '');
-
-        const info = document.createElement('div');
-        info.className = 'inv-info';
-        const itemIcon = document.createElement('i');
-        itemIcon.className = `fa-solid ${item.icon} inv-icon`;
-        itemIcon.setAttribute('aria-hidden', 'true');
-        const itemText = document.createElement('div');
-        itemText.className = 'inv-text';
-        const itemName = document.createElement('b');
-        itemName.textContent = PVO.t(item.nameKey);
-        const itemDescription = document.createElement('span');
-        itemDescription.textContent = PVO.t(item.descKey);
-        itemText.append(itemName, itemDescription);
-        info.append(itemIcon, itemText);
-
-        const btn = document.createElement('button');
-        if (isOwned) {
-          btn.className = 'inv-btn equipped';
-          const icon = document.createElement('i');
-          icon.className = 'fa-solid fa-check';
-          icon.setAttribute('aria-hidden', 'true');
-          const label = document.createElement('span');
-          label.textContent = PVO.t('equipped');
-          btn.append(icon, label);
-        } else {
-          btn.className = 'inv-btn buy';
-          const icon = document.createElement('i');
-          icon.className = 'fa-solid fa-cart-shopping';
-          icon.setAttribute('aria-hidden', 'true');
-          const label = document.createElement('span');
-          PVO.setMoneyText(label, PVO.t('buy', { price: item.price }));
-          btn.append(icon, label);
-          btn.disabled = PVO.profile.dollars < item.price;
-          btn.addEventListener('click', () => {
-            if (PVO.profile.dollars >= item.price) {
-              PVO.profile.dollars -= item.price;
-              PVO.profile.owned[item.id] = true;
-              PVO.saveProfile();
-              PVO.applyUpgrades();
-              PVO.updateMoneyUI();
-              PVO.ui.renderInventory();
-            }
-          });
-        }
-
-        row.appendChild(info);
-        row.appendChild(btn);
-        list.appendChild(row);
-      });
-    },
-
     renderProfile() {
       const locale = { ru: 'ru-RU', ua: 'uk-UA', en: 'en-US' }[PVO.profile.settings.language] || 'ru-RU';
       document.getElementById('profile-kills').textContent = PVO.profile.totalKills.toLocaleString(locale);
       PVO.setMoneyText(document.getElementById('profile-money'), '$' + PVO.profile.dollars.toLocaleString('en-US'));
-      document.getElementById('profile-upgrades').textContent = PVO.INVENTORY_ITEMS.filter(item => PVO.profile.owned[item.id]).length;
       if (PVO.auth && PVO.auth.renderProfile) PVO.auth.renderProfile();
     },
 
@@ -342,37 +573,55 @@ window.PVO = window.PVO || {};
       setSens.addEventListener('input', () => {
         PVO.profile.settings.sensitivity = parseFloat(setSens.value);
         document.getElementById('val-sens').textContent = PVO.profile.settings.sensitivity.toFixed(1);
-        PVO.saveProfile();
+        PVO.saveProfile('urgent');
       });
       setVol.addEventListener('input', () => {
         PVO.profile.settings.volume = parseInt(setVol.value, 10);
         document.getElementById('val-vol').textContent = PVO.profile.settings.volume;
         PVO.sound.setVolume(PVO.profile.settings.volume / 100);
-        PVO.saveProfile();
+        PVO.saveProfile('urgent');
       });
       setFov.addEventListener('input', () => {
         PVO.profile.settings.fov = parseInt(setFov.value, 10);
         document.getElementById('val-fov').textContent = PVO.profile.settings.fov;
-        PVO.saveProfile();
+        PVO.saveProfile('urgent');
       });
       setQuality.addEventListener('change', () => {
         PVO.profile.settings.quality = setQuality.value;
-        PVO.saveProfile();
+        PVO.saveProfile('urgent');
         PVO.applyGraphicsSettings();
       });
       setDistance.addEventListener('change', () => {
         PVO.profile.settings.drawDistance = setDistance.value;
-        PVO.saveProfile();
+        PVO.saveProfile('urgent');
         PVO.applyViewDistance();
       });
       languageButtons.forEach(button => button.addEventListener('click', () => {
         PVO.profile.settings.language = button.dataset.language;
-        PVO.saveProfile();
+        PVO.saveProfile('urgent');
         PVO.applyLanguage();
       }));
       setInvert.addEventListener('change', () => {
         PVO.profile.settings.invertY = setInvert.checked;
-        PVO.saveProfile();
+        PVO.saveProfile('urgent');
+      });
+      document.getElementById('btn-touch-layout').addEventListener('click', openTouchLayoutEditor);
+      touchLayoutSize.addEventListener('input', () => {
+        const selected = touchLayoutItems.find(item => item.element.classList.contains('is-selected'));
+        if (!selected) return;
+        selected.scale = Number(touchLayoutSize.value) / 100;
+        updateTouchLayoutItem(selected);
+      });
+      document.getElementById('touch-layout-reset').addEventListener('click', resetTouchLayout);
+      document.getElementById('touch-layout-save').addEventListener('click', saveTouchLayout);
+      document.getElementById('touch-layout-cancel').addEventListener('click', closeTouchLayoutEditor);
+      document.getElementById('touch-layout-collapse').addEventListener('click', () => {
+        touchLayoutToolbar.hidden = true;
+        touchLayoutExpand.hidden = false;
+      });
+      touchLayoutExpand.addEventListener('click', () => {
+        touchLayoutToolbar.hidden = false;
+        touchLayoutExpand.hidden = true;
       });
 
       btnPlay.addEventListener('click', () => {
@@ -392,10 +641,12 @@ window.PVO = window.PVO || {};
         const difficulty = button.dataset.difficulty;
         PVO.profile.settings.difficulty = difficulty;
         PVO.pendingDifficulty = difficulty;
-        PVO.saveProfile();
+        PVO.saveProfile('urgent');
+        if (PVO.quests && PVO.quests.activateProfile) PVO.quests.activateProfile();
         PVO.ui.showMenuScreen('ammo-selection');
       }));
       if (touchPause) touchPause.addEventListener('click', () => PVO.ui.pauseGameplay());
+      if (touchJump) touchJump.addEventListener('click', () => PVO.jump());
       document.getElementById('btn-shift-results-menu').addEventListener('click', () => PVO.ui.hideShiftResults());
       if (touchFire) {
         touchFire.addEventListener('pointerdown', event => {
@@ -405,12 +656,13 @@ window.PVO = window.PVO || {};
             if (PVO.fireZRK) PVO.fireZRK();
             return;
           }
+          if (touchFirePointerId !== null) return;
+          touchFirePointerId = event.pointerId;
           PVO.state.firing = true;
-          event.currentTarget.setPointerCapture(event.pointerId);
         });
-        ['pointerup', 'pointercancel', 'lostpointercapture'].forEach(eventName => {
-          touchFire.addEventListener(eventName, () => { PVO.state.firing = false; });
-        });
+        window.addEventListener('pointerup', stopTouchFiring);
+        window.addEventListener('pointercancel', stopTouchFiring);
+        window.addEventListener('blur', () => stopTouchFiring());
       }
       if (touchReload) touchReload.addEventListener('click', () => PVO.reloadWeapon());
       if (touchInteract) touchInteract.addEventListener('click', () => PVO.toggleTurret());
@@ -428,7 +680,6 @@ window.PVO = window.PVO || {};
       });
       document.getElementById('btn-ammo-shop').addEventListener('click', () => {
         PVO.ui.showMenuScreen('inventory');
-        PVO.shop.selectShopTab('consumables');
         PVO.shop.selectConsumableCategory(PVO.isZRKSelected() ? 'zrk' : 'ammo');
       });
       document.getElementById('btn-settings').addEventListener('click', () => PVO.ui.showMenuScreen('settings'));
@@ -617,6 +868,7 @@ window.PVO = window.PVO || {};
         interactPrompt.style.display = 'none';
       }
       if (touchInteract) touchInteract.hidden = !state.onTurret && distToTurret > 5.2;
+      if (touchJump) touchJump.hidden = state.onTurret || !state.grounded;
       if (touchZoom) {
         touchZoom.hidden = !state.onTurret;
         touchZoom.setAttribute('aria-pressed', state.zoomed ? 'true' : 'false');

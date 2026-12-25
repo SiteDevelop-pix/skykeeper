@@ -8,7 +8,7 @@
   <meta http-equiv="Expires" content="0">
   <title>Sky Keeper — симулятор ПВО</title>
   
-  <meta name="app-build" content="20261217-2110">
+  <meta name="app-build" content="20261218-2225">
   <meta name="application-name" content="Sky Keeper">
   <meta name="theme-color" content="#0b1710">
   <meta name="apple-mobile-web-app-capable" content="yes">
@@ -56,10 +56,10 @@
       }, 5 * 60 * 1000);
     })();
   </script>
-  <link rel="icon" type="image/png" sizes="32x32" href="icon-32.png?v=20261217-2110">
-  <link rel="apple-touch-icon" sizes="180x180" href="icon-180.png?v=20261217-2110">
-  <link rel="manifest" href="manifest.json?v=20261217-2110">
-  <link rel="stylesheet" href="css/style.css?v=20261217-2110">
+  <link rel="icon" type="image/png" sizes="32x32" href="icon-32.png?v=20261218-1733">
+  <link rel="apple-touch-icon" sizes="180x180" href="icon-180.png?v=20261218-1733">
+  <link rel="manifest" href="manifest.json?v=20261218-1733">
+  <link rel="stylesheet" href="css/style.css?v=20261219-0038">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/7.3.1/css/all.min.css" integrity="sha512-QeR2VH+lsBE5LSAe1Q5EnTBbe7XTBubt8dG93Y7gidSgdMCr8nVqKcfKAMyN96SV8KDbZVTDXChatu5G2KQGzg==" crossorigin="anonymous" referrerpolicy="no-referrer">
 </head>
 <body class="auth-pending">
@@ -176,25 +176,29 @@
   <div id="reward-popup">+$250</div>
 
   <button id="controls-toggle" type="button" aria-label="Управление" aria-expanded="true" aria-controls="controls-hint" data-i18n-aria-label="controlsButton">
-    <i class="fa-solid fa-keyboard" aria-hidden="true"></i><span class="sr-only" data-i18n="controlsButton">Управление</span>
+    <i class="fa-solid fa-circle-question" aria-hidden="true"></i><span class="sr-only" data-i18n="controlsButton">Управление</span>
   </button>
   <div id="controls-hint">
-    <div class="controls-caption"><i class="fa-solid fa-keyboard" aria-hidden="true"></i><span data-i18n="controlsCaption">УПРАВЛЕНИЕ · ПРОБЕЛ — СКРЫТЬ</span></div>
+    <div class="controls-caption"><i class="fa-solid fa-gamepad" aria-hidden="true"></i><span data-i18n="controlsCaption">УПРАВЛЕНИЕ · ПРОБЕЛ/КНОПКА: СКРЫТЬ</span></div>
     <ul class="controls-desktop">
-      <li data-i18n="controls1">Мышь — прицел · ЛКМ — огонь · ПКМ — зум</li>
-      <li data-i18n="controls2">E / F — турель · WASD — ходьба · R — перезарядка · ESC — меню</li>
-      <li class="controls-zrk" data-i18n="zrkControlsHint" hidden>Держите цель внутри квадрата прицела до захвата · ЛКМ — пуск · R — перезарядка.</li>
+      <li data-i18n="controls1">Мышь: прицел · ЛКМ: огонь · ПКМ: зум</li>
+      <li data-i18n="controls2">WASD: движение · E/F: турель · R: перезарядка · Esc: меню</li>
+      <li class="controls-zrk" data-i18n="zrkControlsHint" hidden>Захват: держите цель в рамке до зелёного · ЛКМ: пуск · R: перезарядка</li>
     </ul>
     <ul class="controls-touch">
-      <li data-i18n="touchControls1">Свайп — прицел · удерживать «Огонь» — стрелять</li>
-      <li data-i18n="touchControls2">Стик — ходьба · E / F — турель · R — перезарядка</li>
-      <li class="controls-zrk" data-i18n="zrkTouchControlsHint" hidden>Держите цель в квадрате прицела · нажмите «Пуск» · R — перезарядка.</li>
+      <li data-i18n="touchControls1">Свайп: прицел · Огонь: удерживать</li>
+      <li data-i18n="touchControls2">Стик: ходьба · Прыжок: кнопка рядом · E/F: турель · R: перезарядка</li>
+      <li class="controls-zrk" data-i18n="zrkTouchControlsHint" hidden>Захват: держите цель в рамке · пуск и перезарядка: экранные кнопки</li>
     </ul>
   </div>
   <div id="touch-controls" aria-label="Touch controls">
     <div id="touch-joystick" role="application" aria-label="Movement joystick">
       <div id="touch-joystick-knob"></div>
     </div>
+    <button id="touch-jump" class="touch-control touch-jump" type="button" aria-label="Прыжок" data-i18n-aria-label="touchJump">
+      <i class="fa-solid fa-person-running" aria-hidden="true"></i>
+      <span data-i18n="touchJump">ПРЫЖОК</span>
+    </button>
     <button id="touch-interact" class="touch-control touch-interact" type="button" aria-label="Занять или покинуть турель" data-i18n-aria-label="touchInteract">
       <i class="fa-solid fa-person-rifle" aria-hidden="true"></i>
     </button>
@@ -234,7 +238,7 @@
         <div class="menu-buttons">
           <button id="btn-play" class="menu-btn primary"><i class="fa-solid fa-plane-up" aria-hidden="true"></i><span data-i18n="startMission">Начать смену</span></button>
           <button id="btn-end-shift" class="menu-btn danger" hidden><i class="fa-solid fa-flag-checkered" aria-hidden="true"></i><span data-i18n="endShift">Завершить смену</span></button>
-          <button id="btn-quests" class="menu-btn secondary"><i class="fa-solid fa-list-check" aria-hidden="true"></i><span data-i18n="quests">Квесты</span></button>
+          <button id="btn-quests" class="menu-btn secondary"><i class="fa-solid fa-list-check" aria-hidden="true"></i><span data-i18n="quests">Квесты</span><span id="quests-notification" class="quest-notification" aria-hidden="true" hidden>!</span></button>
           <button id="btn-inventory" class="menu-btn secondary"><i class="fa-solid fa-shop" aria-hidden="true"></i><span data-i18n="inventory">Магазин</span></button>
           <button id="btn-garage" class="menu-btn secondary"><i class="fa-solid fa-warehouse" aria-hidden="true"></i><span data-i18n="hangar">Ангар</span></button>
           <button id="btn-armament" class="menu-btn secondary"><i class="fa-solid fa-rocket" aria-hidden="true"></i><span data-i18n="armament">Вооружение</span></button>
@@ -282,45 +286,76 @@
   <div id="panel-settings" class="modal-panel fullscreen-panel" hidden>
     <button id="btn-settings-back" class="menu-btn secondary screen-back"><i class="fa-solid fa-arrow-left" aria-hidden="true"></i><span data-i18n="back">Назад</span></button>
     <h2><i class="fa-solid fa-gear heading-icon" aria-hidden="true"></i><span data-i18n="settingsTitle">НАСТРОЙКИ</span></h2>
-    <div class="setting-row">
-      <label for="set-sens"><i class="fa-solid fa-computer-mouse label-icon" aria-hidden="true"></i><span data-i18n="sensitivity">Чувствительность мыши</span> (<span id="val-sens">1.0</span>x)</label>
-      <input id="set-sens" type="range" min="0.3" max="2.5" step="0.1" value="1.0">
-    </div>
-    <div class="setting-row">
-      <label for="set-vol"><i class="fa-solid fa-volume-high label-icon" aria-hidden="true"></i><span data-i18n="volume">Громкость звука</span> (<span id="val-vol">78</span>%)</label>
-      <input id="set-vol" type="range" min="0" max="100" step="2" value="78">
-    </div>
-    <div class="setting-row">
-      <label for="set-fov"><i class="fa-solid fa-eye label-icon" aria-hidden="true"></i><span data-i18n="fov">Угол обзора FOV</span> (<span id="val-fov">66</span>°)</label>
-      <input id="set-fov" type="range" min="55" max="85" step="1" value="66">
-    </div>
-    <div class="setting-row">
-      <label for="set-quality"><i class="fa-solid fa-gauge-high label-icon" aria-hidden="true"></i><span data-i18n="quality">Качество графики</span></label>
-      <select id="set-quality">
-        <option value="low" data-i18n="qualityLow">Низкое</option>
-        <option value="medium" data-i18n="qualityMedium">Среднее</option>
-        <option value="high" data-i18n="qualityHigh">Высокое</option>
-      </select>
-    </div>
-    <div class="setting-row">
-      <label for="set-distance"><i class="fa-solid fa-arrows-left-right-to-line label-icon" aria-hidden="true"></i><span data-i18n="drawDistance">Дальность прорисовки</span></label>
-      <select id="set-distance">
-        <option value="near" data-i18n="distanceNear">800 м</option>
-        <option value="medium" data-i18n="distanceMedium">1500 м</option>
-        <option value="far" data-i18n="distanceFar">2200 м</option>
-      </select>
-    </div>
-    <div class="setting-row">
-      <label><i class="fa-solid fa-globe label-icon" aria-hidden="true"></i><span data-i18n="language">Язык</span></label>
-      <div class="language-switch" role="group" aria-label="Language">
-        <button class="language-option" type="button" data-language="ua" aria-pressed="false"><img src="https://flagcdn.com/w40/ua.png" alt="" aria-hidden="true"> UA</button>
-        <button class="language-option" type="button" data-language="ru" aria-pressed="false"><img src="https://flagcdn.com/w40/ru.png" alt="" aria-hidden="true"> RU</button>
-        <button class="language-option" type="button" data-language="en" aria-pressed="false"><img src="https://flagcdn.com/w40/gb.png" alt="" aria-hidden="true"> ENG</button>
+    <div class="settings-grid">
+      <div id="touch-layout-setting" class="setting-row">
+        <button id="btn-touch-layout" class="menu-btn secondary" type="button">
+          <i class="fa-solid fa-arrows-up-down-left-right" aria-hidden="true"></i><span data-i18n="touchLayout">Настроить кнопки управления</span>
+        </button>
+      </div>
+      <div class="setting-row">
+        <label for="set-sens"><i class="fa-solid fa-computer-mouse label-icon" aria-hidden="true"></i><span data-i18n="sensitivity">Чувствительность мыши</span> (<span id="val-sens">1.0</span>x)</label>
+        <input id="set-sens" type="range" min="0.3" max="2.5" step="0.1" value="1.0">
+      </div>
+      <div class="setting-row">
+        <label for="set-vol"><i class="fa-solid fa-volume-high label-icon" aria-hidden="true"></i><span data-i18n="volume">Громкость звука</span> (<span id="val-vol">78</span>%)</label>
+        <input id="set-vol" type="range" min="0" max="100" step="2" value="78">
+      </div>
+      <div class="setting-row">
+        <label for="set-fov"><i class="fa-solid fa-eye label-icon" aria-hidden="true"></i><span data-i18n="fov">Угол обзора FOV</span> (<span id="val-fov">66</span>°)</label>
+        <input id="set-fov" type="range" min="55" max="85" step="1" value="66">
+      </div>
+      <div class="setting-row">
+        <label for="set-quality"><i class="fa-solid fa-gauge-high label-icon" aria-hidden="true"></i><span data-i18n="quality">Качество графики</span></label>
+        <select id="set-quality">
+          <option value="low" data-i18n="qualityLow">Низкое</option>
+          <option value="medium" data-i18n="qualityMedium">Среднее</option>
+          <option value="high" data-i18n="qualityHigh">Высокое</option>
+        </select>
+      </div>
+      <div class="setting-row">
+        <label for="set-distance"><i class="fa-solid fa-arrows-left-right-to-line label-icon" aria-hidden="true"></i><span data-i18n="drawDistance">Дальность прорисовки</span></label>
+        <select id="set-distance">
+          <option value="near" data-i18n="distanceNear">800 м</option>
+          <option value="medium" data-i18n="distanceMedium">1500 м</option>
+          <option value="far" data-i18n="distanceFar">2200 м</option>
+        </select>
+      </div>
+      <div class="setting-row">
+        <label><i class="fa-solid fa-globe label-icon" aria-hidden="true"></i><span data-i18n="language">Язык</span></label>
+        <div class="language-switch" role="group" aria-label="Language">
+          <button class="language-option" type="button" data-language="ua" aria-pressed="false"><img src="https://flagcdn.com/w40/ua.png" alt="" aria-hidden="true"> UA</button>
+          <button class="language-option" type="button" data-language="ru" aria-pressed="false"><img src="https://flagcdn.com/w40/ru.png" alt="" aria-hidden="true"> RU</button>
+          <button class="language-option" type="button" data-language="en" aria-pressed="false"><img src="https://flagcdn.com/w40/gb.png" alt="" aria-hidden="true"> ENG</button>
+        </div>
+      </div>
+      <div class="setting-row">
+        <label for="set-invert"><i class="fa-solid fa-arrows-up-down label-icon" aria-hidden="true"></i><span data-i18n="invertY">Инверсия оси Y</span></label>
+        <input id="set-invert" type="checkbox">
       </div>
     </div>
-    <div class="setting-row">
-      <label for="set-invert"><i class="fa-solid fa-arrows-up-down label-icon" aria-hidden="true"></i><span data-i18n="invertY">Инверсия оси Y</span></label>
-      <input id="set-invert" type="checkbox">
+  </div>
+
+  <div id="touch-layout-editor" hidden>
+    <div id="touch-layout-stage"></div>
+    <button id="touch-layout-expand" class="touch-layout-panel-toggle" type="button" aria-label="Показать панель настройки" data-i18n-aria-label="touchLayoutShow" hidden>
+      <i class="fa-solid fa-sliders" aria-hidden="true"></i>
+    </button>
+    <div class="touch-layout-toolbar">
+      <strong data-i18n="touchLayoutTitle">РАСКЛАДКА КНОПОК</strong>
+      <button id="touch-layout-collapse" class="touch-layout-panel-toggle" type="button" aria-label="Скрыть панель настройки" data-i18n-aria-label="touchLayoutHide">
+        <i class="fa-solid fa-chevron-up" aria-hidden="true"></i>
+      </button>
+      <span data-i18n="touchLayoutHint">Перетаскивайте кнопки и меняйте размер выбранной кнопки.</span>
+      <label class="touch-layout-size">
+        <span data-i18n="touchLayoutSize">Размер</span>
+        <input id="touch-layout-size" type="range" min="60" max="160" step="5" value="100">
+      </label>
+      <div class="touch-layout-actions">
+        <button id="touch-layout-cancel" class="menu-btn secondary" type="button" data-i18n="touchLayoutCancel">Отмена</button>
+        <button id="touch-layout-reset" class="menu-btn secondary" type="button" data-i18n="touchLayoutReset">По умолчанию</button>
+        <button id="touch-layout-save" class="menu-btn primary" type="button" data-i18n="touchLayoutSave">Сохранить</button>
+      </div>
+      <p id="touch-layout-status" role="alert" hidden></p>
     </div>
   </div>
 
@@ -328,18 +363,7 @@
   <div id="panel-inventory" class="modal-panel fullscreen-panel" hidden>
     <button id="btn-inv-back" class="menu-btn secondary screen-back"><i class="fa-solid fa-arrow-left" aria-hidden="true"></i><span data-i18n="back">Назад</span></button>
     <h2><i class="fa-solid fa-shop heading-icon" aria-hidden="true"></i><span data-i18n="inventoryTitle">МАГАЗИН</span></h2>
-    <div class="shop-tabs" role="tablist" aria-label="Магазин" data-i18n-aria-label="inventory">
-      <button id="shop-tab-upgrades" class="shop-tab active" type="button" role="tab" aria-selected="true" aria-controls="shop-upgrades" data-shop-tab="upgrades">
-        <i class="fa-solid fa-screwdriver-wrench" aria-hidden="true"></i><span data-i18n="shopUpgrades">Улучшения</span>
-      </button>
-      <button id="shop-tab-consumables" class="shop-tab" type="button" role="tab" aria-selected="false" aria-controls="shop-consumables" data-shop-tab="consumables">
-        <i class="fa-solid fa-boxes-stacked" aria-hidden="true"></i><span data-i18n="shopConsumables">Расходники</span>
-      </button>
-    </div>
-    <section id="shop-upgrades" class="shop-tab-panel" role="tabpanel" aria-labelledby="shop-tab-upgrades">
-      <div class="inv-grid" id="inv-list"></div>
-    </section>
-    <section id="shop-consumables" class="shop-tab-panel" role="tabpanel" aria-labelledby="shop-tab-consumables" hidden>
+    <section id="shop-consumables" class="shop-tab-panel">
       <div class="shop-tabs consumable-category-tabs" role="tablist" aria-label="Категории расходников" data-i18n-aria-label="consumableCategories">
         <button id="consumable-category-ammo" class="shop-tab consumable-category-tab active" type="button" role="tab" aria-selected="true" aria-controls="consumable-list" data-consumable-category="ammo">
           <i class="fa-solid fa-bullseye" aria-hidden="true"></i><span data-i18n="consumableCategoryAmmo">ПАТРОНЫ</span>
@@ -466,7 +490,6 @@
     <div class="profile-stats">
       <div><span><i class="fa-solid fa-crosshairs label-icon" aria-hidden="true"></i><span data-i18n="profileKills">Сбито целей</span></span><b id="profile-kills">0</b></div>
       <div><span><span data-i18n="profileBalance">Баланс</span></span><b id="profile-money">$0</b></div>
-      <div><span><i class="fa-solid fa-wrench label-icon" aria-hidden="true"></i><span data-i18n="profileUpgrades">Улучшения</span></span><b id="profile-upgrades">0</b></div>
     </div>
     <div class="modal-actions profile-actions">
       <button id="profile-save-name" class="menu-btn primary"><i class="fa-solid fa-floppy-disk" aria-hidden="true"></i><span data-i18n="profileSaveName">Сохранить имя</span></button>
@@ -538,22 +561,24 @@
 
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
-<script src="js/firebase-config.js?v=20261217-2110"></script>
-<script src="js/config.js?v=20261217-2110"></script>
-<script src="js/armament.js?v=20261217-2110"></script>
-<script src="js/quests.js?v=20261217-2110"></script>
-<script src="js/shop.js?v=20261217-2110"></script>
-<script src="js/textures.js?v=20261217-2110"></script>
-<script src="js/audio.js?v=20261217-2110"></script>
-<script src="js/world.js?v=20261217-2110"></script>
-<script src="js/machinegun-model.js?v=20261217-2110"></script>
-<script src="js/zrk-launcher-model.js?v=20261217-2110"></script>
-<script src="js/pickup-model1.js?v=20261217-2110"></script>
-<script src="js/pickup-model2.js?v=20261217-2110"></script>
-<script src="js/pickup-model3.js?v=20261217-2110"></script>
-<script src="js/entities.js?v=20261217-2110"></script>
-<script src="js/hud.js?v=20261217-2110"></script>
-<script src="js/main.js?v=20261217-2110"></script>
-<script src="js/auth.js?v=20261217-2110"></script>
+<script src="js/firebase-config.js?v=20261218-1733"></script>
+<script src="js/config.js?v=20261219-browning"></script>
+<script src="js/armament.js?v=20261219-browning"></script>
+<script src="js/quests.js?v=20261218-2210"></script>
+<script src="js/shop.js?v=20261218-1937"></script>
+<script src="js/textures.js?v=20261218-1733"></script>
+<script src="js/audio.js?v=20261219-browning"></script>
+<script src="js/world.js?v=20261218-1733"></script>
+<script src="js/daynight.js?v=20261218-2010"></script>
+<script src="js/machinegun-model.js?v=20261218-1733"></script>
+<script src="js/browning-model.js?v=20261219-browning"></script>
+<script src="js/zrk-launcher-model.js?v=20261218-1733"></script>
+<script src="js/pickup-model1.js?v=20261218-1733"></script>
+<script src="js/pickup-model2.js?v=20261218-1733"></script>
+<script src="js/pickup-model3.js?v=20261218-1733"></script>
+<script src="js/entities.js?v=20261219-browning"></script>
+<script src="js/hud.js?v=20261219-0035"></script>
+<script src="js/main.js?v=20261219-browning"></script>
+<script src="js/auth.js?v=20261218-1945"></script>
 </body>
 </html>

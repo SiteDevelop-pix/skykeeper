@@ -179,6 +179,43 @@ window.PVO = window.PVO || {};
       osc.start(now); osc.stop(now + 0.13);
     }
 
+    playBrowningShot() {
+      if (!this.enabled || this.volume === 0) return;
+      const now = this.ctx.currentTime;
+      const bufferSize = Math.floor(this.ctx.sampleRate * 0.13);
+      const buffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
+      const samples = buffer.getChannelData(0);
+      for (let i = 0; i < bufferSize; i++) {
+        samples[i] = (Math.random() * 2 - 1) * Math.exp(-i / (bufferSize * 0.24));
+      }
+
+      const noise = this.ctx.createBufferSource();
+      noise.buffer = buffer;
+      const filter = this.ctx.createBiquadFilter();
+      filter.type = 'lowpass';
+      filter.frequency.setValueAtTime(1650, now);
+      filter.frequency.exponentialRampToValueAtTime(200, now + 0.12);
+      const noiseGain = this.ctx.createGain();
+      noiseGain.gain.setValueAtTime(0.30, now);
+      noiseGain.gain.exponentialRampToValueAtTime(0.001, now + 0.13);
+      noise.connect(filter);
+      filter.connect(noiseGain);
+      noiseGain.connect(this.master);
+      noise.start(now);
+
+      const oscillator = this.ctx.createOscillator();
+      oscillator.type = 'triangle';
+      oscillator.frequency.setValueAtTime(118, now);
+      oscillator.frequency.exponentialRampToValueAtTime(32, now + 0.10);
+      const oscillatorGain = this.ctx.createGain();
+      oscillatorGain.gain.setValueAtTime(0.38, now);
+      oscillatorGain.gain.exponentialRampToValueAtTime(0.001, now + 0.11);
+      oscillator.connect(oscillatorGain);
+      oscillatorGain.connect(this.master);
+      oscillator.start(now);
+      oscillator.stop(now + 0.11);
+    }
+
     playZRKLaunch() {
       if (!this.enabled || this.volume === 0 || this.zrkAudioFailed) return;
       const audio = this.zrkAudio.cloneNode();

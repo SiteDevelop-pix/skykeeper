@@ -8,6 +8,7 @@ window.PVO = window.PVO || {};
       this.ctx = null;
       this.noiseBuf = null;
       this.master = null;
+      this.recordingDestination = null;
       this.droneChannels = [];
       this.vehicleEngine = null;
       this.enabled = false;
@@ -90,7 +91,7 @@ window.PVO = window.PVO || {};
 
         osc.start();
         osc2.start();
-        this.droneChannels.push({ osc, osc2, filter, gain, panner });
+        this.droneChannels.push({ osc, osc2, filter, gain, panner, voiceType: null });
       }
 
       const engineOsc = this.ctx.createOscillator();
@@ -141,6 +142,22 @@ window.PVO = window.PVO || {};
       this.reloadAudio.volume = volume;
       this.zrkAudio.volume = volume;
       this.zrkLockAudio.volume = volume;
+    }
+
+    getRecordingStream() {
+      if (!this.ctx || !this.master) return null;
+      if (!this.recordingDestination) {
+        this.recordingDestination = this.ctx.createMediaStreamDestination();
+        this.recordingCompressor = this.ctx.createDynamicsCompressor();
+        this.recordingCompressor.threshold.value = -6;
+        this.recordingCompressor.knee.value = 0;
+        this.recordingCompressor.ratio.value = 20;
+        this.recordingCompressor.attack.value = 0.003;
+        this.recordingCompressor.release.value = 0.15;
+        this.master.connect(this.recordingCompressor);
+        this.recordingCompressor.connect(this.recordingDestination);
+      }
+      return this.recordingDestination.stream;
     }
 
     stopAll() {
@@ -197,6 +214,102 @@ window.PVO = window.PVO || {};
       og.gain.exponentialRampToValueAtTime(0.001, now + 0.12);
       osc.connect(og); og.connect(this.master);
       osc.start(now); osc.stop(now + 0.13);
+    }
+
+    playBrowningShot() {
+      if (!this.enabled || this.volume === 0) return;
+      const now = this.ctx.currentTime;
+      const bufferSize = Math.floor(this.ctx.sampleRate * 0.13);
+      const buffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
+      const samples = buffer.getChannelData(0);
+      for (let i = 0; i < bufferSize; i++) {
+        samples[i] = (Math.random() * 2 - 1) * Math.exp(-i / (bufferSize * 0.24));
+      }
+
+      const noise = this.ctx.createBufferSource();
+      noise.buffer = buffer;
+      const filter = this.ctx.createBiquadFilter();
+      filter.type = 'lowpass';
+      filter.frequency.setValueAtTime(1650, now);
+      filter.frequency.exponentialRampToValueAtTime(200, now + 0.12);
+      const noiseGain = this.ctx.createGain();
+      noiseGain.gain.setValueAtTime(0.30, now);
+      noiseGain.gain.exponentialRampToValueAtTime(0.001, now + 0.13);
+      noise.connect(filter);
+      filter.connect(noiseGain);
+      noiseGain.connect(this.master);
+      noise.start(now);
+
+      const oscillator = this.ctx.createOscillator();
+      oscillator.type = 'triangle';
+      oscillator.frequency.setValueAtTime(118, now);
+      oscillator.frequency.exponentialRampToValueAtTime(32, now + 0.10);
+      const oscillatorGain = this.ctx.createGain();
+      oscillatorGain.gain.setValueAtTime(0.38, now);
+      oscillatorGain.gain.exponentialRampToValueAtTime(0.001, now + 0.11);
+      oscillator.connect(oscillatorGain);
+      oscillatorGain.connect(this.master);
+      oscillator.start(now);
+      oscillator.stop(now + 0.11);
+    }
+
+    playS60Shot() {
+      if (!this.enabled || this.volume === 0 || !this.ctx || !this.master) return;
+      const now = this.ctx.currentTime;
+      const blast = this.ctx.createBufferSource();
+      blast.buffer = this.noiseBuf;
+      const filter = this.ctx.createBiquadFilter();
+      filter.type = 'bandpass';
+      filter.frequency.setValueAtTime(1500, now);
+      filter.frequency.exponentialRampToValueAtTime(360, now + 0.22);
+      const blastGain = this.ctx.createGain();
+      blastGain.gain.setValueAtTime(0.82, now);
+      blastGain.gain.exponentialRampToValueAtTime(0.001, now + 0.28);
+      blast.connect(filter).connect(blastGain).connect(this.master);
+      blast.start(now, Math.random() * 1.8, 0.3);
+
+      const thump = this.ctx.createOscillator();
+      const thumpGain = this.ctx.createGain();
+      thump.type = 'sine';
+      thump.frequency.setValueAtTime(115, now);
+      thump.frequency.exponentialRampToValueAtTime(26, now + 0.40);
+      thumpGain.gain.setValueAtTime(0.9, now);
+      thumpGain.gain.exponentialRampToValueAtTime(0.001, now + 0.44);
+      thump.connect(thumpGain).connect(this.master);
+      thump.start(now);
+      thump.stop(now + 0.45);
+    }
+
+    playS60Reload() {
+      if (!this.enabled || this.volume === 0 || !this.ctx || !this.master) return;
+      const now = this.ctx.currentTime;
+      [0, 0.22].forEach((offset, index) => {
+        const oscillator = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        const start = now + offset;
+        oscillator.type = index === 0 ? 'sawtooth' : 'triangle';
+        oscillator.frequency.setValueAtTime(index === 0 ? 310 : 520, start);
+        oscillator.frequency.exponentialRampToValueAtTime(index === 0 ? 130 : 175, start + 0.10);
+        gain.gain.setValueAtTime(index === 0 ? 0.14 : 0.22, start);
+        gain.gain.exponentialRampToValueAtTime(0.001, start + 0.13);
+        oscillator.connect(gain).connect(this.master);
+        oscillator.start(start);
+        oscillator.stop(start + 0.14);
+      });
+    }
+
+    playS60CasingBounce(intensity) {
+      if (!this.enabled || this.volume === 0 || !this.ctx || !this.master) return;
+      const now = this.ctx.currentTime;
+      const oscillator = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      oscillator.type = 'sine';
+      oscillator.frequency.setValueAtTime(1380 + Math.random() * 400, now);
+      gain.gain.setValueAtTime(Math.min(0.18, 0.035 + intensity * 0.07), now);
+      gain.gain.exponentialRampToValueAtTime(0.0005, now + 0.16);
+      oscillator.connect(gain).connect(this.master);
+      oscillator.start(now);
+      oscillator.stop(now + 0.17);
     }
 
     playZu23Shot() {
@@ -418,26 +531,35 @@ window.PVO = window.PVO || {};
         return;
       }
 
+      const audibleRange = 700;
       const active = drones
-        .filter(d => d.alive && !d.dying)
+        .filter(d => d.alive && !d.dying && d.modelType !== 'geran4')
         .map(d => ({ d, dist: d.pos.distanceTo(listenerPos) }))
         .sort((a, b) => a.dist - b.dist);
 
       for (let i = 0; i < this.droneChannels.length; i++) {
         const ch = this.droneChannels[i];
-        if (i < active.length && active[i].dist < 620) {
+        if (i < active.length && active[i].dist < audibleRange) {
           const { d, dist } = active[i];
           const toDrone = d.pos.clone().sub(listenerPos).normalize();
           const radialVel = d.vel.dot(toDrone);
           const speedOfSound = 340;
           const doppler = THREE.MathUtils.clamp(speedOfSound / (speedOfSound + radialVel), 0.72, 1.38);
+          if (ch.voiceType !== false) {
+            ch.voiceType = false;
+            ch.osc.type = 'sawtooth';
+            ch.osc2.type = 'square';
+            ch.filter.type = 'bandpass';
+            ch.filter.Q.value = 2.2;
+          }
 
+          const proximity = Math.max(0, 1 - dist / audibleRange);
           const baseFreq = (118 + (d.id % 5) * 4.5) * doppler;
           ch.osc.frequency.setTargetAtTime(baseFreq, now, 0.06);
           ch.osc2.frequency.setTargetAtTime(baseFreq * 0.5, now, 0.06);
           ch.filter.frequency.setTargetAtTime(320 + (1 - Math.min(1, dist / 600)) * 550, now, 0.08);
 
-          const vol = Math.pow(Math.max(0, 1 - dist / 620), 2.1) * 0.14;
+          const vol = Math.pow(proximity, 1.7) * 0.19;
           ch.gain.gain.setTargetAtTime(Math.max(0.0001, vol), now, 0.08);
 
           const pan = THREE.MathUtils.clamp(toDrone.dot(listenerRight), -0.95, 0.95);

@@ -432,7 +432,9 @@ window.PVO = window.PVO || {};
             addCyl,
             variant: 'compact'
           })
-          : PVO.createMachineGunModel({
+          : weaponId === 'browning'
+            ? PVO.createBrowningM2Model({ pickupGroup: pickupModel.group })
+            : PVO.createMachineGunModel({
             pickupGroup: pickupModel.group,
             materials: pickupModel.materials,
             textures,
@@ -450,6 +452,8 @@ window.PVO = window.PVO || {};
       PVO.activePickupModel = vehicle.pickupModel;
       PVO.pickupGroup = pickupGroup;
       PVO.activeWeaponId = weaponId;
+      PVO.activeWeaponModel = weaponModel;
+      PVO.activeBrowning = weaponId === 'browning' ? weaponModel : null;
       PVO.activeZRKLauncher = weaponId === 'zrk2m' ? weaponModel : null;
       PVO.turretBase = weaponModel.turretBase;
       PVO.turretYaw = weaponModel.turretYaw;
@@ -497,7 +501,9 @@ window.PVO = window.PVO || {};
           addCyl,
           variant: 'compact'
         })
-        : PVO.createMachineGunModel({
+        : weaponId === 'browning'
+          ? PVO.createBrowningM2Model({ pickupGroup: pickupModel.group })
+          : PVO.createMachineGunModel({
             pickupGroup: pickupModel.group,
             materials: pickupModel.materials,
             textures,
@@ -587,7 +593,7 @@ window.PVO = window.PVO || {};
             }
           });
           customDroneTemplate = model;
-          console.log('geran-2.gltf успешно загружен');
+          console.log('');
         },
         undefined,
         (err) => {

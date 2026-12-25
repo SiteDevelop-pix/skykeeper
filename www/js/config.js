@@ -7,6 +7,7 @@ window.PVO = window.PVO || {};
   const defaultProfile = {
     dollars: 0,
     totalKills: 0,
+    spawnGiftClaimed: false,
     owned: {},
     questState: null,
     selectedVehicle: 'standard',
@@ -34,6 +35,12 @@ window.PVO = window.PVO || {};
       const raw = localStorage.getItem(storageKey);
       if (!raw) return JSON.parse(JSON.stringify(defaultProfile));
       const parsed = JSON.parse(raw);
+      const ownedVehicles = Array.isArray(parsed.ownedVehicles)
+        ? parsed.ownedVehicles.filter(vehicleId => vehicleId !== 'tesla')
+        : ['standard'];
+      const selectedVehicle = typeof parsed.selectedVehicle === 'string'
+        ? parsed.selectedVehicle
+        : 'standard';
       const settings = Object.assign({}, defaultProfile.settings, parsed.settings || {});
       delete settings.salvos;
       const savedAmmoStock = parsed.ammoStock && typeof parsed.ammoStock === 'object' && !Array.isArray(parsed.ammoStock)
@@ -51,10 +58,11 @@ window.PVO = window.PVO || {};
       return {
         dollars: Number.isSafeInteger(parsed.dollars) && parsed.dollars >= 0 ? parsed.dollars : 0,
         totalKills: Number.isSafeInteger(parsed.totalKills) && parsed.totalKills >= 0 ? parsed.totalKills : 0,
+        spawnGiftClaimed: parsed.spawnGiftClaimed === true,
         owned: parsed.owned && typeof parsed.owned === 'object' ? parsed.owned : {},
         questState: parsed.questState && typeof parsed.questState === 'object' ? parsed.questState : null,
-        selectedVehicle: typeof parsed.selectedVehicle === 'string' ? parsed.selectedVehicle : 'standard',
-        ownedVehicles: Array.isArray(parsed.ownedVehicles) ? parsed.ownedVehicles : ['standard'],
+        selectedVehicle: selectedVehicle === 'tesla' ? 'standard' : selectedVehicle,
+        ownedVehicles,
         selectedWeapon: typeof parsed.selectedWeapon === 'string' ? parsed.selectedWeapon : 'machinegun',
         ownedWeapons: Array.isArray(parsed.ownedWeapons) ? parsed.ownedWeapons : ['machinegun'],
         ammoStock: savedAmmoStock,
@@ -69,6 +77,13 @@ window.PVO = window.PVO || {};
   }
 
   PVO.profile = loadProfile();
+  const isLocalRecordingMode = new URLSearchParams(window.location.search).get('record') === '1' &&
+    ['localhost', '127.0.0.1', '[::1]'].includes(window.location.hostname);
+  if (isLocalRecordingMode) {
+    PVO.recordingMode = true;
+    PVO.profile.settings.quality = 'high';
+    PVO.profile.settings.drawDistance = 'far';
+  }
   PVO.createDefaultProfile = function () {
     return JSON.parse(JSON.stringify(defaultProfile));
   };
@@ -88,6 +103,8 @@ window.PVO = window.PVO || {};
       garagePrevious: 'Предыдущий автомобиль',
       garageNext: 'Следующий автомобиль',
       vehicleRare: 'РЕДКАЯ ТЕХНИКА',
+      vehiclePremium: 'ПРЕМИАЛЬНАЯ ТЕХНИКА',
+      vehicleExclusive: 'ЭКСКЛЮЗИВНАЯ ТЕХНИКА!',
       vehiclePlaceholder: 'МОДЕЛЬ ГОТОВИТСЯ',
       armament: 'Вооружение',
       armamentTitle: 'ВООРУЖЕНИЕ',
@@ -105,8 +122,13 @@ window.PVO = window.PVO || {};
       weaponMachinegunDescription: 'Надёжное штатное вооружение для точной очереди по воздушным целям.',
       weaponMachinegun2Name: 'ЗУ-23-2',
       weaponMachinegun2Description: 'Спаренная 23-мм установка: два одновременных выстрела и лента на 200 патронов. Устанавливается на любой пикап.',
+      weaponBrowningName: 'Browning M2HB',
+      weaponBrowningDescription: 'Крупнокалиберный пулемёт с механическим прицелом, трассерами и мощной отдачей. Устанавливается на любой пикап.',
       weaponZrkName: 'ЗРК-2М',
       weaponZrkDescription: 'Компактная игровая ракетная установка без радара. Две ракеты запускаются по одной; цель нужно захватить в квадратном прицеле.',
+      weaponS60Name: '57-мм С-60',
+      weaponS60Description: 'Автоматическая зенитная пушка с обоймой на 4 снаряда и перезарядкой за 3 секунды. Устанавливается только на КрАЗ-6322.',
+      weaponRequiresKraz: 'Только на КрАЗ-6322',
       weaponStrelaBuiltInName: 'Встроенный ЗРК Стрела-10',
       weaponStrelaBuiltInDescription: 'Пусковая установка встроена в машину: четыре готовые ракеты 9М37М, захват цели в квадратном прицеле и перезарядка за 10 секунд при наличии запаса. Отдельное вооружение установить нельзя.',
       weaponStrelaBuiltInPrice: 'Входит в комплект Стрелы-10',
@@ -127,10 +149,26 @@ window.PVO = window.PVO || {};
       shopVehicles: 'Авто',
       vehicleBuy: 'Купить',
       vehicleFree: 'Бесплатно',
+      vehicleDriveOnly: 'Только езда',
       vehicleChoose: 'Выбрать',
       vehicleChosen: 'Выбрано',
       vehicleOwned: 'Приобретено',
       vehicleSoon: 'Скоро в продаже',
+      vehiclePromoLocked: 'ПОЛУЧИТЬ',
+      vehiclePromoPrice: 'Код Telegram',
+      vehiclePromoTitle: 'НОВОГОДНИЙ ПОДАРОК',
+      vehiclePromoClose: 'Закрыть окно',
+      vehiclePromoDescription: 'Чтобы разблокировать праздничный пикап, введите код из нашего Telegram-канала.',
+      vehiclePromoChannel: 'Открыть канал @sky_keep',
+      vehiclePromoCodeLabel: 'Код из Telegram-канала',
+      vehiclePromoCodePlaceholder: 'ВВЕДИТЕ КОД',
+      vehiclePromoSubmit: 'РАЗБЛОКИРОВАТЬ',
+      vehiclePromoCancel: 'ОТМЕНА',
+      vehiclePromoInvalid: 'Код не подошёл. Проверьте его и попробуйте ещё раз.',
+      vehiclePromoCooldown: 'Следующая попытка ввода через {time}.',
+      vehiclePromoInvalidCooldown: 'Код неверный. Следующая попытка через {time}.',
+      vehiclePromoLockedOut: 'Ввод заблокирован после 11 неверных попыток.',
+      vehiclePromoStorageError: 'Не удалось сохранить защиту от повторного ввода. Код временно недоступен.',
       vipOwned: 'Стрела-10 разблокирована.',
       quests: 'Квесты',
       questDaily: 'Ежедневные',
@@ -271,11 +309,16 @@ window.PVO = window.PVO || {};
       ammo: 'ЗАЛПЫ',
       ammoCount: '{current}/{total}',
       controlsButton: 'Управление',
-      controls1: 'Мышь: прицел · ЛКМ / пробел: огонь · ПКМ: зум',
+      controls1: 'Мышь: прицел · ЛКМ / пробел: огонь · ПКМ: зум · КрАЗ: ЛКМ по заднему борту — открыть/закрыть',
+      driveOnlyControls1: 'Мышь: осмотр кабины',
+      controlsS60: 'С-60: оптический прицел включён постоянно · ЛКМ / пробел: огонь · R: дозарядка',
       controls2: 'WASD: движение · E/F: турель · G: пикап · R: перезарядка · Esc: меню',
+      driveOnlyControls2: 'WASD: езда · E/F: сесть/выйти · Esc: меню',
       controlsCaption: 'УПРАВЛЕНИЕ · ПРОБЕЛ/КНОПКА: СКРЫТЬ',
       touchControls1: 'Свайп: прицел · Огонь: удерживать',
+      driveOnlyTouchControls1: 'Свайп: осмотр',
       touchControls2: 'Стик: ходьба · Прыжок рядом · Машина: газ, тормоз; удерживайте тормоз после остановки для заднего хода · E/F: турель · R: перезарядка',
+      driveOnlyTouchControls2: 'Стик: движение · Педали: газ и тормоз · E/F: сесть/выйти',
       touchFire: 'ОГОНЬ',
       touchInteract: 'Занять или покинуть турель',
       touchDriveEnter: 'Сесть за руль пикапа',
@@ -303,12 +346,18 @@ window.PVO = window.PVO || {};
       reloadHint: 'ПЕРЕЗАРЯДКА / ОХЛАЖДЕНИЕ...',
       overheatedHint: 'ПЕРЕГРЕВ! НАЖМИТЕ [R]',
       walkingHint: 'E: занять турель',
-      drivingHint: 'W/S газ · A/D руль · G выйти',
+      drivingHint: 'W/S газ · A/D руль · G выйти · ЛКМ по борту: открыть/закрыть',
       speedometerLabel: 'Скорость',
       speedometerUnit: 'км/ч',
       vehicleEnterHint: 'G: сесть · E: турель',
       lowAmmoHint: 'МАЛО БОЕПРИПАСОВ [R]',
       interactHint: 'НАЖМИТЕ [E] ЧТОБЫ ЗАНЯТЬ МЕСТО У ПУЛЕМЁТА',
+      spawnGiftButton: 'ЗАБРАТЬ ПОДАРОК · $3 000',
+      cityGiftButton: 'ПОЛУЧИТЬ ПОДАРОК',
+      secretGiftButton: 'СЕКРЕТНЫЙ ПОДАРОК · $15 000',
+      spawnGiftDesktopHint: 'НАЖМИТЕ [E/F], ЧТОБЫ ЗАБРАТЬ ПОДАРОК',
+      spawnGiftTouchHint: 'НАЖМИТЕ КНОПКУ НИЖЕ, ЧТОБЫ ЗАБРАТЬ ПОДАРОК',
+      spawnGiftRewardNotice: 'ПОДАРОК ПОЛУЧЕН · +{amount}',
       injured: 'ВЫ РАНЕНЫ',
       deathMessage: 'Вы погибли, защищая мирное небо.',
       ammoDepletedMessage: 'У вас закончились патроны :(',
@@ -355,6 +404,8 @@ window.PVO = window.PVO || {};
       garagePrevious: 'Попередній автомобіль',
       garageNext: 'Наступний автомобіль',
       vehicleRare: 'РІДКІСНА ТЕХНІКА',
+      vehiclePremium: 'ПРЕМІАЛЬНА ТЕХНІКА',
+      vehicleExclusive: 'ЕКСКЛЮЗИВНА ТЕХНІКА!',
       vehiclePlaceholder: 'МОДЕЛЬ ГОТУЄТЬСЯ',
       armament: 'Озброєння',
       armamentTitle: 'ОЗБРОЄННЯ',
@@ -372,8 +423,13 @@ window.PVO = window.PVO || {};
       weaponMachinegunDescription: 'Надійне штатне озброєння для точних черг по повітряних цілях.',
       weaponMachinegun2Name: 'ЗУ-23-2',
       weaponMachinegun2Description: 'Спарена 23-мм установка: два одночасні постріли та стрічка на 200 набоїв. Встановлюється на будь-який пікап.',
+      weaponBrowningName: 'Browning M2HB',
+      weaponBrowningDescription: 'Великокаліберний кулемет із механічним прицілом, трасерами та потужною віддачею. Встановлюється на будь-який пікап.',
       weaponZrkName: 'ЗРК-2М',
       weaponZrkDescription: 'Компактна ігрова ракетна установка без радара. Дві ракети запускаються по одній; ціль потрібно захопити у квадратному прицілі.',
+      weaponS60Name: '57-мм С-60',
+      weaponS60Description: 'Автоматична зенітна гармата з обоймою на 4 снаряди та перезаряджанням за 3 секунди. Встановлюється лише на КрАЗ-6322.',
+      weaponRequiresKraz: 'Лише на КрАЗ-6322',
       weaponStrelaBuiltInName: 'Вбудований ЗРК Стріла-10',
       weaponStrelaBuiltInDescription: 'Пускова установка вбудована в машину: чотири готові ракети 9М37М, захоплення цілі у квадратному прицілі та перезаряджання за 10 секунд за наявності запасу. Окреме озброєння встановити не можна.',
       weaponStrelaBuiltInPrice: 'У комплекті зі Стрілою-10',
@@ -394,10 +450,26 @@ window.PVO = window.PVO || {};
       shopVehicles: 'Авто',
       vehicleBuy: 'Купити',
       vehicleFree: 'Безкоштовно',
+      vehicleDriveOnly: 'Лише їзда',
       vehicleChoose: 'Обрати',
       vehicleChosen: 'Обрано',
       vehicleOwned: 'Придбано',
       vehicleSoon: 'Невдовзі у продажі',
+      vehiclePromoLocked: 'ОТРИМАТИ',
+      vehiclePromoPrice: 'Код Telegram',
+      vehiclePromoTitle: 'НОВОРІЧНИЙ ПОДАРУНОК',
+      vehiclePromoClose: 'Закрити вікно',
+      vehiclePromoDescription: 'Щоб розблокувати святковий пікап, введіть код із нашого Telegram-каналу.',
+      vehiclePromoChannel: 'Відкрити канал @sky_keep',
+      vehiclePromoCodeLabel: 'Код із Telegram-каналу',
+      vehiclePromoCodePlaceholder: 'ВВЕДІТЬ КОД',
+      vehiclePromoSubmit: 'РОЗБЛОКУВАТИ',
+      vehiclePromoCancel: 'СКАСУВАТИ',
+      vehiclePromoInvalid: 'Код не підійшов. Перевірте його та спробуйте ще раз.',
+      vehiclePromoCooldown: 'Наступна спроба введення через {time}.',
+      vehiclePromoInvalidCooldown: 'Код неправильний. Наступна спроба через {time}.',
+      vehiclePromoLockedOut: 'Введення заблоковано після 11 неправильних спроб.',
+      vehiclePromoStorageError: 'Не вдалося зберегти захист від повторного введення. Код тимчасово недоступний.',
       vipOwned: 'Стрілу-10 розблоковано.',
       quests: 'Завдання',
       questDaily: 'Щоденні',
@@ -539,11 +611,16 @@ window.PVO = window.PVO || {};
       ammo: 'ЗАЛПИ',
       ammoCount: '{current}/{total}',
       controlsButton: 'Керування',
-      controls1: 'Миша: приціл · ЛКМ / пробіл: вогонь · ПКМ: зум',
+      controls1: 'Миша: приціл · ЛКМ / пробіл: вогонь · ПКМ: зум · КрАЗ: ЛКМ по задньому борту — відкрити/закрити',
+      driveOnlyControls1: 'Миша: огляд кабіни',
+      controlsS60: 'С-60: оптичний приціл увімкнений постійно · ЛКМ / пробіл: вогонь · R: дозаряджання',
       controls2: 'WASD: рух · E/F: турель · G: пікап · R: перезаряджання · Esc: меню',
+      driveOnlyControls2: 'WASD: їзда · E/F: сісти/вийти · Esc: меню',
       controlsCaption: 'КЕРУВАННЯ · ПРОБІЛ/КНОПКА: СХОВАТИ',
       touchControls1: 'Свайп: приціл · Вогонь: утримуйте',
+      driveOnlyTouchControls1: 'Свайп: огляд',
       touchControls2: 'Джойстик: рух · Стрибок поруч · Авто: газ, гальмо; утримуйте гальмо після зупинки для заднього ходу · E/F: турель · R: перезаряджання',
+      driveOnlyTouchControls2: 'Стіки: рух · Педалі: газ і гальмо · E/F: сісти/вийти',
       touchFire: 'ВОГОНЬ',
       touchInteract: 'Зайняти або залишити турель',
       touchDriveEnter: 'Сісти за кермо пікапа',
@@ -571,12 +648,18 @@ window.PVO = window.PVO || {};
       reloadHint: 'ПЕРЕЗАРЯДЖАННЯ / ОХОЛОДЖЕННЯ...',
       overheatedHint: 'ПЕРЕГРІВ! НАТИСНІТЬ [R]',
       walkingHint: 'E: зайняти турель',
-      drivingHint: 'W/S газ · A/D кермо · G вийти',
+      drivingHint: 'W/S газ · A/D кермо · G вийти · ЛКМ по борту: відкрити/закрити',
       speedometerLabel: 'Швидкість',
       speedometerUnit: 'км/год',
       vehicleEnterHint: 'G: сісти · E: турель',
       lowAmmoHint: 'МАЛО БОЄПРИПАСІВ [R]',
       interactHint: 'НАТИСНІТЬ [E], ЩОБ ЗАЙНЯТИ МІСЦЕ БІЛЯ КУЛЕМЕТА',
+      spawnGiftButton: 'ЗАБРАТИ ПОДАРУНОК · $3 000',
+      cityGiftButton: 'ОТРИМАТИ ПОДАРУНОК',
+      secretGiftButton: 'ТАЄМНИЙ ПОДАРУНОК · $15 000',
+      spawnGiftDesktopHint: 'НАТИСНІТЬ [E/F], ЩОБ ЗАБРАТИ ПОДАРУНОК',
+      spawnGiftTouchHint: 'НАТИСНІТЬ КНОПКУ НИЖЧЕ, ЩОБ ЗАБРАТИ ПОДАРУНОК',
+      spawnGiftRewardNotice: 'ПОДАРУНОК ОТРИМАНО · +{amount}',
       injured: 'ВАС ПОРАНЕНО',
       deathMessage: 'Ви загинули, захищаючи мирне небо.',
       ammoDepletedMessage: 'У вас закінчилися набої :(',
@@ -623,6 +706,8 @@ window.PVO = window.PVO || {};
       garagePrevious: 'Previous vehicle',
       garageNext: 'Next vehicle',
       vehicleRare: 'RARE VEHICLE',
+      vehiclePremium: 'PREMIUM VEHICLE',
+      vehicleExclusive: 'EXCLUSIVE VEHICLE!',
       vehiclePlaceholder: 'MODEL IN DEVELOPMENT',
       armament: 'Armament',
       armamentTitle: 'ARMAMENT',
@@ -640,8 +725,13 @@ window.PVO = window.PVO || {};
       weaponMachinegunDescription: 'Standard weapon for controlled bursts against airborne targets.',
       weaponMachinegun2Name: 'ZU-23-2',
       weaponMachinegun2Description: 'Twin 23 mm mount with simultaneous shots and a 200-round belt. Fits any pickup.',
+      weaponBrowningName: 'Browning M2HB',
+      weaponBrowningDescription: 'A heavy machine gun with an aiming sight, tracers, and strong recoil. Fits any pickup.',
       weaponZrkName: 'ZRK-2M',
       weaponZrkDescription: 'Compact arcade launcher without radar. Two rockets fire one at a time after a target locks inside the square sight.',
+      weaponS60Name: '57 mm S-60',
+      weaponS60Description: 'Automatic anti-aircraft gun with a 4-round clip and a 3-second reload. Fits the KrAZ-6322 only.',
+      weaponRequiresKraz: 'KrAZ-6322 only',
       weaponStrelaBuiltInName: 'Built-in Strela-10 SAM',
       weaponStrelaBuiltInDescription: 'The launcher is built into the vehicle: four ready 9M37M missiles, square-sight target lock, and a 10-second reload when reserve missiles are available. Separate weapons cannot be installed.',
       weaponStrelaBuiltInPrice: 'Included with Strela-10',
@@ -662,10 +752,26 @@ window.PVO = window.PVO || {};
       shopVehicles: 'Vehicles',
       vehicleBuy: 'Buy',
       vehicleFree: 'Free',
+      vehicleDriveOnly: 'Drive only',
       vehicleChoose: 'Select',
       vehicleChosen: 'Selected',
       vehicleOwned: 'Owned',
       vehicleSoon: 'Coming soon',
+      vehiclePromoLocked: 'CLAIM',
+      vehiclePromoPrice: 'Telegram code',
+      vehiclePromoTitle: 'NEW YEAR GIFT',
+      vehiclePromoClose: 'Close window',
+      vehiclePromoDescription: 'Enter the code from our Telegram channel to unlock this festive pickup.',
+      vehiclePromoChannel: 'Open @sky_keep channel',
+      vehiclePromoCodeLabel: 'Telegram channel code',
+      vehiclePromoCodePlaceholder: 'ENTER CODE',
+      vehiclePromoSubmit: 'UNLOCK',
+      vehiclePromoCancel: 'CANCEL',
+      vehiclePromoInvalid: 'That code did not work. Check it and try again.',
+      vehiclePromoCooldown: 'You can try again in {time}.',
+      vehiclePromoInvalidCooldown: 'Incorrect code. You can try again in {time}.',
+      vehiclePromoLockedOut: 'Code entry is locked after 11 incorrect attempts.',
+      vehiclePromoStorageError: 'Unable to save the attempt limit. Code entry is temporarily unavailable.',
       vipOwned: 'Strela-10 unlocked.',
       quests: 'Quests',
       questDaily: 'Daily',
@@ -806,11 +912,16 @@ window.PVO = window.PVO || {};
       ammo: 'SALVOS',
       ammoCount: '{current}/{total}',
       controlsButton: 'Controls',
-      controls1: 'Mouse: aim · LMB / Space: fire · RMB: zoom',
+      controls1: 'Mouse: aim · LMB / Space: fire · RMB: zoom · KrAZ: LMB on tailgate to open/close',
+      driveOnlyControls1: 'Mouse: look around the cabin',
+      controlsS60: 'S-60: optical sight always on · LMB / Space: fire · R: reload',
       controls2: 'WASD: move · E/F: turret · G: pickup · R: reload · Esc: menu',
+      driveOnlyControls2: 'WASD: drive · E/F: enter/exit · Esc: menu',
       controlsCaption: 'CONTROLS · SPACE/BUTTON: HIDE',
       touchControls1: 'Swipe: aim · Fire: hold',
+      driveOnlyTouchControls1: 'Swipe: look around',
       touchControls2: 'Stick: move · Jump nearby · Vehicle: gas, brake; hold brake at a stop to reverse · E/F: turret · R: reload',
+      driveOnlyTouchControls2: 'Stick: move · Pedals: accelerate and brake · E/F: enter/exit',
       touchFire: 'FIRE',
       touchInteract: 'Mount or leave turret',
       touchDriveEnter: 'Enter the pickup',
@@ -838,12 +949,18 @@ window.PVO = window.PVO || {};
       reloadHint: 'RELOADING / COOLING...',
       overheatedHint: 'OVERHEATED! PRESS [R]',
       walkingHint: 'E: mount turret',
-      drivingHint: 'W/S gas · A/D steer · G exit',
+      drivingHint: 'W/S gas · A/D steer · G exit · LMB on tailgate: open/close',
       speedometerLabel: 'Speed',
       speedometerUnit: 'km/h',
       vehicleEnterHint: 'G: drive · E: turret',
       lowAmmoHint: 'LOW AMMO [R]',
       interactHint: 'PRESS [E] TO TAKE THE GUNNER POSITION',
+      spawnGiftButton: 'CLAIM GIFT · $3,000',
+      cityGiftButton: 'CLAIM GIFT',
+      secretGiftButton: 'SECRET GIFT · $15,000',
+      spawnGiftDesktopHint: 'PRESS [E/F] TO CLAIM THE GIFT',
+      spawnGiftTouchHint: 'TAP THE BUTTON BELOW TO CLAIM THE GIFT',
+      spawnGiftRewardNotice: 'GIFT CLAIMED · +{amount}',
       injured: 'YOU ARE WOUNDED',
       deathMessage: 'You died defending peaceful skies.',
       ammoDepletedMessage: 'You are out of ammunition :(',
@@ -903,6 +1020,9 @@ window.PVO = window.PVO || {};
     document.querySelectorAll('[data-i18n-aria-label]').forEach(element => {
       element.setAttribute('aria-label', PVO.t(element.dataset.i18nAriaLabel));
     });
+    document.querySelectorAll('[data-i18n-placeholder]').forEach(element => {
+      element.setAttribute('placeholder', PVO.t(element.dataset.i18nPlaceholder));
+    });
     document.querySelectorAll('.language-option').forEach(button => {
       const selected = button.dataset.language === language;
       button.classList.toggle('active', selected);
@@ -939,6 +1059,7 @@ window.PVO = window.PVO || {};
       PVO.profile = PVO.createDefaultProfile();
     }
     activeProfileStorageKey = scopedKey;
+    PVO.applyExclusiveVehicleGrantsForUid(uid);
     PVO.saveProfileLocally();
   };
   PVO.deactivateProfileForUid = function () {
@@ -951,8 +1072,10 @@ window.PVO = window.PVO || {};
   PVO.ZRK_MAX_LOCK_RANGE = 450;
   PVO.STRELA10_MAX_LOCK_RANGE = 550;
   PVO.ZRK_HIT_CHANCE = 0.82;
+  PVO.BROWNING_M2_PRICE = 3500;
   PVO.ZRK_WEAPON_PRICE = 5000;
   PVO.ZU23_WEAPON_PRICE = 15000;
+  PVO.S60_WEAPON_PRICE = 30000;
 
   PVO.ZRK_ROCKET_PRICE = Math.ceil(
     Math.max(PVO.KILL_REWARDS.standard, PVO.KILL_REWARDS.attack) * PVO.ZRK_HIT_CHANCE * 1.3 / 50
@@ -1000,6 +1123,17 @@ window.PVO = window.PVO || {};
       price: 0, model: 'standard', preview: true
     },
     {
+      id: 'newYearPickup',
+      name: { ru: 'Новогодний пикап', ua: 'Новорічний пікап', en: 'New Year Pickup' },
+      description: {
+        ru: 'Праздничный пикап с новогодним оформлением, украшениями и подарками в кузове.',
+        ua: 'Святковий пікап із новорічним оформленням, прикрасами та подарунками в кузові.',
+        en: 'A festive pickup decorated for the holidays, with ornaments and gifts in the bed.'
+      },
+      price: 0, model: 'newYearPickup', preview: true,
+      hiddenUnlessOwned: true, promoCodeRequired: true
+    },
+    {
       id: 'armored',
       name: { ru: 'Бронепикап', ua: 'Броньований пікап', en: 'Armored pickup' },
       description: {
@@ -1010,6 +1144,16 @@ window.PVO = window.PVO || {};
       price: 12000, model: 'alternate', preview: true
     },
     {
+      id: 'heavyTactical',
+      name: { ru: 'Тяжёлый тактический пикап', ua: 'Важкий тактичний пікап', en: 'Heavy tactical pickup' },
+      description: {
+        ru: 'Тактический внедорожный пикап с усиленной подвеской, защитными дугами и снаряжением в кузове.',
+        ua: 'Тактичний позашляховий пікап із посиленою підвіскою, захисними дугами та спорядженням у кузові.',
+        en: 'A tactical off-road pickup with reinforced suspension, protective bars, and cargo-bed equipment.'
+      },
+      price: 30000, model: 'heavyTactical', preview: true
+    },
+    {
       id: 'landtrek',
       name: { ru: 'Peugeot Landtrek', ua: 'Peugeot Landtrek', en: 'Peugeot Landtrek' },
       description: {
@@ -1018,6 +1162,27 @@ window.PVO = window.PVO || {};
         en: 'A detailed Landtrek pickup with a mounted machine gun and an opening tailgate.'
       },
       price: 56600, model: 'landtrek', preview: true
+    },
+    {
+      id: 'tauron4x4',
+      name: { ru: 'Tauron 4x4', ua: 'Tauron 4x4', en: 'Tauron 4x4' },
+      description: {
+        ru: 'Премиальный быстрый внедорожный пикап с полной поддержкой устанавливаемых систем вооружения.',
+        ua: 'Преміальний швидкий позашляховий пікап із повною підтримкою встановлюваних систем озброєння.',
+        en: 'A premium high-speed off-road pickup that supports the full range of installable weapons.'
+      },
+      price: 98000, model: 'tauron4x4', preview: true, premium: true
+    },
+    {
+      id: 'contentCreator',
+      name: { ru: 'Пикап контент-мейкера', ua: 'Пікап контент-крейтора', en: 'Content Creator Pickup' },
+      description: {
+        ru: 'Эксклюзивный студийный пикап с камерным оборудованием и ярким оформлением.',
+        ua: 'Ексклюзивний студійний пікап із камерним обладнанням та яскравим оформленням.',
+        en: 'An exclusive studio pickup with filming equipment and custom livery.'
+      },
+      price: 0, model: 'contentCreator', preview: true,
+      creatorExclusive: true, hiddenUnlessOwned: true
     },
     {
       id: 'strela10',
@@ -1031,14 +1196,44 @@ window.PVO = window.PVO || {};
       vipProduct: true, rare: true
     }
   ];
+  PVO.isDriveOnlyVehicle = function (vehicleId) {
+    const id = vehicleId || PVO.profile.selectedVehicle;
+    const vehicle = PVO.VEHICLES.find(item => item.id === id);
+    return !!vehicle && vehicle.driveOnly === true;
+  };
+  PVO.grantVehicleById = function (vehicleId) {
+    const vehicle = PVO.VEHICLES.find(item => item.id === vehicleId);
+    if (!vehicle) return false;
+    if (!Array.isArray(PVO.profile.ownedVehicles)) PVO.profile.ownedVehicles = [];
+    if (!PVO.profile.ownedVehicles.includes(vehicleId)) {
+      PVO.profile.ownedVehicles.push(vehicleId);
+      if (PVO.saveProfile) PVO.saveProfile('urgent');
+    }
+    return true;
+  };
+  PVO.applyExclusiveVehicleGrantsForUid = function (uid) {
+    const normalizedUid = String(uid || '').toLowerCase();
+    const creatorUids = Array.isArray(PVO.CONTENT_CREATOR_UIDS)
+      ? PVO.CONTENT_CREATOR_UIDS
+      : [];
+    if (!creatorUids.some(creatorUid =>
+      typeof creatorUid === 'string' && creatorUid.toLowerCase() === normalizedUid
+    )) return false;
+    if (!Array.isArray(PVO.profile.ownedVehicles)) PVO.profile.ownedVehicles = [];
+    if (PVO.profile.ownedVehicles.includes('contentCreator')) return false;
+    PVO.profile.ownedVehicles.push('contentCreator');
+    if (PVO.saveProfile) PVO.saveProfile('urgent');
+    return true;
+  };
   const ammunitionTypes = [
     { id: '12-7x99', caliber: '12,7×99 мм (.50 BMG)', price: 12, hitsToDestroy: 5, iconColor: '#ff9f1c' },
     { id: '12-7x108', caliber: '12,7×108 мм', price: 12, hitsToDestroy: 5, iconColor: '#e76f51' },
     { id: '7-62x54r', caliber: '7,62×54 мм R', price: 7, hitsToDestroy: 8, iconColor: '#f4d35e' },
     { id: '7-62x39', caliber: '7,62×39 мм', price: 6, hitsToDestroy: 10, iconColor: '#2ec4b6' },
-    { id: '5-56x45', caliber: '5,56×45 мм НАТО', price: 5, hitsToDestroy: 12, iconColor: '#4dabf7' }
+    { id: '5-56x45', caliber: '5,56×45 мм НАТО', price: 5, hitsToDestroy: 12, iconColor: '#4dabf7' },
+    { id: '57x348sr', caliber: '57×348SR мм • С-60', price: 60, hitsToDestroy: 1, iconColor: '#ffb347', tracer: true }
   ];
-  PVO.AMMUNITION = ammunitionTypes.map(ammo => ({ ...ammo, tracer: false }));
+  PVO.AMMUNITION = ammunitionTypes.map(ammo => ({ ...ammo, tracer: ammo.tracer === true }));
   PVO.AMMUNITION_BY_ID = Object.fromEntries(PVO.AMMUNITION.map(ammo => [ammo.id, ammo]));
   PVO.FREE_MISSION_AMMO = { id: '12-7x108', count: 200 };
   PVO.profile.ammoStock = Object.fromEntries(Object.entries(PVO.profile.ammoStock || {})
