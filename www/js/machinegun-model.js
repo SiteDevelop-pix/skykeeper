@@ -9,7 +9,7 @@ window.PVO = window.PVO || {};
     }
 
     const SIZE_4K = 4096;
-    const TEXTURE_SIZE = 1024;
+    const TEXTURE_SIZE = PVO.lightGraphics ? 512 : 1024;
 
     function createTextureCanvas(sourceSize = SIZE_4K) {
       const canvas = document.createElement('canvas');
@@ -26,7 +26,7 @@ window.PVO = window.PVO || {};
       tex.wrapS = THREE.RepeatWrapping;
       tex.wrapT = THREE.RepeatWrapping;
       tex.repeat.set(repeatX || 1, repeatY || 1);
-      tex.anisotropy = 4;
+      tex.anisotropy = PVO.lightGraphics ? 1 : 4;
       tex.minFilter = THREE.LinearMipmapLinearFilter;
       tex.magFilter = THREE.LinearFilter;
       tex.generateMipmaps = true;
@@ -186,8 +186,15 @@ window.PVO = window.PVO || {};
   }
 
   PVO.createMachineGunModel = function (options) {
-    const { pickupGroup, materials = {}, textures = {} } = options || {};
+    const {
+      pickupGroup,
+      materials = {},
+      textures = {},
+      pedestalHeight = 1.4
+    } = options || {};
     const dshkTextures = getOrCreateDShKTextures();
+    const mastHeight = Math.max(0.25, pedestalHeight - 0.1);
+    const mastCenterY = 0.07 + mastHeight * 0.5;
 
     const addBox = options && options.addBox
       ? options.addBox
@@ -366,7 +373,7 @@ window.PVO = window.PVO || {};
       addCyl(turretBase, 0.013, 0.013, 0.026, 6, wornMetalMat, Math.cos(ang) * 0.27, 0.062, Math.sin(ang) * 0.27);
     }
 
-    addCyl(turretBase, 0.078, 0.112, 1.30, 24, mountSteelMat, 0, 0.72, 0);
+    addCyl(turretBase, 0.078, 0.112, mastHeight, 24, mountSteelMat, 0, mastCenterY, 0);
     for (let i = 0; i < 4; i++) {
       const ang = (i / 4) * Math.PI * 2 + Math.PI / 4;
       const rib = addRoundedBox(turretBase, 0.022, 0.32, 0.16, 0.005, mountSteelMat, 0, 0.21, 0, 0, 0, 0, 2);
@@ -374,15 +381,15 @@ window.PVO = window.PVO || {};
       rib.rotation.y = -ang + Math.PI / 2;
     }
 
-    addCyl(turretBase, 0.125, 0.125, 0.07, 28, gunSteelMat, 0, 1.36, 0);
-    addCyl(turretBase, 0.140, 0.140, 0.028, 28, wornMetalMat, 0, 1.39, 0);
+    addCyl(turretBase, 0.125, 0.125, 0.07, 28, gunSteelMat, 0, pedestalHeight - 0.04, 0);
+    addCyl(turretBase, 0.140, 0.140, 0.028, 28, wornMetalMat, 0, pedestalHeight - 0.01, 0);
 
-    addCyl(turretBase, 0.012, 0.012, 0.12, 10, wornMetalMat, 0.14, 1.36, 0.04, 0, 0, Math.PI / 2);
-    addCyl(turretBase, 0.022, 0.022, 0.036, 14, rubberPadMat, 0.20, 1.36, 0.04, 0, 0, Math.PI / 2);
+    addCyl(turretBase, 0.012, 0.012, 0.12, 10, wornMetalMat, 0.14, pedestalHeight - 0.04, 0.04, 0, 0, Math.PI / 2);
+    addCyl(turretBase, 0.022, 0.022, 0.036, 14, rubberPadMat, 0.20, pedestalHeight - 0.04, 0.04, 0, 0, Math.PI / 2);
 
     const turretYaw = new THREE.Group();
     turretYaw.name = 'dshk_turret_yaw';
-    turretYaw.position.y = 1.40;
+    turretYaw.position.y = pedestalHeight;
     turretBase.add(turretYaw);
 
     addCyl(turretYaw, 0.095, 0.105, 0.06, 24, gunSteelMat, 0, 0.03, 0);
@@ -772,6 +779,16 @@ window.PVO = window.PVO || {};
     const muzzleLight = new THREE.PointLight(0xffaa44, 0, 15, 1.8);
     muzzleLight.position.set(0, 0.14, -1.94);
     gunGroup.add(muzzleLight);
+
+    // Each moving assembly keeps its own pivot. The preview worker batches separately.
+    if (PVO.combineRigidParts && PVO.scene) {
+      const combine = PVO.combineRigidParts;
+      combine(beltGroup, new Set());
+      combine(bGroup, new Set([flashGroup]));
+      combine(gunGroup, new Set([beltGroup, bGroup, sightGroup]));
+      combine(turretYaw, new Set([turretPitch]));
+      combine(turretBase, new Set([turretYaw]));
+    }
 
     return {
       turretBase,

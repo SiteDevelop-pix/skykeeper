@@ -42,11 +42,6 @@ window.PVO = window.PVO || {};
   let urgentProfileSaveTimer = null;
   let profileDirty = false;
   let profileSyncInProgress = false;
-  let profileWriteInFlight = false;
-  let flushAfterWrite = false;
-  let urgentSavePending = false;
-  let profileSaveRevision = 0;
-  let profileWritePromise = null;
   let profileUid = null;
   let profileSyncRevision = 0;
   let vipUnsubscribe = null;
@@ -68,11 +63,8 @@ window.PVO = window.PVO || {};
   const localSaveProfile = PVO.saveProfileLocally || PVO.saveProfile;
 
   PVO.saveProfile = function (priority) {
-    localSaveProfile();
-    queueServerProfileSave(priority);
-  };
-  PVO.flushProfileSave = function () {
-    return flushServerProfileSave(true);
+    if (PVO.recordingMode) return localSaveProfile();
+    if (profileDoc && auth?.currentUser?.uid===profileUid) queueServerProfileSave(priority);
   };
 
   function isNativeApp() {
@@ -97,7 +89,7 @@ window.PVO = window.PVO || {};
       'dollars', 'totalKills', 'owned', 'questState', 'selectedVehicle',
       'ownedVehicles', 'selectedWeapon', 'ownedWeapons', 'ammoStock',
       'zrkRocketStock', 'strela10RocketStock', 'selectedAmmoType',
-      'spawnGiftClaimed'
+      'spawnGiftClaimed', 'selectedCamouflage', 'ownedCamouflages', 'ownedKits', 'vehicleLooks', 'garageHome'
     ];
     serverKeys.forEach(key => {
       if (Object.prototype.hasOwnProperty.call(serverProfile, key) &&
@@ -106,6 +98,19 @@ window.PVO = window.PVO || {};
       }
     });
     PVO.profile.spawnGiftClaimed = spawnGiftClaimed;
+    PVO.profile.ownedCamouflages = Array.isArray(PVO.profile.ownedCamouflages)
+      ? Array.from(new Set(PVO.profile.ownedCamouflages.filter(id => typeof id === 'string')))
+      : ['standard'];
+    if (!PVO.profile.ownedCamouflages.includes('standard')) {
+      PVO.profile.ownedCamouflages.unshift('standard');
+    }
+    if (!PVO.profile.ownedCamouflages.includes(PVO.profile.selectedCamouflage)) {
+      PVO.profile.selectedCamouflage = 'standard';
+    }
+    PVO.profile.ownedKits=PVO.normalizeKits(PVO.profile);
+    PVO.profile.garageHome=PVO.homeState(PVO.profile);
+    PVO.profile.vehicleLooks = PVO.normalizeLooks(PVO.profile);
+    PVO.profile.selectedCamouflage = PVO.getLook().paint;
     ['zrkRocketStock', 'strela10RocketStock'].forEach(key => {
       PVO.profile[key] = Number.isSafeInteger(PVO.profile[key]) && PVO.profile[key] > 0
         ? PVO.profile[key]
@@ -307,7 +312,7 @@ window.PVO = window.PVO || {};
       console.error('Could not listen for the Sky Keeper VIP status:', error);
       settleInitialStatus(false);
       const paymentWasPending = awaitingVipPayment;
-      vipStatusReady = true;
+      vipStatusReady = false;
       isVip = false;
       garageVipError.textContent = translate('vipStatusError');
       garageVipError.hidden = false;
@@ -417,6 +422,8 @@ window.PVO = window.PVO || {};
       return;
     }
 
+    linkGuest.hidden=!user.isAnonymous;
+    linkGuest.style.display=user.isAnonymous?'':'none';
     profileAccountName.textContent = user.displayName ||
       (user.isAnonymous ? translate('authAccountAnonymous') : user.email || '');
     profileAccountEmail.textContent = user.isAnonymous ? '' : user.email || '';
@@ -484,18 +491,9 @@ window.PVO = window.PVO || {};
     if (!serverProfile || typeof serverProfile !== 'object') return localProfile;
     localProfile = localProfile && typeof localProfile === 'object' ? localProfile : {};
     const merged = JSON.parse(JSON.stringify(serverProfile));
-    const serverDollars = Number.isSafeInteger(serverProfile.dollars) ? serverProfile.dollars : 0;
-    const localDollars = Number.isSafeInteger(localProfile.dollars) ? localProfile.dollars : 0;
-    if (preferLocal && baselineProfile &&
-        Number.isSafeInteger(baselineProfile.dollars)) {
-      const mergedDollars = serverDollars + localDollars - baselineProfile.dollars;
-      merged.dollars = Number.isSafeInteger(mergedDollars)
-        ? Math.max(0, mergedDollars)
-        : localDollars;
-    } else {
-      merged.dollars = preferLocal
-        ? localDollars
-        : Math.max(serverDollars, localDollars);
+    if(preferLocal && economyChanged(localProfile,baselineProfile)) {
+      for(const key of ['dollars','ammoStock','zrkRocketStock','strela10RocketStock'])
+        if(key in localProfile) merged[key]=copy(localProfile[key]);
     }
     merged.totalKills = Math.max(
       Number.isSafeInteger(serverProfile.totalKills) ? serverProfile.totalKills : 0,
@@ -518,37 +516,17 @@ window.PVO = window.PVO || {};
       ...(Array.isArray(localProfile.ownedWeapons) ? localProfile.ownedWeapons : []),
       ...(Array.isArray(serverProfile.ownedWeapons) ? serverProfile.ownedWeapons : [])
     ]));
+    merged.ownedCamouflages = Array.from(new Set([
+      ...(Array.isArray(localProfile.ownedCamouflages) ? localProfile.ownedCamouflages : []),
+      ...(Array.isArray(serverProfile.ownedCamouflages) ? serverProfile.ownedCamouflages : []),
+      'standard'
+    ]));
     const serverSelectedWeapon = serverProfile.selectedWeapon;
     const localSelectedWeapon = localProfile.selectedWeapon;
     const selectedWeapons = preferLocal
       ? [localSelectedWeapon, serverSelectedWeapon]
       : [serverSelectedWeapon, localSelectedWeapon];
-    if (selectedWeapons.includes('zrk2m') && merged.ownedWeapons.includes('zrk2m')) {
-      merged.selectedWeapon = 'zrk2m';
-    } else {
-      merged.selectedWeapon = selectedWeapons.find(weapon =>
-        merged.ownedWeapons.includes(weapon)
-      ) || 'machinegun';
-    }
-    merged.ammoStock = Object.assign({}, localProfile.ammoStock || {}, serverProfile.ammoStock || {});
-    Object.keys(merged.ammoStock).forEach(key => {
-      merged.ammoStock[key] = Math.max(
-        Number.isSafeInteger(localProfile.ammoStock && localProfile.ammoStock[key])
-          ? localProfile.ammoStock[key] : 0,
-        Number.isSafeInteger(serverProfile.ammoStock && serverProfile.ammoStock[key])
-          ? serverProfile.ammoStock[key] : 0
-      );
-    });
-    merged.zrkRocketStock = Math.max(
-      0,
-      Number.isSafeInteger(serverProfile.zrkRocketStock) ? serverProfile.zrkRocketStock : 0,
-      Number.isSafeInteger(localProfile.zrkRocketStock) ? localProfile.zrkRocketStock : 0
-    );
-    merged.strela10RocketStock = Math.max(
-      0,
-      Number.isSafeInteger(serverProfile.strela10RocketStock) ? serverProfile.strela10RocketStock : 0,
-      Number.isSafeInteger(localProfile.strela10RocketStock) ? localProfile.strela10RocketStock : 0
-    );
+    merged.selectedWeapon=selectedWeapons.find(id=>merged.ownedWeapons.includes(id)) || 'machinegun';
     merged.questState = mergeQuestState(
       serverProfile.questState,
       localProfile.questState,
@@ -563,6 +541,22 @@ window.PVO = window.PVO || {};
     ).find(vehicle => merged.ownedVehicles.includes(vehicle));
     if (selectedVehicle) merged.selectedVehicle = selectedVehicle;
     else if (merged.selectedVehicle === 'tesla') merged.selectedVehicle = 'standard';
+    merged.vehicleLooks = PVO.normalizeLooks(serverProfile);
+    merged.ownedKits = [...new Set([...PVO.normalizeKits(serverProfile),...PVO.normalizeKits(localProfile)])];
+    merged.garageHome = PVO.homeState(serverProfile);
+    const localHome = PVO.homeState(localProfile);
+    merged.garageHome.upgrades = [...new Set([...merged.garageHome.upgrades, ...localHome.upgrades])];
+    for (const [id, preset] of Object.entries(localHome.presets)) {
+      const prev = merged.garageHome.presets[id];
+      if (!prev || preset.updated > prev.updated) merged.garageHome.presets[id] = preset;
+    }
+    for (const [id, look] of Object.entries(PVO.normalizeLooks(localProfile))) {
+      const other = merged.vehicleLooks[id];
+      if (!other || look.updated > other.updated || (preferLocal && look.updated === other.updated)) {
+        merged.vehicleLooks[id] = look;
+      }
+    }
+    merged.selectedCamouflage = merged.vehicleLooks[merged.selectedVehicle]?.paint || 'standard';
     if (preferLocal && localProfile.selectedAmmoType) {
       merged.selectedAmmoType = localProfile.selectedAmmoType;
     }
@@ -583,221 +577,281 @@ window.PVO = window.PVO || {};
     );
   }
 
-  function persistPendingProfileMarker() {
-    if (!profilePendingKey) return;
-    try {
-      localStorage.setItem(profilePendingKey, String(Date.now()));
-    } catch (error) {
-      console.error('Could not mark the local Sky Keeper profile as pending:', error);
-    }
+  const copy = value => JSON.parse(JSON.stringify(value));
+  let confirmed = null;
+  let sent = null;
+  let tail = Promise.resolve();
+  let pendingRaw = null;
+
+  function usable(profile) {
+    const count=n=>Number.isSafeInteger(n) && n>=0;
+    const record=o=>o && typeof o==='object' && !Array.isArray(o);
+    return record(profile) && count(profile.dollars) &&
+      Array.isArray(profile.ownedVehicles) && profile.ownedVehicles.includes('standard') &&
+      ['ownedVehicles','ownedWeapons','ownedCamouflages','ownedKits'].every(key =>
+        !(key in profile) || (Array.isArray(profile[key]) && profile[key].every(id=>typeof id==='string'))) &&
+      ['zrkRocketStock','strela10RocketStock'].every(key=>!(key in profile) || count(profile[key])) &&
+      (!('ammoStock' in profile) || (record(profile.ammoStock) && Object.values(profile.ammoStock).every(count)));
   }
 
-  function readSyncedProfile(uid) {
-    try {
-      const rawProfile = localStorage.getItem(PROFILE_SYNCED_KEY_PREFIX + uid);
-      return rawProfile ? JSON.parse(rawProfile) : null;
-    } catch (error) {
-      console.error('Could not read the last synchronized Sky Keeper profile:', error);
-      return null;
-    }
+  function conflict() {
+    return Object.assign(new Error('Conflicting saves'),{profileConflict:true});
   }
 
-  function persistSyncedProfile(uid, profile) {
-    try {
-      localStorage.setItem(PROFILE_SYNCED_KEY_PREFIX + uid, JSON.stringify(profile));
-    } catch (error) {
-      console.error('Could not cache the synchronized Sky Keeper profile:', error);
+  function checkOwnership(before,after) {
+    for(const field of ['ownedVehicles','ownedWeapons','ownedCamouflages','ownedKits']) {
+      for(const id of before[field]||[]) {
+        if(field==='ownedVehicles' && (id==='strela10' || id==='tesla')) continue;
+        if(!after[field]?.includes(id)) throw conflict();
+      }
     }
+    for(const id of before.garageHome?.upgrades||[])
+      if(!after.garageHome?.upgrades?.includes(id)) throw conflict();
+    for(const [id,owned] of Object.entries(before.owned||{}))
+      if(owned && !after.owned?.[id]) throw conflict();
   }
 
-  function hasPendingProfileChanges() {
-    if (!profilePendingKey) return false;
-    try {
-      return !!localStorage.getItem(profilePendingKey);
-    } catch (error) {
-      console.error('Could not check the local Sky Keeper profile sync marker:', error);
-      return false;
-    }
+  function checkSession(doc) {
+    if (!doc || doc !== profileDoc || auth?.currentUser?.uid !== profileUid)
+      throw new Error('Profile session changed');
   }
 
-  function clearPendingProfileMarker(key) {
-    if (!key) return;
+  function remember() {
     try {
-      localStorage.removeItem(key);
-    } catch (error) {
-      console.error('Could not clear the local Sky Keeper profile sync marker:', error);
-    }
+      if (localStorage.getItem(profilePendingKey)!==pendingRaw) return;
+      const next = profileDirty ? JSON.stringify({base:confirmed, profile:PVO.profile, sent,
+        rows:PVO.purchases.batch(profileUid)}) : null;
+      if (next) localStorage.setItem(profilePendingKey,next);
+      else localStorage.removeItem(profilePendingKey);
+      pendingRaw=next;
+    } catch(error) { console.warn('Profile journal unavailable',error); }
+  }
+
+  function cacheConfirmed(value) {
+    confirmed=copy(value);
+    try { localStorage.setItem(PROFILE_SYNCED_KEY_PREFIX+profileUid, JSON.stringify(confirmed)); }
+    catch(error) { console.warn('Profile cache unavailable',error); }
+  }
+
+  function serialize(doc,action) {
+    const result=tail.then(()=>{ checkSession(doc); return action(); });
+    tail=result.catch(error=>{
+      if(doc===profileDoc && profileDirty && !error.profileConflict) scheduleProfileSave('background');
+    });
+    return result;
+  }
+
+  function economyChanged(a,b) {
+    return ['dollars','ammoStock','zrkRocketStock','strela10RocketStock','spawnGiftClaimed']
+      .some(k=>!profilesEqual(a[k],b[k]));
+  }
+
+  // A conflicting debit must never be guessed, clamped to zero or applied twice.
+  function reconcile(remote,local,base) {
+    if (!usable(remote) || !usable(local) || !usable(base)) throw new Error('Incomplete profile');
+    checkOwnership(base,local);
+    if (profilesEqual(remote,base)) return copy(local);
+    checkOwnership(base,remote);
+    if (profilesEqual(local,base)) return copy(remote);
+    if (economyChanged(remote,base) && economyChanged(local,base))
+      throw conflict();
+    const next=mergeProfiles(remote,local,true,base);
+    for(const key of ['selectedVehicle','selectedWeapon','selectedAmmoType'])
+      if(remote[key] && base[key]===local[key]) next[key]=remote[key];
+    next.selectedCamouflage=next.vehicleLooks[next.selectedVehicle]?.paint || 'standard';
+    return next;
   }
 
   function clearProfileSaveTimers() {
-    if (backgroundProfileSaveTimer) {
-      window.clearTimeout(backgroundProfileSaveTimer);
-      backgroundProfileSaveTimer = null;
-    }
-    if (urgentProfileSaveTimer) {
-      window.clearTimeout(urgentProfileSaveTimer);
-      urgentProfileSaveTimer = null;
-    }
+    window.clearTimeout(backgroundProfileSaveTimer);
+    window.clearTimeout(urgentProfileSaveTimer);
+    backgroundProfileSaveTimer=urgentProfileSaveTimer=null;
   }
 
   function scheduleProfileSave(priority) {
     if (!profileDoc || profileSyncInProgress) return;
-    if (priority === 'urgent') {
-      urgentSavePending = true;
-      if (backgroundProfileSaveTimer) {
-        window.clearTimeout(backgroundProfileSaveTimer);
-        backgroundProfileSaveTimer = null;
-      }
-      if (!urgentProfileSaveTimer) {
-        urgentProfileSaveTimer = window.setTimeout(() => {
-          urgentProfileSaveTimer = null;
-          flushServerProfileSave();
-        }, URGENT_SAVE_DELAY_MS);
-      }
-      return;
+    if (priority==='urgent') {
+      if (urgentProfileSaveTimer) return;
+      clearProfileSaveTimers();
+      urgentProfileSaveTimer=window.setTimeout(flushServerProfileSave,URGENT_SAVE_DELAY_MS);
+    } else if (!urgentProfileSaveTimer && !backgroundProfileSaveTimer) {
+      backgroundProfileSaveTimer=window.setTimeout(flushServerProfileSave,BACKGROUND_SAVE_INTERVAL_MS);
     }
-    if (urgentProfileSaveTimer || backgroundProfileSaveTimer) return;
-    backgroundProfileSaveTimer = window.setTimeout(() => {
-      backgroundProfileSaveTimer = null;
-      flushServerProfileSave();
-    }, BACKGROUND_SAVE_INTERVAL_MS);
   }
 
   function queueServerProfileSave(priority) {
-    if (!profilePendingKey) return;
-    profileDirty = true;
-    profileSaveRevision += 1;
-    persistPendingProfileMarker();
+    if (!profileDoc) return;
+    profileDirty=true;
+    remember();
+    localSaveProfile();
     scheduleProfileSave(priority);
   }
 
-  function flushServerProfileSave(force) {
-    if (!profileDoc || !profileDirty || profileSyncInProgress) return Promise.resolve();
+  async function drain(doc) {
+    checkSession(doc);
     clearProfileSaveTimers();
-    if (profileWriteInFlight) {
-      if (force) flushAfterWrite = true;
-      return profileWritePromise || Promise.resolve();
-    }
-
-    const targetDoc = profileDoc;
-    const pendingKey = profilePendingKey;
-    const revision = profileSaveRevision;
-    const profileSnapshot = JSON.parse(JSON.stringify(PVO.profile));
-    profileWriteInFlight = true;
-    urgentSavePending = false;
-    profileWritePromise = targetDoc.set({
-      profile: profileSnapshot,
-      updatedAt: firebase.firestore.FieldValue.serverTimestamp()
-    }, { merge: true }).then(() => {
-      if (profileUid && profileDoc === targetDoc) {
-        persistSyncedProfile(profileUid, profileSnapshot);
+    while (profileDirty) {
+      if (!sent) {
+        sent={id:Date.now().toString(36)+'-'+Math.random().toString(36).slice(2),
+          profile:copy(PVO.profile),rows:PVO.purchases.batch(profileUid)};
+        remember();
       }
-      if (profileDoc === targetDoc && profilePendingKey === pendingKey &&
-          profileSaveRevision === revision) {
-        profileDirty = false;
-        clearPendingProfileMarker(pendingKey);
-      }
-    }).catch(error => {
-      console.error('Could not save Sky Keeper profile to Firestore:', error);
-    }).finally(() => {
-      profileWriteInFlight = false;
-      profileWritePromise = null;
-      if (profileDoc && profileDirty && !profileSyncInProgress) {
-        if (flushAfterWrite) {
-          flushAfterWrite = false;
-          return flushServerProfileSave(true);
+      const job=sent, base=confirmed;
+      const saved=await doc.firestore.runTransaction(async tx=>{
+        const data=(await tx.get(doc)).data();
+        checkSession(doc);
+        if (!usable(data?.profile)) throw new Error('Missing cloud profile');
+        if (data.profileSyncId===job.id) return data.profile;
+        const next=reconcile(data.profile,job.profile,base);
+        checkOwnership(data.profile,next);
+        if (profilesEqual(next,data.profile) && !Object.keys(job.rows).length) return next;
+        const change={profile:next,profileSyncId:job.id,updatedAt:firebase.firestore.FieldValue.serverTimestamp()};
+        const mergeFields=Object.keys(change);
+        if(Object.keys(job.rows).length) {
+          change.purchaseHistory={...data.purchaseHistory,...job.rows};
+          mergeFields.push('purchaseHistory');
         }
-        scheduleProfileSave(urgentSavePending ? 'urgent' : 'background');
-      } else {
-        flushAfterWrite = false;
+        tx.set(doc,change,{mergeFields});
+        return next;
+      });
+      checkSession(doc);
+      const current=copy(PVO.profile);
+      const latest=profilesEqual(saved,job.profile) ? current : reconcile(saved,current,job.profile);
+      if(!profilesEqual(current,latest)) {
+        Object.assign(PVO.profile,latest);
+        PVO.updateMoneyUI?.();
       }
-    });
-    return profileWritePromise;
+      if(Object.keys(job.rows).length) PVO.purchases.committed(profileUid,job.rows);
+      cacheConfirmed(saved);
+      sent=null;
+      profileDirty=!profilesEqual(latest,saved) || !!Object.keys(PVO.purchases.batch(profileUid)).length;
+      remember();
+      localSaveProfile();
+    }
   }
+
+  function flushServerProfileSave() {
+    if(!profileDoc || !profileDirty) return;
+    const doc=profileDoc;
+    serialize(doc,()=>drain(doc)).catch(error=>{
+      if(doc!==profileDoc) return;
+      console.warn('Cloud save pending',error);
+      if(error.profileConflict) {
+        showProfileFeedback('Конфликт сохранений. Закройте другие вкладки игры и перезагрузите страницу.',true);
+        return;
+      }
+      clearProfileSaveTimers();
+      scheduleProfileSave('background');
+      showProfileFeedback('Облако не подтвердило сохранение. Не меняйте сайт и не очищайте данные.',true);
+    });
+  }
+
+  PVO.flushProfileSave=()=>{
+    const doc=profileDoc;
+    return serialize(doc,()=>drain(doc));
+  };
+
+  // Rewards and normal writes must never race for the same balance.
+  PVO.withProfileReward=(doc,action)=>serialize(doc,async()=>{
+    await drain(doc);
+    const baseline=confirmed;
+    return action(profile=>{
+      checkSession(doc);
+      if(!profilesEqual(profile,baseline)) throw new Error('Cloud profile changed');
+    });
+  });
 
   async function syncServerProfile(uid) {
-    if (!firebase.firestore) return;
-    const requestRevision = ++profileSyncRevision;
-    clearProfileSaveTimers();
-    profileDoc = null;
-    profileDirty = false;
-    profileUid = uid;
-    profilePendingKey = PROFILE_PENDING_KEY_PREFIX + uid;
-    profileSyncInProgress = true;
-    const targetDoc = firebase.firestore().collection('profiles').doc(uid);
-    try {
-      const snapshot = await targetDoc.get();
-      if (requestRevision !== profileSyncRevision ||
-          !auth || !auth.currentUser || auth.currentUser.uid !== uid) return;
-      const serverProfile = snapshot.exists && snapshot.data()
-        ? snapshot.data().profile
-        : null;
-      const localProfile = JSON.parse(JSON.stringify(PVO.profile));
-      const syncRevision = profileSaveRevision;
-      const hasLocalChanges = hasPendingProfileChanges();
-      const baselineProfile = hasLocalChanges ? readSyncedProfile(uid) : null;
-      const profileForSync = hasLocalChanges
-        ? localProfile
-        : PVO.createDefaultProfile();
-      if (isVip && !profileForSync.ownedVehicles.includes('strela10')) {
-        profileForSync.ownedVehicles.push('strela10');
-      }
-      const profileToUse = snapshot.exists
-        ? mergeProfiles(serverProfile, profileForSync, hasLocalChanges, baselineProfile)
-        : profileForSync;
-      PVO.profile = profileToUse;
-      if (PVO.applyExclusiveVehicleGrantsForUid) {
-        PVO.applyExclusiveVehicleGrantsForUid(uid);
-      }
-      if (PVO.quests && PVO.quests.activateProfile) PVO.quests.activateProfile();
-      localSaveProfile();
-      profileDoc = targetDoc;
-
-      const needsWrite = !snapshot.exists ||
-        !profilesEqual(profileToUse, serverProfile);
-      if (needsWrite) {
-        profileDirty = true;
-        if (profileSaveRevision === syncRevision) profileSaveRevision += 1;
-        persistPendingProfileMarker();
-        const revision = profileSaveRevision;
-        await targetDoc.set({
-          profile: profileToUse,
-          updatedAt: firebase.firestore.FieldValue.serverTimestamp()
-        }, { merge: true });
-        if (requestRevision !== profileSyncRevision ||
-            !auth || !auth.currentUser || auth.currentUser.uid !== uid) return;
-        if (profileDoc === targetDoc && profileSaveRevision === revision) {
-          profileDirty = false;
-          urgentSavePending = false;
-          clearProfileSaveTimers();
-          clearPendingProfileMarker(profilePendingKey);
-        }
-        persistSyncedProfile(uid, profileToUse);
-      } else {
-        profileDirty = false;
-        urgentSavePending = false;
-        clearProfileSaveTimers();
-        clearPendingProfileMarker(profilePendingKey);
-        persistSyncedProfile(uid, profileToUse);
-      }
-      if (PVO.updateMoneyUI) PVO.updateMoneyUI();
-    } catch (error) {
-      if (requestRevision !== profileSyncRevision) return;
-      if (!profileDoc) profileDoc = targetDoc;
-      console.error('Could not synchronize Sky Keeper profile:', error);
-      if (hasPendingProfileChanges() || profileDirty) {
-        profileDirty = true;
-        persistPendingProfileMarker();
-      }
-    } finally {
-      if (requestRevision === profileSyncRevision) {
-        profileSyncInProgress = false;
-        if (profileDoc === targetDoc && profileDirty) {
-          scheduleProfileSave(urgentSavePending ? 'urgent' : 'background');
-        }
+    const rev=++profileSyncRevision;
+    const doc=firebase.firestore().collection('profiles').doc(uid);
+    const active=()=>rev===profileSyncRevision && auth?.currentUser?.uid===uid;
+    const raw=PVO.activateProfileForUid(uid);
+    const key=PROFILE_PENDING_KEY_PREFIX+uid;
+    const marker=localStorage.getItem(key);
+    const cached=localStorage.getItem(PROFILE_SYNCED_KEY_PREFIX+uid);
+    const legacy=marker && /^\d+$/.test(marker);
+    let journal=marker && !legacy ? JSON.parse(marker) : null;
+    const snap=await doc.get({source:'server'});
+    if(!active()) return false;
+    if(snap.metadata?.fromCache || snap.metadata?.hasPendingWrites) throw new Error('Cloud unavailable');
+    let data=snap.data();
+    if(!snap.exists) {
+      const meta=auth.currentUser.metadata;
+      if(raw || cached || marker || (meta?.creationTime && meta.creationTime!==meta.lastSignInTime))
+        throw new Error('Existing account without cloud profile');
+      data=await doc.firestore.runTransaction(async tx=>{
+        const other=await tx.get(doc);
+        if(!active()) throw new Error('Account changed');
+        if(other.exists) return other.data();
+        const initial={profile:PVO.createDefaultProfile()};
+        tx.set(doc,{...initial,updatedAt:firebase.firestore.FieldValue.serverTimestamp()});
+        return initial;
+      });
+    }
+    if(!active()) return false;
+    const remote=data?.profile;
+    if(!usable(remote)) throw new Error('Invalid cloud profile');
+    if(cached && !marker) {
+      let previous;
+      try { previous=JSON.parse(cached); } catch {}
+      if(usable(previous)) checkOwnership(previous,remote);
+    }
+    if(legacy) {
+      const local=JSON.parse(raw), base=JSON.parse(cached);
+      if(!usable(local)) throw new Error('Invalid pending profile');
+      if(!profilesEqual(remote,local)) {
+        if(!usable(base)) throw conflict();
+        if(local.dollars===0 && base.dollars>0 && !Object.keys(local.owned||{}).length &&
+           !local.totalKills && local.ownedVehicles.length===1 && (local.ownedCamouflages||[]).length<=1 &&
+           !Object.values(local.ammoStock||{}).some(Boolean) && !local.zrkRocketStock && !local.strela10RocketStock)
+          throw conflict();
+        journal={base,profile:local};
       }
     }
+    if(marker && !legacy && !journal) throw new Error('Invalid journal');
+    if(journal && (!usable(journal.base)||!usable(journal.profile) ||
+        (journal.sent && !usable(journal.sent.profile)))) throw new Error('Incomplete local journal');
+    if(localStorage.getItem(key)!==marker) throw new Error('Another tab updated this account');
+    profileUid=uid;
+    profilePendingKey=key;
+    pendingRaw=marker;
+    profileDoc=doc;
+    profileSyncInProgress=true;
+    confirmed=journal?.base || copy(remote);
+    sent=journal?.sent || null;
+    PVO.profile=copy(journal?.profile || remote);
+    profileDirty=!!PVO.purchases.bind(uid,journal?.rows);
+    if(journal) {
+      profileDirty=true;
+      await drain(doc);
+      if(!active()) return false;
+    } else cacheConfirmed(remote);
+    const defaults=PVO.createDefaultProfile();
+    const p=PVO.profile;
+    PVO.profile={...defaults,...p,settings:{...defaults.settings,...p.settings}};
+    const profile=PVO.profile;
+    profile.ownedCamouflages=[...new Set(['standard',...profile.ownedCamouflages])];
+    profile.ownedKits=PVO.normalizeKits(profile);
+    profile.vehicleLooks=PVO.normalizeLooks(profile);
+    profile.garageHome=PVO.homeState(profile);
+    profile.selectedCamouflage=PVO.getLook().paint;
+    if(isVip && !profile.ownedVehicles.includes('strela10')) profile.ownedVehicles.push('strela10');
+    PVO.cases.setFreeTime(data.freeCase?.at || 0);
+    PVO.applyExclusiveVehicleGrantsForUid?.(uid);
+    PVO.quests?.activateProfile?.();
+    profileSyncInProgress=false;
+    if(!profilesEqual(copy(profile),confirmed) || profileDirty) {
+      queueServerProfileSave('urgent');
+      await PVO.flushProfileSave();
+      if(!active()) return false;
+    }
+    remember();
+    localSaveProfile();
+    PVO.updateMoneyUI?.();
+    return true;
   }
+
+  window.addEventListener('online',flushServerProfileSave);
 
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'hidden') flushServerProfileSave(true);
@@ -805,6 +859,16 @@ window.PVO = window.PVO || {};
   window.addEventListener('pagehide', () => flushServerProfileSave(true));
 
   async function handleAuthState(user) {
+    profileDoc=null;
+    confirmed=sent=null;
+    tail=Promise.resolve();
+    showProfileFeedback('',false);
+    recovery.style.display='none';
+    retry.hidden=true;
+    retry.style.display='none';
+    PVO.purchases.bind(null);
+    PVO.cases.setFreeTime(null);
+    PVO.daily.stop();
     authReady = true;
     setAuthControlsDisabled(false);
     clearAuthError();
@@ -820,14 +884,35 @@ window.PVO = window.PVO || {};
       profileDoc = null;
       profilePendingKey = null;
       profileDirty = false;
-      urgentSavePending = false;
-      profileUid = null;
-      if (PVO.activateProfileForUid) PVO.activateProfileForUid(user.uid);
-      const initialVipStatus = listenForVip(user);
-      await initialVipStatus;
-      if (!auth.currentUser || auth.currentUser.uid !== user.uid) return;
-      await syncServerProfile(user.uid);
-      if (!auth.currentUser || auth.currentUser.uid !== user.uid) return;
+      profileUid=null;
+      authScreen.classList.add('is-hidden');
+      document.body.classList.add('auth-pending');
+      const rev=profileSyncRevision;
+      await Promise.race([listenForVip(user),new Promise(resolve=>window.setTimeout(resolve,5000))]);
+      if(rev!==profileSyncRevision || auth.currentUser?.uid!==user.uid) return;
+      try {
+        if(!await syncServerProfile(user.uid)) return;
+      } catch(error) {
+        if(rev+1!==profileSyncRevision || auth.currentUser?.uid!==user.uid) return;
+        revealAuthScreen();
+        console.error('Cloud load stopped',error);
+        clearProfileSaveTimers();
+        profileDoc=profilePendingKey=profileUid=null;
+        profileSyncInProgress=false;
+        PVO.purchases.bind(null);
+        PVO.deactivateProfileForUid();
+        setAuthControlsDisabled(true);
+        showAuthError('Не удалось подтвердить профиль. Данные не сброшены. Проверьте сеть и повторите вход. UID '+user.uid);
+        if(error.profileConflict) {
+          showAuthError('Две версии профиля. Закройте другие вкладки игры. Для сверки сохраните UID '+user.uid);
+          recovery.style.display='';
+          recovery.onclick=()=>restoreCloud(user.uid);
+        }
+        retry.disabled=false;
+        retry.hidden=false;
+        retry.style.display='';
+        return;
+      }
       if (vipStatusReady) {
         const ownedVehicles = Array.isArray(PVO.profile.ownedVehicles)
           ? PVO.profile.ownedVehicles
@@ -853,9 +938,16 @@ window.PVO = window.PVO || {};
         PVO.applySelectedVehicle(true);
       }
       if (PVO.shop && PVO.shop.openGarage) PVO.shop.openGarage();
+      if (PVO.ui.overlay.dataset.activeScreen==='main') PVO.setMenuShowcaseVehicle(PVO.profile.selectedVehicle);
       renderProfile();
       setAuthControlsDisabled(false);
       hideAuthScreen();
+      const doc=profileDoc;
+      PVO.daily.start(doc, database, saved=>{
+        checkSession(doc);
+        cacheConfirmed(saved);
+        remember();
+      });
     } else {
       profileSyncRevision += 1;
       profileSyncInProgress = false;
@@ -872,7 +964,6 @@ window.PVO = window.PVO || {};
       profileDoc = null;
       profilePendingKey = null;
       profileDirty = false;
-      urgentSavePending = false;
       profileUid = null;
       if (PVO.deactivateProfileForUid) PVO.deactivateProfileForUid();
       revealAuthScreen();
@@ -1087,8 +1178,74 @@ window.PVO = window.PVO || {};
     }
   });
 
+  const retry=document.getElementById('profile-retry');
+  const recovery=document.getElementById('profile-recovery');
+  function restoreCloud(uid) {
+    if(auth.currentUser?.uid!==uid || !window.confirm('Загрузить серверный профиль? Несинхронизированные изменения останутся в резервной копии только в этом браузере.')) return;
+    try {
+      const key=PROFILE_PENDING_KEY_PREFIX+uid;
+      const history='sky:purchases:'+uid;
+      const backup={journal:localStorage.getItem(key),receipts:localStorage.getItem(history),
+        profile:localStorage.getItem('pvo_sim_profile_v2:'+uid),base:localStorage.getItem(PROFILE_SYNCED_KEY_PREFIX+uid)};
+      localStorage.setItem('sky:conflict:'+uid+':'+Date.now(),JSON.stringify(backup));
+      if(backup.receipts) {
+        const data=JSON.parse(backup.receipts);
+        localStorage.setItem(history,JSON.stringify({...data,pending:{}}));
+      }
+      localStorage.removeItem(key);
+      localStorage.removeItem(PROFILE_SYNCED_KEY_PREFIX+uid);
+      window.location.reload();
+    } catch(error) {
+      showAuthError('Не удалось сохранить резервную копию. Обратитесь к администратору. UID '+uid);
+    }
+  }
+  const verify=document.getElementById('profile-cloud');
+  const linkGuest=document.getElementById('profile-link-google');
+  retry.onclick=()=>window.location.reload();
+
+  async function verifyCloud() {
+    const doc=profileDoc;
+    checkSession(doc);
+    PVO.saveProfile('urgent');
+    await PVO.flushProfileSave();
+    const snap=await doc.get({source:'server'});
+    checkSession(doc);
+    if(snap.metadata?.fromCache || snap.metadata?.hasPendingWrites || profileDirty ||
+       !profilesEqual(snap.data()?.profile,copy(PVO.profile))) throw new Error('Cloud verification failed');
+  }
+  verify.onclick=async()=>{
+    verify.disabled=true;
+    showProfileFeedback('Проверяем сохранение…',false);
+    try {
+      await verifyCloud();
+      showProfileFeedback(auth.currentUser.isAnonymous ?
+        'Сохранено. Перед переездом привяжите гостя к Google.' :
+        'Сохранено в облаке · $'+PVO.profile.dollars.toLocaleString('ru-RU'),false);
+    } catch(error) {
+      showProfileFeedback('Сохранение не подтверждено. Не меняйте сайт и не очищайте данные.',true);
+    } finally { verify.disabled=false; }
+  };
+  linkGuest.onclick=async()=>{
+    const user=auth.currentUser;
+    if(!user?.isAnonymous || !profileDoc) return;
+    linkGuest.disabled=profileSignOut.disabled=true;
+    try {
+      const provider=new firebase.auth.GoogleAuthProvider();
+      provider.setCustomParameters({prompt:'select_account'});
+      await user.linkWithPopup(provider);
+      if(auth.currentUser?.uid!==user.uid) return;
+      renderProfile();
+      await verify.onclick();
+    } catch(error) {
+      showProfileFeedback(['auth/credential-already-in-use','auth/email-already-in-use'].includes(error.code)
+        ? 'Этот Google уже занят. Выберите другой, чтобы сохранить гостевой профиль.'
+        : 'Привязка не подтверждена. Не выходите из гостевого профиля.',true);
+    } finally {linkGuest.disabled=profileSignOut.disabled=false;}
+  };
+
   profileSignOut.addEventListener('click', async () => {
-    if (!auth) return;
+    if (!auth || !profileDoc) return;
+    if(auth.currentUser?.isAnonymous && !window.confirm('После выхода гостевой профиль можно потерять. Для переноса привяжите Google. Всё равно выйти?')) return;
     profileSignOut.disabled = true;
     try {
       try {
@@ -1103,14 +1260,11 @@ window.PVO = window.PVO || {};
       } catch (error) {
         console.error('Could not stop gameplay before sign-out:', error);
       }
-      if (PVO.flushProfileSave) {
-        try {
-          PVO.flushProfileSave().catch(error => {
-            console.error('Could not finish saving the profile before sign-out:', error);
-          });
-        } catch (error) {
-          console.error('Could not start saving the profile before sign-out:', error);
-        }
+      try {
+        await verifyCloud();
+      } catch(error) {
+        showProfileFeedback('Выход отменён. Облако не подтвердило сохранение. Проверьте интернет и повторите.',true);
+        return;
       }
       if (isNativeApp()) {
         const FirebaseAuthentication = getNativeFirebaseAuthentication();

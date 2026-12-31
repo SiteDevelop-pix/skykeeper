@@ -73,9 +73,11 @@ window.PVO = window.PVO || {};
     if (!owned && !temporary && PVO.profile.dollars < vehicle.price) return false;
     if (!owned && !temporary) {
       PVO.profile.dollars -= vehicle.price;
+      PVO.purchases.add('vehicle',vehicle.id,vehicleName(vehicle),vehicle.price);
       PVO.profile.ownedVehicles.push(vehicle.id);
     }
     PVO.profile.selectedVehicle = vehicle.id;
+    PVO.profile.selectedCamouflage = PVO.getLook(vehicle.id).paint;
     if (PVO.profile.selectedWeapon === 's60' &&
         !PVO.isWeaponCompatible('s60', vehicle.id)) {
       PVO.profile.selectedWeapon = 'machinegun';
@@ -100,6 +102,7 @@ window.PVO = window.PVO || {};
     const owned = PVO.profile.ownedVehicles.includes(vehicle.id);
     const active = PVO.profile.selectedVehicle === vehicle.id;
     garageName.textContent = vehicleName(vehicle);
+    PVO.workshop?.describe(vehicle);
     garageDescription.textContent = vehicle.description[language] || vehicle.description.ru;
     if (vipProduct) garagePrice.textContent = vipPriceLabel;
     else if (vehicle.promoCodeRequired) {
@@ -162,14 +165,14 @@ window.PVO = window.PVO || {};
     }
     if (!vehicle.promoCodeRequired || owned) garageAction.classList.remove('is-promo-locked');
     if (garagePreviewCanvas) garagePreviewCanvas.hidden = !vehicle.preview;
-    if (vehicle.preview && PVO.setMenuShowcaseVehicle) {
-      PVO.setMenuShowcaseVehicle(vehicle.id);
+    if (!garagePanel.hidden && vehicle.preview && PVO.setMenuShowcaseVehicle) {
+      PVO.queueGaragePreview(vehicle.id);
     }
   }
 
-  function openGarage() {
+  function openGarage(vehicleId = PVO.profile.selectedVehicle) {
     const garageVehicles = getGarageVehicles();
-    const selectedIndex = garageVehicles.findIndex(vehicle => vehicle.id === PVO.profile.selectedVehicle);
+    const selectedIndex = garageVehicles.findIndex(vehicle => vehicle.id === vehicleId);
     garageIndex = selectedIndex >= 0 ? selectedIndex : 0;
     renderGarage();
   }
@@ -177,6 +180,7 @@ window.PVO = window.PVO || {};
   function moveGarageSelection(direction) {
     const garageVehicles = getGarageVehicles();
     garageIndex = (garageIndex + direction + garageVehicles.length) % garageVehicles.length;
+    if(PVO.bay?.active)PVO.bay.effects.requestLanding(garageVehicles[garageIndex].id);
     renderGarage();
   }
 
@@ -360,189 +364,134 @@ window.PVO = window.PVO || {};
     return ammo.caliber + (ammo.tracer ? ` · ${PVO.t('ammoTracer')}` : '');
   }
 
-  function createAmmoIcon(ammo) {
-    const icon = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-    icon.setAttribute('viewBox', '0 0 24 24');
-    icon.setAttribute('class', 'consumable-icon ammo-logo');
-    icon.setAttribute('aria-hidden', 'true');
-    icon.style.color = ammo.iconColor;
-    const casing = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-    casing.setAttribute('d', 'M12 2.2 8.5 5.8a4.8 4.8 0 0 0-1.4 3.4v1.4h9.8V9.2a4.8 4.8 0 0 0-1.4-3.4L12 2.2zM7.1 12l-1.2 7a2.5 2.5 0 0 0 2.5 2.9h7.2a2.5 2.5 0 0 0 2.5-2.9l-1.2-7H7.1z');
-    const baseLine = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-    baseLine.setAttribute('d', 'M6.3 18.4h11.4');
-    baseLine.setAttribute('fill', 'none');
-    baseLine.setAttribute('stroke', 'currentColor');
-    baseLine.setAttribute('stroke-width', '1.5');
-    icon.append(casing, baseLine);
-    return icon;
+  function element(tag, cls, text) {
+    const el = document.createElement(tag);
+    el.className = cls;
+    if (text != null) el.textContent = text;
+    return el;
   }
 
-  function renderZrkRocketConsumable() {
-    [PVO.getRocketSystem('zrk2m'), PVO.getRocketSystem('strela10')].forEach(system => {
-      const priceEach = system.price;
-      const stock = PVO.profile[system.stockKey] || 0;
-      const row = document.createElement('article');
-      row.className = `consumable-item zrk-rocket-item ${system.stockKey}`;
-
-      const icon = document.createElement('i');
-      icon.className = 'fa-solid fa-rocket consumable-icon';
-      icon.setAttribute('aria-hidden', 'true');
-      icon.style.color = '#a4b082';
-
-      const details = document.createElement('div');
-      details.className = 'consumable-info';
-      const name = document.createElement('b');
-      name.textContent = PVO.t(system.nameKey);
-      const freeNote = document.createElement('span');
-      freeNote.className = 'consumable-note';
-      freeNote.textContent = PVO.t(system.freeNoteKey);
-      const amount = document.createElement('span');
-      amount.textContent = PVO.t('ammoQuantity', { count: stock.toLocaleString() });
-      const price = document.createElement('small');
-      PVO.setMoneyText(price, PVO.t('ammoPriceEach', { price: priceEach }));
-      details.append(name, freeNote, amount, price);
-
-      const quantity = document.createElement('input');
-      quantity.className = 'consumable-quantity';
-      quantity.type = 'number';
-      quantity.min = '1';
-      quantity.step = '1';
-      quantity.value = '1';
-      quantity.inputMode = 'numeric';
-      quantity.setAttribute('aria-label', PVO.t('zrkRocketQuantity'));
-      quantity.max = String(Math.floor(PVO.profile.dollars / priceEach));
-
-      const controls = document.createElement('div');
-      controls.className = 'consumable-controls';
-      const totalPrice = document.createElement('small');
-      totalPrice.className = 'consumable-total';
-      const buy = document.createElement('button');
-      buy.className = 'consumable-buy';
-      buy.type = 'button';
-      const updatePurchase = () => {
-        quantity.max = String(Math.floor(PVO.profile.dollars / priceEach));
-        const count = Number(quantity.value);
-        const validCount = Number.isSafeInteger(count) && count > 0;
-        const total = validCount ? priceEach * count : 0;
-        const currentStock = PVO.profile[system.stockKey] || 0;
-        const validTotal = validCount && Number.isSafeInteger(total) &&
-          Number.isSafeInteger(currentStock + count);
-        if (validTotal) {
-          PVO.setMoneyText(totalPrice, PVO.t('ammoTotalPrice', {
-            total: total.toLocaleString('en-US')
-          }));
-        } else {
-          totalPrice.textContent = '—';
-        }
-        buy.textContent = `${PVO.t('ammoBuy')} × ${validCount ? count.toLocaleString() : 0}`;
-        buy.disabled = !validCount || !validTotal || total > PVO.profile.dollars;
-      };
-      quantity.addEventListener('input', updatePurchase);
-      buy.addEventListener('click', () => {
-        const count = Number(quantity.value);
-        const total = priceEach * count;
-        const currentStock = PVO.profile[system.stockKey] || 0;
-        const updatedStock = currentStock + count;
-        if (!Number.isSafeInteger(count) || count <= 0 ||
-            !Number.isSafeInteger(total) || !Number.isSafeInteger(updatedStock) ||
-            total > PVO.profile.dollars) return;
-        PVO.profile.dollars -= total;
-        PVO.profile[system.stockKey] = updatedStock;
-        PVO.saveProfile('urgent');
-        PVO.updateMoneyUI();
-        renderConsumables();
-      });
-      controls.append(totalPrice, buy);
-      updatePurchase();
-
-      row.append(icon, details, quantity, controls);
-      consumableList.append(row);
-    });
+  function supply(item) {
+    const rocket = !!item.stockKey;
+    const stock = rocket ? PVO.profile : PVO.profile.ammoStock;
+    const key = item.stockKey || item.id;
+    const free = rocket ? item.freeMissionRockets : PVO.missionBonus(item.id);
+    return { stock, key, free, name: rocket ? PVO.t(item.nameKey) : ammoName(item) };
   }
 
+  function insignia(item) {
+    const art = element('span', 'ordnance' + (item.stockKey ? ' missile' : ''));
+    art.setAttribute('aria-hidden', 'true');
+    art.style.setProperty('--tip', item.iconColor || (item.stockKey === 'zrkRocketStock' ? '#cbde96' : '#9ed6ef'));
+    art.append(element('i',''), element('i',''), element('i',''));
+    return art;
+  }
+
+  const supplyToast=element('div','supply-confirmation');
+  supplyToast.hidden=true;
+  supplyToast.setAttribute('role','status');
+  supplyToast.setAttribute('aria-live','polite');
+  document.getElementById('panel-inventory').append(supplyToast);
+  const quietMotion=matchMedia('(prefers-reduced-motion: reduce)');
+  let toastTimer,stockTimer,lastStock,toastAnimation,stockAnimation;
+  function confirmSupply(name,count,before,after,paid,amount) {
+    clearTimeout(toastTimer);
+    clearTimeout(stockTimer);
+    toastAnimation?.cancel();
+    stockAnimation?.cancel();
+    lastStock?.classList.remove('stock-updated');
+    const fmt=n=>n.toLocaleString();
+    supplyToast.hidden=false;
+    const title=element('strong','', '✓ '+PVO.t('supplyAdded')+' +'+fmt(count)+' · '+name);
+    const change=element('span','',PVO.t('ammoQuantity',{count:fmt(before)+' → '+fmt(after)}));
+    const cost=element('b','', '−$'+paid.toLocaleString('en-US'));
+    supplyToast.replaceChildren(title,change,cost);
+    lastStock=amount;
+    amount.classList.add('stock-updated');
+    if(!quietMotion.matches) {
+      toastAnimation=supplyToast.animate?.([
+        {opacity:0,translate:'0 -8px'}, {opacity:1,translate:'0 0',offset:.09},
+        {opacity:1,offset:.87}, {opacity:0,translate:'0 -4px'}
+      ],{duration:2600,easing:'ease-out'});
+      stockAnimation=amount.animate?.([{scale:1},{scale:1.12},{scale:1}],{duration:420,easing:'ease-out'});
+    }
+    stockTimer=setTimeout(()=>amount.classList.remove('stock-updated'),1800);
+    toastTimer=setTimeout(()=>{supplyToast.hidden=true;},2600);
+  }
   function renderConsumables() {
+    supplyToast.hidden=true;
     consumableList.replaceChildren();
-    consumableList.setAttribute('aria-labelledby', `consumable-category-${consumableCategory}`);
+    consumableList.setAttribute('aria-labelledby', 'consumable-category-' + consumableCategory);
     consumableCategoryTabs.forEach(button => {
       const selected = button.dataset.consumableCategory === consumableCategory;
       button.classList.toggle('active', selected);
-      button.setAttribute('aria-selected', selected ? 'true' : 'false');
+      button.setAttribute('aria-selected', selected);
     });
-    if (consumableCategory === 'zrk') {
-      renderZrkRocketConsumable();
-      return;
-    }
-
-    PVO.getAmmunitionForSelectedWeapon().forEach(ammo => {
-      const row = document.createElement('article');
-      row.className = `consumable-item${ammo.tracer ? ' tracer' : ''}`;
-
-      const icon = createAmmoIcon(ammo);
-      const details = document.createElement('div');
-      details.className = 'consumable-info';
-      const name = document.createElement('b');
-      name.textContent = ammoName(ammo);
-      const amount = document.createElement('span');
-      amount.textContent = PVO.t('ammoQuantity', {
-        count: (PVO.profile.ammoStock[ammo.id] || 0).toLocaleString()
-      });
-      const price = document.createElement('small');
-      PVO.setMoneyText(price, PVO.t('ammoPriceEach', { price: ammo.price }));
-      details.append(name, amount, price);
-
-      const quantity = document.createElement('input');
-      quantity.className = 'consumable-quantity';
-      quantity.type = 'number';
-      quantity.min = '1';
-      quantity.step = '1';
-      quantity.value = '1';
-      quantity.inputMode = 'numeric';
-      quantity.setAttribute('aria-label', PVO.t('ammoQuantityToBuy', { caliber: ammoName(ammo) }));
-      quantity.max = String(Math.floor(PVO.profile.dollars / ammo.price));
-
-      const controls = document.createElement('div');
-      controls.className = 'consumable-controls';
-      const totalPrice = document.createElement('small');
-      totalPrice.className = 'consumable-total';
-      const buy = document.createElement('button');
-      buy.className = 'consumable-buy';
+    const rockets = consumableCategory === 'zrk';
+    const products = rockets ? ['zrk2m','strela10'].map(id => PVO.getRocketSystem(id))
+      : PVO.getAmmunitionForSelectedWeapon();
+    const refresh = [];
+    for (const item of products) {
+      const { stock, key, free, name } = supply(item);
+      const card = element('article','supply-card');
+      const info = element('div','supply-info');
+      const amount = element('span','stock');
+      const price = element('span','unit');
+      PVO.setMoneyText(price, PVO.t('ammoPriceEach', {price:item.price}));
+      info.append(element('strong','',name), amount, price);
+      if (rockets) info.append(element('small','grant', PVO.t('ammoStarterFree',{count:free})));
+      const quantity = element('input','');
+      Object.assign(quantity, {type:'number', min:1, step:1, value:1, inputMode:'numeric'});
+      quantity.setAttribute('aria-label', PVO.t('ammoQuantityToBuy',{caliber:name}));
+      const stepper = element('div','stepper');
+      const buy = element('button','supply-buy');
       buy.type = 'button';
-      const updatePurchase = () => {
-        quantity.max = String(Math.floor(PVO.profile.dollars / ammo.price));
-        const count = Number(quantity.value);
-        const validCount = Number.isSafeInteger(count) && count > 0;
-        const total = validCount ? ammo.price * count : 0;
-        const validTotal = validCount && Number.isSafeInteger(total) &&
-          Number.isSafeInteger((PVO.profile.ammoStock[ammo.id] || 0) + count);
-        if (validTotal) PVO.setMoneyText(totalPrice, PVO.t('ammoTotalPrice', { total: total.toLocaleString('en-US') }));
-        else totalPrice.textContent = '—';
-        buy.textContent = `${PVO.t('ammoBuy')} × ${validCount ? count.toLocaleString() : 0}`;
-        buy.disabled = !validCount || !validTotal || total > PVO.profile.dollars;
-      };
-      quantity.addEventListener('input', updatePurchase);
-      buy.addEventListener('click', () => {
-        const count = Number(quantity.value);
-        const total = ammo.price * count;
-        const updatedStock = (PVO.profile.ammoStock[ammo.id] || 0) + count;
-        if (!Number.isSafeInteger(count) || count <= 0 ||
-            !Number.isSafeInteger(total) || !Number.isSafeInteger(updatedStock) ||
-            total > PVO.profile.dollars) return;
-        PVO.profile.dollars -= total;
-        PVO.profile.ammoStock[ammo.id] = updatedStock;
+      const limit = () => Math.max(0,Math.min(Math.floor(PVO.profile.dollars/item.price),
+        Number.MAX_SAFE_INTEGER - (stock[key] || 0)));
+      const valid = n => Number.isSafeInteger(n) && n > 0 && n <= limit() &&
+        Number.isSafeInteger(n*item.price) && Number.isSafeInteger((stock[key] || 0)+n);
+      function adjust(label, delta) {
+        const btn = element('button','',label);
+        btn.type = 'button';
+        btn.setAttribute('aria-label',name + ' ' + label);
+        btn.onclick = () => {
+          quantity.value = Math.max(1,Math.min(limit(),Math.floor(Number(quantity.value))+delta));
+          update();
+        };
+        return btn;
+      }
+      const minus = adjust('−',-1), plus = adjust('+',1), pack = adjust(rockets?'+5':'+100',rockets?5:100);
+      stepper.append(minus,quantity,plus,pack);
+      function update() {
+        const n = Number(quantity.value);
+        quantity.max = limit();
+        minus.disabled = n <= 1;
+        plus.disabled = pack.disabled = n >= limit();
+        buy.disabled = !valid(n);
+        const cost = Number.isSafeInteger(n) && n>0 && Number.isSafeInteger(n*item.price)
+          ? '$'+(n*item.price).toLocaleString('en-US') : '—';
+        PVO.setMoneyText(buy,PVO.t('ammoBuy')+'  '+cost);
+        amount.textContent = PVO.t('ammoQuantity',{count:(stock[key] || 0).toLocaleString()});
+      }
+      refresh.push(update);
+      quantity.oninput = update;
+      buy.onclick = () => {
+        const n = Number(quantity.value);
+        if (!valid(n)) return;
+        PVO.profile.dollars -= n*item.price;
+        PVO.purchases.add(rockets?'rocket':'ammo',item.id || key,name,n*item.price,n);
+        stock[key] = (stock[key] || 0)+n;
         PVO.saveProfile('urgent');
         PVO.updateMoneyUI();
-        renderConsumables();
-        if (document.getElementById('panel-ammo-selection').style.display === 'block') {
-          renderAmmoSelection();
-        }
-      });
-      controls.append(totalPrice, buy);
-      updatePurchase();
-
-      row.append(icon, details, quantity, controls);
-      consumableList.append(row);
-    });
+        refresh.forEach(fn=>fn());
+        confirmSupply(name,n,stock[key]-n,stock[key],n*item.price,amount);
+      };
+      update();
+      card.append(insignia(item),info,stepper,buy);
+      consumableList.append(card);
+    }
   }
+
 
   consumableCategoryTabs.forEach(button => {
     button.addEventListener('click', () => {
@@ -568,110 +517,54 @@ window.PVO = window.PVO || {};
     PVO.saveProfile('background');
   }
 
+  let pendingChoice;
+  document.getElementById('btn-ammo-back').addEventListener('click',()=>{ pendingChoice = null; });
   function renderAmmoSelection() {
+    const rocket = PVO.isZRKSelected();
+    const items = rocket ? [PVO.getRocketSystem()] : PVO.getAmmunitionForSelectedWeapon();
+    const start = document.getElementById('launch-shift');
+    const options = items.map(item => ({item,...supply(item)}));
+    const total = o => (o.stock[o.key] || 0) + o.free;
+    let chosen = options.find(o=>o.key===(pendingChoice || PVO.profile.selectedAmmoType) && total(o)>0) ||
+      options.find(o=>total(o)>0);
+    document.getElementById('ammo-empty-note').hidden = !!chosen;
+    document.getElementById('ammo-selection-hint').hidden = items.length===1;
     ammoSelectionList.replaceChildren();
-    const zrkSelected = PVO.isZRKSelected();
-    document.getElementById('ammo-selection-title-label').textContent = PVO.t('ammoSelectionTitle');
-    document.getElementById('ammo-selection-hint').textContent = PVO.t('ammoSelectionHint');
-    document.getElementById('ammo-open-shop-label').textContent = PVO.t('ammoOpenShop');
-    const emptyNote = document.getElementById('ammo-empty-note');
-
-    if (zrkSelected) {
-      emptyNote.hidden = true;
-      const rocketSystem = PVO.getRocketSystem(PVO.profile.selectedVehicle);
-      const freeRockets = rocketSystem.freeMissionRockets;
-      const purchasedRockets = PVO.profile[rocketSystem.stockKey] || 0;
-      const totalRockets = freeRockets + purchasedRockets;
-      const row = document.createElement('article');
-      row.className = 'ammo-choice zrk-ammo-choice';
-
-      const icon = document.createElement('i');
-      icon.className = 'fa-solid fa-rocket consumable-icon';
-      icon.setAttribute('aria-hidden', 'true');
-      icon.style.color = '#a4b082';
-
-      const info = document.createElement('div');
-      info.className = 'ammo-choice-info';
-      const name = document.createElement('b');
-      name.textContent = PVO.t(rocketSystem.nameKey);
-      const amount = document.createElement('span');
-      amount.textContent = PVO.t('ammoQuantity', {
-        count: purchasedRockets.toLocaleString()
-      });
-      const freeAmount = document.createElement('span');
-      freeAmount.textContent = PVO.t('ammoStarterFree', {
-        count: freeRockets.toLocaleString()
-      });
-      info.append(name, amount, freeAmount);
-
-      const select = document.createElement('button');
-      select.className = 'ammo-choice-button';
-      select.type = 'button';
-      select.textContent = PVO.t('ammoSelect');
-      select.disabled = totalRockets <= 0;
-      select.addEventListener('click', () => {
-        const difficulty = PVO.pendingDifficulty || PVO.profile.settings.difficulty;
-        if (!PVO.startMission(difficulty)) return;
-        PVO.pendingDifficulty = null;
-        PVO.sound.init();
-        PVO.ui.showLoading(1100);
-        PVO.ui.enterGameplay();
-      });
-
-      row.append(icon, info, select);
-      ammoSelectionList.append(row);
-      return;
+    function sync() {
+      for (const o of options) o.button.setAttribute('aria-pressed',o===chosen);
+      start.disabled = !chosen;
+      start.textContent = PVO.t('startMission') + (chosen ? '  ·  '+total(chosen).toLocaleString() : '');
     }
-
-    const availableAmmo = PVO.getAmmunitionForSelectedWeapon();
-    const hasAmmo = availableAmmo.some(ammo =>
-      (PVO.profile.ammoStock[ammo.id] || 0) +
-        (ammo.id === PVO.FREE_MISSION_AMMO.id ? PVO.FREE_MISSION_AMMO.count : 0) > 0
-    );
-    emptyNote.hidden = hasAmmo;
-    availableAmmo.forEach(ammo => {
-      const row = document.createElement('article');
-      row.className = `ammo-choice${ammo.tracer ? ' tracer' : ''}`;
-
-      const icon = createAmmoIcon(ammo);
-      const info = document.createElement('div');
-      info.className = 'ammo-choice-info';
-      const name = document.createElement('b');
-      name.textContent = ammoName(ammo);
-      const amount = document.createElement('span');
-      const stock = PVO.profile.ammoStock[ammo.id] || 0;
-      const freeAmmo = ammo.id === PVO.FREE_MISSION_AMMO.id ? PVO.FREE_MISSION_AMMO.count : 0;
-      amount.textContent = PVO.t('ammoQuantity', { count: (stock + freeAmmo).toLocaleString() });
-      info.append(name, amount);
-      if (freeAmmo > 0) {
-        const grant = document.createElement('span');
-        grant.textContent = PVO.t('ammoStarterFree', { count: freeAmmo.toLocaleString() });
-        info.append(grant);
-      }
-
-      const select = document.createElement('button');
-      select.className = 'ammo-choice-button';
-      select.type = 'button';
-      const selected = PVO.profile.selectedAmmoType === ammo.id;
-      select.textContent = selected ? PVO.t('ammoSelected') : PVO.t('ammoSelect');
-      select.disabled = stock + freeAmmo <= 0;
-      select.addEventListener('click', () => {
-        const currentStock = PVO.profile.ammoStock[ammo.id] || 0;
-        if (currentStock + freeAmmo <= 0) return;
-        PVO.profile.selectedAmmoType = ammo.id;
+    for (const o of options) {
+      const button = o.button = element('button','load-choice');
+      button.type = 'button';
+      const info = element('span','supply-info');
+      info.append(element('strong','',o.name),
+        element('span','stock',PVO.t('ammoQuantity',{count:(o.stock[o.key]||0).toLocaleString()})));
+      if (o.free) info.append(element('small','grant',PVO.t('ammoStarterFree',{count:o.free})));
+      button.append(insignia(o.item),info,element('b','load-total',total(o).toLocaleString()));
+      button.disabled = total(o)<=0;
+      button.onclick = () => { chosen = o; pendingChoice = o.key; sync(); };
+      ammoSelectionList.append(button);
+    }
+    sync();
+    start.onclick = () => {
+      if (!chosen || total(chosen)<=0 || start.disabled) return;
+      const difficulty = PVO.pendingDifficulty || PVO.profile.settings.difficulty;
+      if (!PVO.startMission(difficulty,chosen.item.id)) return;
+      start.disabled = true;
+      pendingChoice = null;
+      if (!rocket) {
+        PVO.profile.selectedAmmoType = chosen.item.id;
         PVO.saveProfile('urgent');
-        const difficulty = PVO.pendingDifficulty || PVO.profile.settings.difficulty;
-        if (!PVO.startMission(difficulty, ammo.id)) return;
-        PVO.pendingDifficulty = null;
-        PVO.sound.init();
-        PVO.ui.showLoading(1100);
-        PVO.ui.enterGameplay();
-      });
-
-      row.append(icon, info, select);
-      ammoSelectionList.append(row);
-    });
+      }
+      PVO.pendingDifficulty = null;
+      PVO.sound.init();
+      PVO.departure.begin();
+      PVO.ui.enterGameplay();
+    };
   }
+
 
   function selectConsumableCategory(category) {
     if (category !== 'ammo' && category !== 'zrk') return false;
@@ -682,6 +575,14 @@ window.PVO = window.PVO || {};
 
   PVO.shop = {
     openGarage,
+    neighbourVehicles(id) {
+      const vehicles=getGarageVehicles().filter(v=>v.preview);
+      const i=vehicles.findIndex(v=>v.id===id), n=vehicles.length;
+      if(i<0 || n<2) return [];
+      return [...new Set([vehicles[(i+1)%n].id,vehicles[(i+n-1)%n].id])];
+    },
+    currentGarageVehicle: () => getGarageVehicles()[garageIndex],
+    vehicleName,
     renderGarage,
     moveGarageSelection,
     selectVehicle,

@@ -36,7 +36,7 @@
   const zu23CamLocalPos = new THREE.Vector3(0, 0.20, 0.85);
   const zrkCamLocalPos = new THREE.Vector3(0, 0.12, 0.18);
 
-  const difficultyPresets = {
+  const difficultyPresets = PVO.difficultyPresets = {
     easy: { minSpeed: 12, maxSpeed: 17, attackChance: 0, deathChance: 0 },
     medium: { minSpeed: 20, maxSpeed: 29, attackChance: 0.08, deathChance: 0.12 },
     hard: { minSpeed: 32, maxSpeed: 44, attackChance: 0.5, deathChance: 0.24 },
@@ -120,24 +120,30 @@
   PVO.zrkMission = zrkMission;
 
   const menuShowcaseCanvas = document.getElementById('menu-pickup-canvas');
+  const reduceShowcaseMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
   const menuShowcaseRenderer = new THREE.WebGLRenderer({
     canvas: menuShowcaseCanvas,
     alpha: true,
     antialias: false,
-    powerPreference: 'low-power'
+    preserveDrawingBuffer: true,
+    powerPreference: 'high-performance'
   });
-  menuShowcaseRenderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, PVO.isTouchDevice ? 0.9 : 1.15));
-  menuShowcaseRenderer.outputColorSpace = THREE.SRGBColorSpace || menuShowcaseRenderer.outputEncoding;
+  menuShowcaseRenderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, PVO.lightGraphics ? 0.8 : 1.15));
+  if ('outputColorSpace' in menuShowcaseRenderer) menuShowcaseRenderer.outputColorSpace = THREE.SRGBColorSpace;
+  else menuShowcaseRenderer.outputEncoding = THREE.sRGBEncoding;
   menuShowcaseRenderer.setClearColor(0x000000, 0);
 
   const menuShowcaseScene = new THREE.Scene();
-  menuShowcaseScene.add(new THREE.HemisphereLight(0xe4f5e8, 0x26352c, 0.93));
-  const menuShowcaseKeyLight = new THREE.DirectionalLight(0xffe6ad, 1.45);
+  menuShowcaseScene.add(new THREE.HemisphereLight(0xf2f7ff, 0x77746b, 1.04));
+  const menuShowcaseKeyLight = new THREE.DirectionalLight(0xffefd5, 1.32);
   menuShowcaseKeyLight.position.set(-5, 9, 7);
   menuShowcaseScene.add(menuShowcaseKeyLight);
-  const menuShowcaseRimLight = new THREE.DirectionalLight(0x74c69d, 0.55);
-  menuShowcaseRimLight.position.set(5, 4, -6);
+  const menuShowcaseRimLight = new THREE.DirectionalLight(0xb8dbff, 0.82);
+  menuShowcaseRimLight.position.set(6, 5, 4);
   menuShowcaseScene.add(menuShowcaseRimLight);
+  const previewFill = new THREE.DirectionalLight(0xfff8ef, 0.72);
+  previewFill.position.set(4, 3, -8);
+  menuShowcaseScene.add(previewFill);
 
   function createMenuShowcasePlatformTexture() {
     const size = PVO.isTouchDevice ? 256 : 512;
@@ -305,7 +311,13 @@
       }
       const simplifyMaterial = material => {
         if (!material) return material;
-        if (menuPreviewMaterials.has(material.uuid)) return menuPreviewMaterials.get(material.uuid);
+        if (menuPreviewMaterials.has(material.uuid)) {
+          const cachedMaterial = menuPreviewMaterials.get(material.uuid);
+          if (model.userData.camouflageMaterial === material) {
+            model.userData.camouflageMaterial = cachedMaterial;
+          }
+          return cachedMaterial;
+        }
         const clone = material.clone();
         clone.map = downsampleMenuTexture(material.map);
         clone.alphaMap = downsampleMenuTexture(material.alphaMap);
@@ -316,6 +328,9 @@
         ].forEach(property => { clone[property] = null; });
         clone.needsUpdate = true;
         menuPreviewMaterials.set(material.uuid, clone);
+        if (model.userData.camouflageMaterial === material) {
+          model.userData.camouflageMaterial = clone;
+        }
         return clone;
       };
       object.material = Array.isArray(object.material)
@@ -324,11 +339,10 @@
     });
   }
   simplifyMenuPreviewModel(initialMenuPickupModel);
+  PVO.camouflages.applyToGroup(initialMenuPickupModel);
+  PVO.kits.apply(initialMenuPickupModel, initialModelId, PVO.getLook(initialModelId));
 
-  PVO.setMenuShowcaseVehicle = function (vehicleId, selectedWeaponId) {
-    menuShowcaseCanvas.hidden = false;
-    const modelId = getMenuShowcaseVehicleId(vehicleId);
-    const weaponId = selectedWeaponId || (PVO.getSelectedWeaponId ? PVO.getSelectedWeaponId() : 'machinegun');
+  function preparePreview(modelId, weaponId) {
     const cacheKey = `${modelId}:${weaponId}`;
     let model = menuPreviewModels.get(cacheKey);
     if (model && (model.userData.previewVehicleId !== modelId ||
@@ -343,14 +357,191 @@
       model.userData.previewWeaponId = weaponId;
       menuPreviewModels.set(cacheKey, model);
     }
-    menuShowcaseVehicle.clear();
-    menuShowcaseVehicle.add(model);
+    if (PVO.camouflages) PVO.camouflages.applyToGroup(model);
+    PVO.kits.apply(model, modelId, PVO.getLook(modelId));
+    return model;
+  }
+
+  // Convert already batched buffers without traversing the source model on the UI thread.
+  function unpackPreview(data,id,weapon) {
+    const root=new THREE.Group();
+    root.applyMatrix4(new THREE.Matrix4().fromArray(data.root));
+    root.userData.previewVehicleId=id;
+    root.userData.previewWeaponId=weapon;
+    let gate;
+    if(data.gate) {
+      gate=new THREE.Group();
+      gate.applyMatrix4(new THREE.Matrix4().fromArray(data.gate));
+      root.add(gate);
+      root.userData.tailgatePivot=gate;
+      const rest=gate.quaternion.clone();
+      let open=false;
+      root.userData.toggleTailgate=()=>{
+        open=!open;
+        gate.quaternion.copy(rest);
+        if(open) {
+          if(id==='kraz6322') gate.rotateX(-Math.PI/2);
+          else gate.rotateZ(Math.PI/2);
+        }
+      };
+    }
+    const maps=data.maps.map(info=>{
+      const tex=new THREE.DataTexture(new Uint8Array(info.bytes),info.w,info.h,THREE.RGBAFormat);
+      tex.encoding=info.encoding;
+      tex.wrapS=info.wrapS;tex.wrapT=info.wrapT;
+      tex.repeat.fromArray(info.repeat);tex.offset.fromArray(info.offset);
+      tex.center.fromArray(info.center);tex.rotation=info.rotation;
+      tex.minFilter=tex.magFilter=THREE.LinearFilter;
+      tex.needsUpdate=true;
+      return tex;
+    });
+    const materials=data.materials.map(m=>{
+      const p={color:m.color,side:m.side,opacity:m.opacity,transparent:m.transparent,
+        alphaTest:m.alphaTest,map:maps[m.map]||null};
+      const material=m.basic?new THREE.MeshBasicMaterial(p):new THREE.MeshStandardMaterial({
+        ...p,roughness:m.roughness,metalness:m.metalness,emissive:m.emissive,emissiveIntensity:m.emissiveIntensity
+      });
+      if(m.paint) root.userData.camouflageMaterial=material;
+      return material;
+    });
+    for(const part of data.meshes) {
+      const g=new THREE.BufferGeometry();
+      g.setAttribute('position',new THREE.BufferAttribute(part.pos,3));
+      g.setAttribute('normal',new THREE.BufferAttribute(part.normal,3));
+      g.setAttribute('uv',new THREE.BufferAttribute(part.uv,2));
+      g.setIndex(new THREE.BufferAttribute(part.index,1));
+      const mesh=new THREE.Mesh(g,materials[part.mid]);
+      mesh.frustumCulled=false;
+      mesh.matrixAutoUpdate=false;
+      (part.pivot?gate:root).add(mesh);
+    }
+    return root;
+  }
+
+  const currentWeapon=()=>PVO.getSelectedWeaponId?.() || 'machinegun';
+  const previewKey=(id,weapon)=>getMenuShowcaseVehicleId(id)+':'+weapon;
+  const host=document.getElementById('garage-preview-host');
+  const failedPreviews=new Set();
+  let worker=null, activeJob=null, garageTimer, warmTimer, watchdog, releaseTimer;
+  let unavailable=!window.Worker || !window.OffscreenCanvas;
+  let pending=null, neighbours=[];
+  function cancelPendingPreview() {
+    clearTimeout(garageTimer);
+    clearTimeout(warmTimer);
+    pending=null;
+    neighbours=[];
+    host.removeAttribute('aria-busy');
+    menuShowcaseCanvas.style.visibility='';
+  }
+  function stopWorker(){
+    clearTimeout(watchdog);
+    clearTimeout(releaseTimer);
+    worker?.terminate();
+    worker=null;
+    activeJob=null;
+  }
+  function isCurrent(job) {
+    return PVO.ui.overlay.dataset.activeScreen==='garage' &&
+      PVO.shop.currentGarageVehicle()?.id===job.id && currentWeapon()===job.weapon;
+  }
+  function finishJob(message) {
+    const job=activeJob;
+    if(!job) return;
+    clearTimeout(watchdog);
+    activeJob=null;
+    try {
+      if(message.error) throw Error(message.error);
+      if(!menuPreviewModels.has(job.key) && currentWeapon()===job.weapon) {
+        menuPreviewModels.set(job.key,unpackPreview(message.data,job.id,job.weapon));
+      }
+    } catch(error) {
+      failedPreviews.add(job.key);
+      console.warn('Using original preview for '+job.id,error);
+    }
+    if(pending?.key===job.key && isCurrent(job)) {
+      PVO.setMenuShowcaseVehicle(job.id);
+    }
+    clearTimeout(releaseTimer);
+    releaseTimer=setTimeout(()=>{if(!activeJob) stopWorker();},15000);
+    pumpPreviews();
+  }
+  function pumpPreviews() {
+    if(activeJob) return;
+    if(pending && !isCurrent(pending)) cancelPendingPreview();
+    if(!pending && (!neighbours.length || unavailable || document.hidden || state.missionStarted ||
+      !['main','garage'].includes(PVO.ui.overlay.dataset.activeScreen))) return;
+    const job=pending || neighbours.shift();
+    if(!job) return;
+    if(menuPreviewModels.has(job.key) || job.id==='standard' || unavailable || failedPreviews.has(job.key)){
+      if(pending) PVO.setMenuShowcaseVehicle(job.id);
+      else if(neighbours.length) pumpPreviews();
+      return;
+    }
+    activeJob=job;
+    try {
+      if(!worker){
+        worker=new Worker('js/garage-worker.js?v=20261230-finish17');
+        worker.onmessage=e=>finishJob(e.data);
+        worker.onerror=e=>{
+          e.preventDefault();
+          unavailable=true;
+          stopWorker();
+          pumpPreviews();
+        };
+      }
+      worker.postMessage(job);
+      watchdog=setTimeout(()=>{
+        failedPreviews.add(job.key);
+        stopWorker();
+        pumpPreviews();
+      },8000);
+    } catch(error) {
+      unavailable=true;
+      stopWorker();
+      pumpPreviews();
+    }
+  }
+  function warmNeighbours(id,weapon) {
+    if(unavailable) return;
+    warmTimer=setTimeout(()=>{
+      neighbours=PVO.shop.neighbourVehicles(id).map(id=>({id,weapon,key:previewKey(id,weapon)}));
+      pumpPreviews();
+    },400);
+  }
+  PVO.queueGaragePreview=function(id) {
+    cancelPendingPreview();
+    const weapon=currentWeapon(),key=previewKey(id,weapon);
+    if(menuPreviewModels.has(key)) return PVO.setMenuShowcaseVehicle(id);
+    host.setAttribute('aria-busy','true');
+    if (!PVO.bay?.active) menuShowcaseCanvas.style.visibility='hidden';
+    garageTimer=setTimeout(()=>{
+      pending={id,weapon,key};
+      pumpPreviews();
+    },55);
+  };
+  PVO.setMenuShowcaseVehicle = function (vehicleId, selectedWeaponId) {
+    cancelPendingPreview();
+    menuShowcaseCanvas.hidden = false;
+    const modelId=getMenuShowcaseVehicleId(vehicleId);
+    const weaponId=selectedWeaponId || currentWeapon();
+    const model=preparePreview(modelId,weaponId);
+    if(menuShowcaseVehicle.children[0]!==model) {
+      menuShowcaseVehicle.clear();
+      menuShowcaseVehicle.add(model);
+      lastMenuShowcaseRender=-Infinity;
+    }
     menuShowcaseVehicle.userData.previewVehicleId = modelId;
     menuShowcaseCanvas.dataset.vehicleId = modelId;
-    if (PVO.preloadVehicleModel && modelId !== 'kraz6322') {
+    if (modelId===PVO.profile.selectedVehicle && weaponId===currentWeapon() &&
+        PVO.ui.overlay.dataset.activeScreen==='main' && PVO.preloadVehicleModel && modelId !== 'kraz6322') {
       PVO.preloadVehicleModel(modelId, weaponId);
     }
+    if(!selectedWeaponId) warmNeighbours(modelId,weaponId);
     return model;
+  };
+  PVO.applyMenuCamouflage = function () {
+    const model = menuShowcaseVehicle.children[0];
+    if (PVO.camouflages) PVO.camouflages.applyToGroup(model);
   };
 
   const menuShowcaseCamera = new THREE.PerspectiveCamera(36, 1, 0.1, 100);
@@ -363,17 +554,32 @@
   const menuShowcaseRaycaster = new THREE.Raycaster();
   const menuShowcasePointer = new THREE.Vector2();
   let lastMenuShowcaseRender = 0;
+  let menuShowcasePointerY = 0;
+  PVO.bay = PVO.initHomeGarage(menuShowcaseScene, menuShowcaseCamera,
+    menuShowcasePlatform, menuShowcaseVehicle, menuShowcaseCanvas);
 
+  PVO.coopView={canvas:menuShowcaseCanvas,renderer:menuShowcaseRenderer,resize:()=>resizeMenuShowcase(),
+    preview:preparePreview};
   function resizeMenuShowcase() {
-    const rect = menuShowcaseCanvas.getBoundingClientRect();
-    const width = Math.round(rect.width);
-    const height = Math.round(rect.height);
-    if (!width || !height || (width === menuShowcaseWidth && height === menuShowcaseHeight)) return;
+    const width = menuShowcaseCanvas.clientWidth;
+    const height = menuShowcaseCanvas.clientHeight;
+    if (!width || !height) return;
+    const targetRatio=Math.min(devicePixelRatio || 1, PVO.lightGraphics ? .8 : 1.15,
+      PVO.lightGraphics ? Math.sqrt(800000/(width*height)) : Infinity);
+    if (width === menuShowcaseWidth && height === menuShowcaseHeight && targetRatio===menuShowcaseRenderer.getPixelRatio()) return;
+    if (targetRatio!==menuShowcaseRenderer.getPixelRatio())menuShowcaseRenderer.setPixelRatio(targetRatio);
     menuShowcaseWidth = width;
     menuShowcaseHeight = height;
-    menuShowcaseRenderer.setSize(width, height, false);
+    const ratio=menuShowcaseRenderer.getPixelRatio();
+    if(menuShowcaseCanvas.width!==Math.floor(width*ratio) ||
+       menuShowcaseCanvas.height!==Math.floor(height*ratio)) {
+      menuShowcaseRenderer.setSize(width, height, false);
+    }
+    lastMenuShowcaseRender=-Infinity;
     menuShowcaseCamera.aspect = width / height;
+    menuShowcaseCamera.zoom = 1;
     menuShowcaseCamera.updateProjectionMatrix();
+    PVO.bay?.dirty();
   }
   PVO.mountMenuShowcase = function (host) {
     if (!host || menuShowcaseCanvas.parentElement === host) return;
@@ -387,7 +593,7 @@
     if (event.button !== 0 || menuShowcasePointerId !== null) return;
     const showcaseModel = menuShowcaseVehicle.children[0];
     const tailgatePivot = showcaseModel && showcaseModel.userData.tailgatePivot;
-    if (tailgatePivot && typeof showcaseModel.userData.toggleTailgate === 'function') {
+    if (!PVO.bay.walking && menuShowcaseVehicle.visible && tailgatePivot && typeof showcaseModel.userData.toggleTailgate === 'function') {
       const rect = menuShowcaseCanvas.getBoundingClientRect();
       menuShowcasePointer.set(
         ((event.clientX - rect.left) / rect.width) * 2 - 1,
@@ -398,18 +604,22 @@
       const hits = menuShowcaseRaycaster.intersectObject(showcaseModel, true);
       if (hits.length && isWithinObjectTree(hits[0].object, tailgatePivot)) {
         showcaseModel.userData.toggleTailgate();
+        PVO.bay?.dirty();
         event.preventDefault();
         return;
       }
     }
     menuShowcasePointerId = event.pointerId;
     menuShowcasePointerX = event.clientX;
+    menuShowcasePointerY = event.clientY;
     menuShowcaseCanvas.setPointerCapture(event.pointerId);
     event.preventDefault();
   });
   menuShowcaseCanvas.addEventListener('pointermove', event => {
     if (event.pointerId !== menuShowcasePointerId) return;
-    menuShowcaseVehicle.rotation.y += (event.clientX - menuShowcasePointerX) * 0.008;
+    if (PVO.bay.active) PVO.bay.drag(event.clientX-menuShowcasePointerX,event.clientY-menuShowcasePointerY);
+    else menuShowcaseVehicle.rotation.y += (event.clientX - menuShowcasePointerX) * 0.008;
+    menuShowcasePointerY = event.clientY;
     menuShowcasePointerX = event.clientX;
   });
   ['pointerup', 'pointercancel', 'lostpointercapture'].forEach(eventName => {
@@ -442,7 +652,7 @@
   const particles = [];
   const spritePool = [];
   const sparkPool = [];
-  const particleLimit = PVO.isTouchDevice ? 130 : 260;
+  const particleLimit = () => PVO.lightGraphics ? 96 : 260;
   const flashEffects = [];
   const flashPool = [];
   const shockwaves = [];
@@ -743,7 +953,7 @@
   const sparkStreakGeo = createCrossedStreakGeometry();
   const shockwaveGeo = new THREE.PlaneGeometry(1, 1);
 
-  const fxLightCount = PVO.isTouchDevice ? 1 : 2;
+  const fxLightCount = PVO.lightGraphics ? 1 : 2;
   for (let i = 0; i < fxLightCount; i++) {
     const light = new THREE.PointLight(0xfff1d0, 0, 175 * EXPLOSION_SIZE_MULTIPLIER, 1.65);
     light.position.set(0, -500, 0);
@@ -787,7 +997,7 @@
   }
 
   function spawnParticle(pos, vel, color, size, life, gravity = -3.5, isSmoke = false, opacity, options) {
-    if (particles.length >= particleLimit) {
+    if (particles.length >= particleLimit()) {
       if (options && options.priority) {
         let victim = -1;
         for (let i = 0; i < particles.length; i++) {
@@ -1006,7 +1216,7 @@
       state.shake = Math.min(0.62, state.shake + proximity * proximity * 0.52);
     }
 
-    const isTouch = PVO.isTouchDevice;
+    const isTouch = PVO.lightGraphics;
     const distScale = 1 + Math.min(1.35, dist * 0.0022);
     const blastPos = tmpExplosionPos.copy(pos);
     if (!isMidAir) {
@@ -1269,6 +1479,7 @@
   }
 
   function createDroneImpactSite(x, z, groundY) {
+    if (PVO.multiplayer?.isAuthority) PVO.multiplayer.publishEvent('ground',[x,groundY,z]);
     const segments = 32;
     const phase = Math.random() * Math.PI * 2;
     const positions = [0, 0.04, 0];
@@ -1341,6 +1552,7 @@
   }
 
   function createDroneBuildingImpactSite(position) {
+    if (PVO.multiplayer?.isAuthority) PVO.multiplayer.publishEvent('building',position.toArray());
     const firePosition = position.clone();
     firePosition.y += 1.1;
     impactSites.push({
@@ -1353,6 +1565,8 @@
     });
   }
 
+  PVO.sharedImpact = (kind,p) => kind==='ground' ? createDroneImpactSite(p[0],p[2],p[1]) :
+    createDroneBuildingImpactSite(new THREE.Vector3(...p));
   function spawnCasing(barrelIdx) {
     if (casings.length > 48) {
       const old = casings.shift();
@@ -1440,7 +1654,7 @@
 
     if (!s60) {
       const heatStep = PVO.profile.owned.coolingPro ? 1.1 : PVO.profile.owned.cooling ? 1.5 : 2.35;
-      const heatMultiplier = dualBarrel ? 1.12 * 1.5 * 1.3 * 5 * 0.49 : 1;
+      const heatMultiplier = dualBarrel ? 1.65 : 1;
       state.heat = Math.min(100, state.heat + heatStep * roundsPerShot * heatMultiplier);
       if (state.heat >= 100) {
         state.overheated = true;
@@ -1563,7 +1777,7 @@
     const isMissile = data.kind === 'missile';
     const speed = isMissile ? 220 : 430;
     const material = data.tracer
-      ? new THREE.MeshBasicMaterial({ color: isMissile ? 0xff9a32 : 0xff5a22 })
+      ? tracerMat
       : bulletMat;
     const mesh = new THREE.Mesh(
       isMissile ? tracerGeo : data.kind === 's60-shell' ? s60ShellGeo : bulletGeo,
@@ -1581,6 +1795,7 @@
       isTracer: data.tracer,
       ammoType: data.ammoType,
       kind: data.kind,
+      fromPeer:true,
       targetId: isMissile && data.hit ? data.targetId : null
     });
   };
@@ -1625,9 +1840,16 @@
   }
   PVO.reloadWeapon = startReload;
 
-  function takeImpactDamage() {
+  PVO.sharedDeath = () => {state.health=0; state.missed--; takeImpactDamage();};
+  PVO.guestImpact = (missed,vehicleHit) => {
+    if (!state.missionStarted || state.dead || PVO.multiplayer.isAuthority) return;
+    state.missed=Math.max(state.missed,missed);
+    if(vehicleHit)damagePickup();
+    takeImpactDamage(true);
+  };
+  function takeImpactDamage(guestHit=false) {
     if (state.dead) return;
-    state.missed++;
+    if(!guestHit)state.missed++;
     const difficulty = difficultyPresets[state.difficulty] || difficultyPresets.medium;
     const armor = !!PVO.profile.owned.armor;
     if (Math.random() < difficulty.deathChance * (armor ? 0.5 : 1)) state.health = 0;
@@ -1636,8 +1858,10 @@
     PVO.ui.updateHealth(state.health);
 
     if (state.health <= 0) {
+      if(guestHit)return PVO.endMission('guest-impact');
       clearTimeout(ammoEmptyEndTimer);
       ammoEmptyEndTimer = null;
+      PVO.multiplayer?.ending('death');
       state.dead = true;
       state.missionStarted = false;
       state.playing = false;
@@ -1655,6 +1879,7 @@
     }
   }
 
+  PVO.damagePickup = damagePickup;
   function damagePickup() {
     pickupFireRemaining = 12;
     pickupFireTimer = 0;
@@ -1730,7 +1955,7 @@
     }
     if (PVO.multiplayer && PVO.multiplayer.connected) {
       PVO.multiplayer.publishEvent('kill', {
-        droneId: drone.id,
+        droneId: drone.id, attack:drone.mode==='attack', fast:drone.modelType==='geran4',
         x: drone.pos.x,
         y: drone.pos.y,
         z: drone.pos.z
@@ -1752,6 +1977,13 @@
     );
   }
 
+  PVO.sharedKill = ({attack,fast}) => {
+    const reward=attack?PVO.KILL_REWARDS.attack:PVO.KILL_REWARDS.standard;
+    if(attack) PVO.quests.addProgress('attack',1);
+    awardKillDollars(fast?Math.round(reward*GERAN4_KILL_REWARD_MULTIPLIER):reward,attack?'attack':'standard');
+    PVO.ui.triggerHitmarker(true);
+    sound.playHit(true);
+  };
   function startWave(waveNum) {
     state.wave = waveNum;
     PVO.quests.addProgress('waves', 1);
@@ -1951,6 +2183,9 @@
   }
 
   PVO.startMission = function (difficulty, selectedAmmoId) {
+    PVO.trafficDynamics?.reset();
+    state.crashes=0;
+    state.shiftSeconds=0;
     clearTimeout(ammoEmptyEndTimer);
     ammoEmptyEndTimer = null;
     state.drivingPickup = false;
@@ -1972,18 +2207,17 @@
     if (!driveOnly && !zrkSelected && !ammoType) return false;
     if (s60Selected && PVO.profile.selectedVehicle !== 'kraz6322') return false;
     const stockAmmo = Math.max(0, Math.floor(PVO.profile.ammoStock[ammoType.id] || 0));
-    const starterAmmo = !zrkSelected && !s60Selected && ammoType.id === PVO.FREE_MISSION_AMMO.id
-      ? PVO.FREE_MISSION_AMMO.count
-      : 0;
-    let beltBonusAmmo = 0;
-    if (!zrkSelected && !s60Selected) {
-      if (PVO.profile.owned.belt400) beltBonusAmmo = 100;
-      else if (PVO.profile.owned.belt300) beltBonusAmmo = 50;
-    }
-    const freeAmmo = starterAmmo + beltBonusAmmo;
+    const freeAmmo = zrkSelected ? 0 : PVO.missionBonus(ammoType.id);
     const availableAmmo = stockAmmo + freeAmmo;
     if (!driveOnly && !zrkSelected && availableAmmo <= 0) return false;
-    if (PVO.applySelectedVehicle) PVO.applySelectedVehicle(true);
+    if (PVO.applySelectedVehicle) PVO.applySelectedVehicle(!PVO.multiplayer?.takeFreshModel());
+    if (PVO.multiplayer?.connected) {
+      const pos=PVO.pickupGroup.position;
+      const height=pos.y-PVO.getTerrainSurfaceHeight(pos.x,pos.z);
+      pos.x+=PVO.multiplayer.isAuthority ? -4 : 4;
+      pos.y=height+PVO.getTerrainSurfaceHeight(pos.x,pos.z);
+      PVO.activePickupModel.updateColliders?.();
+    }
     if (s60Selected && !PVO.activeS60) {
       console.error('Cannot start the mission: the S-60 model failed to initialize.');
       return false;
@@ -1994,6 +2228,7 @@
     if (PVO.attachCameraToTurret) PVO.attachCameraToTurret();
     state.difficulty = selectedDifficulty;
     state.missionStarted = true;
+    state.hostedShift = !!(PVO.multiplayer?.connected && PVO.multiplayer.isAuthority);
     PVO.quests.addProgress('missions', 1);
     state.dead = false;
     state.health = 100;
@@ -2050,10 +2285,11 @@
       PVO.preloadGeran4 ? PVO.preloadGeran4() : Promise.resolve(false)
     ]);
     geran4ModelReady = false;
-    droneModelReady.then(([, geran4Ready]) => {
+    droneModelReady.then(async ([, geran4Ready]) => {
+      if (PVO.departure.pending) await PVO.departure.pending;
       if (missionTicket !== missionStartTicket || !state.missionStarted || state.dead) return;
       geran4ModelReady = geran4Ready;
-      startWave(1);
+      if (!PVO.multiplayer?.connected || PVO.multiplayer.isAuthority) startWave(1);
     });
     return true;
   }
@@ -2062,6 +2298,7 @@
     if (!state.missionStarted || state.dead) return;
     clearTimeout(ammoEmptyEndTimer);
     ammoEmptyEndTimer = null;
+    const teamReport=PVO.multiplayer?.ending(reason);if(teamReport==="pending")return;
     const shiftKills = state.kills;
     const shiftEarnings = state.shiftEarnings;
     const activeDrones = drones.some(drone => drone.alive);
@@ -2086,16 +2323,31 @@
     PVO.ui.showMenuScreen('main');
     PVO.ui.refreshLanguage();
     PVO.ui.showShiftResults({
+      seconds: state.shiftSeconds,
+      crashes: state.crashes,
+      missed: state.missed,
+      difficulty: state.difficulty,
       kills: shiftKills,
       waves: completedWaves,
       ammo: shotsFired,
-      earnings: shiftEarnings,
+      ...teamReport,
+      earnings: teamReport?.earnings ?? shiftEarnings,
       reason
     });
     if (document.pointerLockElement === canvas) document.exitPointerLock();
   };
 
-  function updateDroneAttackTarget() {
+  function updateDroneAttackTarget(drone) {
+    if (drone?.aimPeer && PVO.multiplayer?.connected) {
+      // A first wave can start before the guest's first interpolated pose.
+      const eye=PVO.multiplayer.peerPosition;
+      if(eye) droneAttackTarget.copy(eye);
+      else {
+        droneAttackTarget.copy(PVO.multiplayer.peerVehicle || PVO.pickupGroup.position);
+        droneAttackTarget.y+=1.85;
+      }
+      return false;
+    }
     const recordingDive = PVO.recordingMode && PVO.recordingDirector &&
       PVO.recordingDirector.active && PVO.recordingDirector.flightPattern === 'dive';
     if (recordingDive && PVO.pickupGroup) {
@@ -2200,6 +2452,8 @@
       scene.add(mesh);
 
       const drone = {
+        // One independent draw per attacker, kept for the entire flight.
+        aimPeer: mode==='attack' && !!PVO.multiplayer?.connected && Math.random()<.5,
         id: state.nextDroneId++,
         mesh,
         modelType,
@@ -2230,9 +2484,13 @@
   PVO.getMultiplayerGameState = function () {
     return {
       missionStarted: state.missionStarted,
+      time: PVO.dayNight.getTime(),
+      seconds: state.shiftSeconds,
+      traffic: PVO.trafficSnapshot(),
       wave: state.wave,
       kills: state.kills,
       earnings: state.shiftEarnings,
+      shots:state.shotCounter, crashes:state.crashes,
       missed: state.missed,
       health: state.health,
       dronesToSpawn: state.dronesToSpawn,
@@ -2262,11 +2520,18 @@
 
   PVO.applyMultiplayerGameState = function (gameState) {
     if (!gameState || !PVO.multiplayer || PVO.multiplayer.isAuthority) return;
+    if (!state.missionStarted || state.dead) return;
+    if (gameState.wave > state.wave) {
+      PVO.quests.addProgress('waves',1);
+      PVO.ui.showBanner(PVO.t('waveFound',{wave:gameState.wave}));
+    }
+    // Health belongs to each player. Damage arrives on the reliable event channel.
+    state.shiftSeconds=gameState.seconds;
+    if (Math.abs(gameState.time-PVO.dayNight.getTime())>.001) PVO.dayNight.setTime(gameState.time);
     state.wave = gameState.wave;
     state.kills = gameState.kills;
-    state.shiftEarnings = gameState.earnings;
-    state.missed = gameState.missed;
-    state.health = gameState.health;
+    // Earnings are credited once by reliable kill events, independently of snapshots.
+    state.missed = Math.max(state.missed,gameState.missed);
     state.dronesToSpawn = gameState.dronesToSpawn;
 
     const activeIds = new Set(gameState.drones.map(drone => drone.id));
@@ -2278,8 +2543,9 @@
       }
     }
 
+    const byId=new Map(drones.map(d=>[d.id,d]));
     for (const data of gameState.drones) {
-      let drone = drones.find(candidate => candidate.id === data.id);
+      let drone = byId.get(data.id);
       if (!drone) {
         const modelType = data.modelType === 'geran4' && typeof PVO.createGeran4Mesh === 'function'
           ? 'geran4'
@@ -2384,6 +2650,7 @@
     state.vehicleSpeed = 0;
     state.vehicleSteering = 0;
     PVO.clearTouchMovement();
+    PVO.trafficDynamics?.reset();
     state.drivingPickup = true;
     PVO.pickupGroup.rotation.order = 'YXZ';
     if (camera.parent) camera.parent.remove(camera);
@@ -2439,12 +2706,15 @@
     keys.KeyA = x < -0.28;
     keys.KeyD = x > 0.28;
   };
+  const driveResets=[];
   PVO.clearTouchMovement = function () {
+    for(const reset of driveResets) reset();
     keys.KeyW = keys.KeyS = keys.KeyA = keys.KeyD = false;
     state.touchVehicleSteering = 0;
     state.touchGas = false;
     state.touchBrake = false;
     const steeringWheel = document.querySelector('#touch-steering .steering-wheel-graphic');
+    if (steeringWheel) delete steeringWheel.parentElement.dataset.turn;
     if (steeringWheel) steeringWheel.style.transform = 'rotate(0deg)';
     document.querySelectorAll('#touch-vehicle-controls .touch-pedal')
       .forEach(button => button.classList.remove('is-pressed'));
@@ -2452,10 +2722,10 @@
 
   document.addEventListener('pointerlockchange', () => {
     const locked = (document.pointerLockElement === canvas);
-    state.playing = locked;
-    PVO.ui.overlay.style.display = locked ? 'none' : 'flex';
-    PVO.ui.hud.style.display = locked ? 'block' : 'none';
     if (locked) {
+      state.playing = true;
+      PVO.ui.overlay.style.display = 'none';
+      PVO.ui.hud.style.display = 'block';
       state.lockAcquiredAt = performance.now();
       state.targetYaw = state.yaw;
       state.targetPitch = state.pitch;
@@ -2472,9 +2742,25 @@
         PVO.ui.hud.style.display = 'none';
         return;
       }
-      PVO.ui.showMenuScreen('main');
-      PVO.ui.refreshLanguage();
+      // Browsers can consume Escape before dispatching keydown. Both paths
+      // must pause, and a late unlock must never overwrite results or the menu.
+      if (state.playing && state.missionStarted) PVO.ui.pauseGameplay();
     }
+  });
+
+  window.addEventListener('keydown', event => {
+    if (event.key === 'Escape' || event.code === 'Escape') {
+      event.preventDefault();
+      if (event.repeat) return;
+      if (PVO.ui && PVO.ui.handleEscape) PVO.ui.handleEscape();
+      event.stopPropagation();
+    }
+  }, true);
+
+  canvas.addEventListener('pointerdown', event => {
+    if (PVO.isTouchDevice || !state.playing || event.button !== 0 || document.pointerLockElement === canvas ||
+        !state.missionStarted || state.dead) return;
+    canvas.requestPointerLock();
   });
 
   let touchAimPointerId = null;
@@ -2536,7 +2822,8 @@
     touchAimPointerId = event.pointerId;
     touchAimX = event.clientX;
     touchAimY = event.clientY;
-    canvas.setPointerCapture(event.pointerId);
+    // Touch pointers already have implicit capture on Android.
+    if(event.pointerType!=='touch' && event.buttons) { try { event.currentTarget.setPointerCapture(event.pointerId); } catch {} }
     event.preventDefault();
   });
   canvas.addEventListener('pointermove', event => {
@@ -2575,7 +2862,8 @@
   touchJoystick.addEventListener('pointerdown', event => {
     if (!state.playing || state.onTurret) return;
     joystickPointerId = event.pointerId;
-    touchJoystick.setPointerCapture(event.pointerId);
+    // Touch pointers already have implicit capture on Android.
+    if(event.pointerType!=='touch' && event.buttons) { try { event.currentTarget.setPointerCapture(event.pointerId); } catch {} }
     updateTouchJoystick(event);
     event.preventDefault();
   });
@@ -2593,52 +2881,87 @@
 
   const touchSteering = document.getElementById('touch-steering');
   const touchSteeringWheel = touchSteering.querySelector('.steering-wheel-graphic');
-  let steeringPointerId = null;
-  let steeringStartX = 0;
-  touchSteering.addEventListener('pointerdown', event => {
-    if (!state.playing || !state.drivingPickup) return;
-    steeringPointerId = event.pointerId;
-    steeringStartX = event.clientX;
-    touchSteering.setPointerCapture(event.pointerId);
-    event.preventDefault();
-  });
-  touchSteering.addEventListener('pointermove', event => {
-    if (event.pointerId !== steeringPointerId) return;
-    const dragLimit = Math.max(36, touchSteering.clientWidth * 0.58);
-    const steering = THREE.MathUtils.clamp((steeringStartX - event.clientX) / dragLimit, -1, 1);
-    state.touchVehicleSteering = steering;
-    touchSteeringWheel.style.transform = `rotate(${-steering * 135}deg)`;
-    event.preventDefault();
-  });
-  function releaseTouchSteering(event) {
-    if (event.pointerId !== steeringPointerId) return;
-    steeringPointerId = null;
-    state.touchVehicleSteering = 0;
-    touchSteeringWheel.style.transform = 'rotate(0deg)';
-  }
-  ['pointerup', 'pointercancel', 'lostpointercapture'].forEach(eventName => {
-    touchSteering.addEventListener(eventName, releaseTouchSteering);
-  });
+  // Android keeps each Touch bound to its original element, even off the rim.
+  // Track identifiers independently so releasing a pedal never releases the wheel.
 
-  function bindTouchPedal(buttonId, stateKey) {
-    const button = document.getElementById(buttonId);
-    let pointerId = null;
-    button.addEventListener('pointerdown', event => {
-      if (!state.playing || !state.drivingPickup) return;
-      pointerId = event.pointerId;
-      button.setPointerCapture(event.pointerId);
-      state[stateKey] = true;
-      button.classList.add('is-pressed');
-      event.preventDefault();
+  function driveControl(element,down,move,up){
+    let id=null;
+    function reset(){
+      if(id===null) return;
+      id=null;
+      up();
+    }
+    driveResets.push(reset);
+    function handle(kind,event){
+      if(kind==='start' && (!state.playing || !state.drivingPickup || id!==null)) return;
+      if(kind!=='start' && id===null) return;
+      const points=event.changedTouches || [event];
+      for(let i=0;i<points.length;i++){
+        const p=points[i],key=p.identifier ?? p.pointerId;
+        if(kind!=='start' && key!==id) continue;
+        if(event.cancelable) event.preventDefault();
+        if(kind==='start'){id=key;down(p);}
+        else if(kind==='move') move(p);
+        else reset();
+        break;
+      }
+    }
+    const native='ontouchstart' in window;
+    if(native){
+      for(const [type,kind] of [['touchstart','start'],['touchmove','move'],['touchend','end'],['touchcancel','end']])
+        element.addEventListener(type,e=>handle(kind,e),{passive:false});
+    }
+    element.addEventListener('pointerdown',e=>{
+      if(!native || e.pointerType!=='touch') handle('start',e);
     });
-    const release = event => {
-      if (event.pointerId !== pointerId) return;
-      pointerId = null;
-      state[stateKey] = false;
+    for(const type of ['pointermove','pointerup','pointercancel']){
+      window.addEventListener(type,e=>{
+        if(!native || e.pointerType!=='touch') handle(type==='pointermove'?'move':'end',e);
+      },true);
+    }
+  }
+  let wheelX,wheelY,radius,lastAngle,lastX,turn,radial;
+  function setArrow(x){
+    state.touchVehicleSteering=x<wheelX?1:-1;
+    touchSteering.dataset.turn=x<wheelX?'left':'right';
+  }
+  driveControl(touchSteering,p=>{
+    const rect=touchSteering.getBoundingClientRect();
+    radius=Math.max(1,rect.width/2);
+    wheelX=rect.left+radius;
+    wheelY=rect.top+rect.height/2;
+    if(PVO.profile.settings.steeringMode==='arrows') return setArrow(p.clientX);
+    lastX=p.clientX;
+    const dx=lastX-wheelX,dy=p.clientY-wheelY;
+    radial=Math.hypot(dx,dy)>radius*.42;
+    lastAngle=Math.atan2(dy,dx);
+    turn=-state.vehicleSteering;
+    state.touchVehicleSteering=-turn;
+  },p=>{
+    if(PVO.profile.settings.steeringMode==='arrows') return setArrow(p.clientX);
+    const dx=p.clientX-wheelX,dy=p.clientY-wheelY;
+    if(radial && Math.hypot(dx,dy)<radius*.25) radial=false;
+    if(radial){
+      const angle=Math.atan2(dy,dx),diff=angle-lastAngle;
+      turn+=Math.atan2(Math.sin(diff),Math.cos(diff))/1.08;
+      lastAngle=angle;
+    }else turn+=(p.clientX-lastX)/(radius*.72);
+    lastX=p.clientX;
+    turn=THREE.MathUtils.clamp(turn,-1,1);
+    state.touchVehicleSteering=-turn;
+    touchSteeringWheel.style.transform='rotate('+(turn*62)+'deg)';
+  },()=>{
+    delete touchSteering.dataset.turn;
+    state.touchVehicleSteering=0;
+  });
+  function bindTouchPedal(buttonId,stateKey){
+    const button=document.getElementById(buttonId);
+    driveControl(button,()=>{
+      state[stateKey]=true;
+      button.classList.add('is-pressed');
+    },()=>{},()=>{
+      state[stateKey]=false;
       button.classList.remove('is-pressed');
-    };
-    ['pointerup', 'pointercancel', 'lostpointercapture'].forEach(eventName => {
-      button.addEventListener(eventName, release);
     });
   }
   bindTouchPedal('touch-accelerate', 'touchGas');
@@ -2812,7 +3135,13 @@
   window.addEventListener('resize', () => {
     camera.aspect = window.innerWidth / window.innerHeight;
     camera.updateProjectionMatrix();
-    renderer.setSize(window.innerWidth, window.innerHeight);
+    const ratio=Math.min(renderer.getPixelRatio(),PVO.renderScaleLimit());
+    if(ratio!==renderer.getPixelRatio())renderer.setPixelRatio(ratio);
+    if(canvas.width!==Math.floor(window.innerWidth*ratio) ||
+       canvas.height!==Math.floor(window.innerHeight*ratio)) {
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      lastBackdrop=-Infinity;
+    }
     resizeMenuShowcase();
     if (PVO.isTouchDevice && window.matchMedia('(orientation: portrait)').matches && state.playing) {
       PVO.ui.pauseGameplay();
@@ -2825,6 +3154,7 @@
   const tmpClosest = new THREE.Vector3();
   const bulletImpact = new THREE.Vector3();
   const listenerPos = new THREE.Vector3();
+  const listenerRotation = new THREE.Quaternion();
   const listenerRight = new THREE.Vector3();
   const moveForward = new THREE.Vector3();
   const moveRight = new THREE.Vector3();
@@ -2864,6 +3194,23 @@
     });
   }
 
+  function crashEffects(point,force,nx,nz) {
+    state.crashes++;
+    state.shake = Math.max(state.shake,force*.7);
+    sound.playCrash(force);
+    const count=Math.ceil((PVO.lightGraphics?9:23)*force);
+    for(let i=0;i<count;i++) {
+      const spread=(Math.random()-.5)*13;
+      const speed=Math.random()*5;
+      const velocity=new THREE.Vector3(nx*speed+nz*spread,1+Math.random()*4,nz*speed-nx*spread);
+      spawnParticle(point,velocity,i%3?0xffbc62:0xffecb4,.26+.26*force,.18+Math.random()*.33,-12,false,.96,{kind:'spark'});
+    }
+    for(let i=0;i<Math.ceil(5*force);i++) {
+      spawnParticle(point,new THREE.Vector3(Math.random()*2-1,1.3,Math.random()*2-1),
+        0x928777,.6+force,.62+Math.random()*.45,.03,true,.46,{kind:'smoke'});
+    }
+  }
+
   function updatePickupDriving(dt) {
     const pickup = PVO.pickupGroup;
     const forwardInput = (state.touchGas || keys.KeyW || keys.ArrowUp ? 1 : 0) -
@@ -2873,7 +3220,8 @@
     const steeringInput = state.touchVehicleSteering !== 0
       ? state.touchVehicleSteering
       : keyboardSteering;
-    state.vehicleSteering = steeringInput;
+    const returnRate = PVO.isTouchDevice ? (steeringInput ? 23 : 16) : (steeringInput ? 7.2 : 10);
+    state.vehicleSteering += (steeringInput-state.vehicleSteering)*(1-Math.exp(-returnRate*dt));
     const speed = state.vehicleSpeed;
     const isKraz = PVO.activeVehicleId === 'kraz6322';
     const isHeavyTactical = PVO.activeVehicleId === 'heavyTactical';
@@ -2907,49 +3255,69 @@
       state.vehicleSpeed = speed < 0
         ? Math.min(0, speed + 13 * dt)
         : Math.min(maxForwardSpeed, speed +
-          acceleration * dt);
+          acceleration * (1 - .55 * (speed/maxForwardSpeed)**2) * dt);
     } else if (forwardInput < 0) {
       state.vehicleSpeed = speed > 0
         ? Math.max(0, speed - 13 * dt)
         : Math.max(maxReverseSpeed, speed - 5 * dt);
     } else {
-      state.vehicleSpeed = Math.sign(speed) * Math.max(0, Math.abs(speed) - 4.5 * dt);
+      state.vehicleSpeed = Math.sign(speed) * Math.max(0, Math.abs(speed) - (1.25 + .006 * speed * speed) * dt);
     }
 
-    if (steeringInput && Math.abs(state.vehicleSpeed) > 0.1) {
-      const speedFactor = Math.min(1, Math.abs(state.vehicleSpeed) / 4);
-      const direction = state.vehicleSpeed < 0 ? -1 : 1;
-      const steeringRate = isHeavyTactical ? 0.95 : isTauron ? 1.1 : 1.25;
-      const yawDelta = steeringInput * direction * steeringRate * speedFactor * dt;
-      pickup.rotation.y += yawDelta;
-      state.yaw += yawDelta;
-      state.targetYaw += yawDelta;
-    }
+    const heading = pickup.rotation.y + (PVO.activePickupModel.driveHeadingOffset || 0);
+    const v = state.vehicleSpeed;
+    // Bicycle model with a speed-dependent lateral acceleration limit.
+    const wheelbase = isKraz ? 4.8 : isHeavyTactical ? 3.8 : isTauron ? 3.305 : PVO.activeVehicleId === "standard" ? 2.98 : 3.18;
+    const maxSteer = Math.min(.56,Math.atan(8.2*wheelbase/Math.max(1,v*v)));
+    const steerAngle = state.vehicleSteering*maxSteer;
+    const yawDelta = (isStrela ? state.vehicleSteering*Math.sign(v)*Math.min(1,Math.abs(v)/4)
+      : v*Math.tan(steerAngle)/wheelbase)*dt;
+    pickup.rotation.y += yawDelta;
+    state.yaw += yawDelta;
+    state.targetYaw += yawDelta;
+    if (PVO.isTouchDevice && PVO.profile.settings.steeringMode!=='arrows') touchSteeringWheel.style.transform = 'rotate('+(-(state.touchVehicleSteering || state.vehicleSteering)*62)+'deg)';
 
     const wheelSteeringAlpha = 1 - Math.exp(-14 * dt);
     const wheelGroups = PVO.activePickupModel && PVO.activePickupModel.wheelGroups;
     if (PVO.activePickupModel && typeof PVO.activePickupModel.setSteerAngle === 'function') {
-      PVO.activePickupModel.setSteerAngle(steeringInput * 0.48);
+      PVO.activePickupModel.setSteerAngle(steerAngle);
     } else if (Array.isArray(wheelGroups)) {
       wheelGroups.forEach(wheel => {
         const suspension = wheel.userData.suspension;
         wheel.rotation.order = 'YXZ';
         const targetSteering = suspension.restSteeringY +
-            (suspension.front ? steeringInput * 0.48 : 0);
+            (suspension.front ? steerAngle : 0);
         wheel.rotation.y += (targetSteering - wheel.rotation.y) * wheelSteeringAlpha;
       });
     }
 
     driveStartPosition.copy(pickup.position);
-    const driveHeading = pickup.rotation.y +
-      (PVO.activePickupModel.driveHeadingOffset || 0);
-    driveForward.set(-Math.sin(driveHeading), 0, -Math.cos(driveHeading));
+    const travelHeading = heading + yawDelta*.5 + (isStrela ? 0 : Math.atan(.48*Math.tan(steerAngle)));
+    driveForward.set(-Math.sin(travelHeading), 0, -Math.cos(travelHeading));
     driveNextPosition.copy(driveStartPosition)
       .addScaledVector(driveForward, state.vehicleSpeed * dt);
     if (Math.abs(driveNextPosition.x) > 720 || Math.abs(driveNextPosition.z) > 720) {
       state.vehicleSpeed = 0;
       return;
     }
+    const halfLength = isKraz ? 4.65 : isHeavyTactical ? 3.1 : isStrela ? 2.85 : isTauron ? 2.94 : 2.65;
+    const halfWidth = isKraz ? 1.28 : isHeavyTactical ? 1.2 : isStrela ? 1.35 : isTauron ? 1.1 : 1;
+    if (PVO.trafficDynamics) {
+      const impactTurn=PVO.trafficDynamics.drive(driveNextPosition,heading+yawDelta,halfLength,halfWidth,dt,crashEffects);
+      pickup.rotation.y+=impactTurn;
+      state.yaw+=impactTurn;
+      state.targetYaw+=impactTurn;
+    }
+    const actualHeading=pickup.rotation.y+(PVO.activePickupModel.driveHeadingOffset || 0);
+    const contact=PVO.constrainBridge(driveStartPosition,driveNextPosition,actualHeading,halfLength,halfWidth,heading);
+    if (contact) {
+      const correction=contact.yaw-actualHeading;
+      pickup.rotation.y+=correction;
+      state.yaw+=correction;
+      state.targetYaw+=correction;
+      state.vehicleSpeed*=Math.exp(-(1.5+7*contact.blocked)*dt);
+    }
+    if (driveNextPosition.x===driveStartPosition.x && driveNextPosition.z===driveStartPosition.z) { state.vehicleSpeed=0; return; }
     const bodyHeightOffset = pickup.position.y -
       PVO.getTerrainSurfaceHeight(pickup.position.x, pickup.position.z);
     driveNextPosition.y = PVO.getTerrainSurfaceHeight(driveNextPosition.x, driveNextPosition.z) +
@@ -2965,10 +3333,11 @@
     const buildingImpact = PVO.getPickupBuildingImpactPoint(
       driveStartPosition,
       driveNextPosition,
-      driveHeading,
+      contact ? contact.yaw : actualHeading,
       isKraz ? 4.65 : isHeavyTactical ? 3.1 : isStrela ? 2.85 : isTauron ? 2.94 : undefined,
       isKraz ? 1.28 : isHeavyTactical ? 1.2 : isStrela ? 1.35 : isTauron ? 1.1 : undefined,
-      isKraz ? 1.4 : isHeavyTactical ? 1.35 : isStrela ? 1.6 : isTauron ? 1.1 : undefined
+      isKraz ? 1.4 : isHeavyTactical ? 1.35 : isStrela ? 1.6 : isTauron ? 1.1 : undefined,
+      !!PVO.trafficDynamics
     );
     if (buildingImpact) {
       state.vehicleSpeed = 0;
@@ -3002,109 +3371,54 @@
       pickupModel.updateSuspension(PVO.getTerrainSurfaceHeight, dt);
       return;
     }
-    const wheelGroups = pickupModel && pickupModel.wheelGroups;
-    if (!Array.isArray(wheelGroups) || wheelGroups.length < 4) return;
-    driveWheelGrounds.length = wheelGroups.length;
-
+    // Fit the ground plane in chassis coordinates. Local axes differ by model.
+    const tauron = PVO.activeVehicleId === 'tauron4x4';
+    const wheels = tauron ? pickupModel.wheels : pickupModel.wheelGroups;
+    if (!wheels || wheels.length < 4) return;
+    const n = wheels.length;
+    const sx = pickup.scale.x, sy = pickup.scale.y, sz = pickup.scale.z;
     pickup.rotation.order = 'YXZ';
-    let groundTotal = 0;
-    let frontTotal = 0;
-    let rearTotal = 0;
-    let leftTotal = 0;
-    let rightTotal = 0;
-    let frontCount = 0;
-    let rearCount = 0;
-    let leftCount = 0;
-    let rightCount = 0;
-
-    for (let i = 0; i < wheelGroups.length; i++) {
-      const wheel = wheelGroups[i];
-      const suspension = wheel.userData.suspension;
-      driveWheelLocal.set(suspension.localX, wheel.position.y, suspension.localZ)
-        .applyEuler(pickup.rotation);
-      const worldX = pickup.position.x + driveWheelLocal.x;
-      const worldZ = pickup.position.z + driveWheelLocal.z;
-      const groundY = PVO.getTerrainSurfaceHeight(worldX, worldZ);
-      driveWheelGrounds[i] = groundY;
-      groundTotal += groundY;
-      if (suspension.front) {
-        frontTotal += groundY;
-        frontCount++;
-      } else {
-        rearTotal += groundY;
-        rearCount++;
-      }
-      if (suspension.left) {
-        leftTotal += groundY;
-        leftCount++;
-      } else {
-        rightTotal += groundY;
-        rightCount++;
-      }
+    const c = Math.cos(pickup.rotation.y), s = Math.sin(pickup.rotation.y);
+    let mx=0, mz=0, my=0, xx=0, zz=0, xz=0, xy=0, zy=0;
+    for (let i=0;i<n;i++) {
+      const w = tauron ? wheels[i] : wheels[i].userData.suspension;
+      const x=w.localX*sx, z=w.localZ*sz;
+      const y=PVO.getTerrainSurfaceHeight(pickup.position.x+c*x+s*z,pickup.position.z-s*x+c*z);
+      mx+=x; mz+=z; my+=y;
+      xx+=x*x; zz+=z*z; xz+=x*z; xy+=x*y; zy+=z*y;
     }
-
-    const averageGround = groundTotal / wheelGroups.length;
-    const frontGround = frontTotal / frontCount;
-    const rearGround = rearTotal / rearCount;
-    const leftGround = leftTotal / leftCount;
-    const rightGround = rightTotal / rightCount;
-    const suspensionPitchDirection = PVO.activePickupModel.suspensionPitchDirection || -1;
-    const targetPitch = THREE.MathUtils.clamp(
-      suspensionPitchDirection * Math.atan2(
-        rearGround - frontGround,
-        PVO.activePickupModel.suspensionWheelbase || 5.3
-      ), -0.24, 0.24);
-    const suspensionRollDirection = PVO.activePickupModel.suspensionRollDirection || 1;
-    const targetRoll = THREE.MathUtils.clamp(
-      suspensionRollDirection * Math.atan2(
-        rightGround - leftGround,
-        PVO.activePickupModel.suspensionTrackWidth || 2.04
-      ), -0.14, 0.14);
-    const suspensionAlpha = 1 - Math.exp(-20 * dt);
-    const bodyAlpha = 1 - Math.exp(-12 * dt);
-    const suspensionAxes = PVO.activePickupModel.suspensionAxes || {
-      pitch: 'x',
-      roll: 'z'
-    };
-    pickup.rotation[suspensionAxes.pitch] +=
-      (targetPitch - pickup.rotation[suspensionAxes.pitch]) * bodyAlpha;
-    pickup.rotation[suspensionAxes.roll] +=
-      (targetRoll - pickup.rotation[suspensionAxes.roll]) * bodyAlpha;
-
-    const maxCompression = PVO.activePickupModel.maxSuspensionCompression ||
-      MAX_PICKUP_SUSPENSION_COMPRESSION;
-    const verticalScale = Math.max(0.9,
-      Math.cos(pickup.rotation.x) * Math.cos(pickup.rotation.z));
-    let targetBodyHeight = averageGround;
-    for (let i = 0; i < wheelGroups.length; i++) {
-      const suspension = wheelGroups[i].userData.suspension;
-      driveWheelLocal.set(suspension.localX, suspension.restY, suspension.localZ)
-        .applyEuler(pickup.rotation);
-      targetBodyHeight = Math.max(
-        targetBodyHeight,
-        driveWheelGrounds[i] + suspension.radius - driveWheelLocal.y -
-          maxCompression * verticalScale
-      );
+    mx/=n; mz/=n; my/=n;
+    xx-=n*mx*mx; zz-=n*mz*mz; xz-=n*mx*mz; xy-=n*mx*my; zy-=n*mz*my;
+    const det=xx*zz-xz*xz;
+    if (det<1e-6) return;
+    const gradeZ=(zy*xx-xy*xz)/det, gradeX=(xy*zz-zy*xz)/det;
+    const pitch=THREE.MathUtils.clamp(-Math.atan(gradeZ),-.52,.52);
+    const roll=THREE.MathUtils.clamp(Math.atan(gradeX*Math.cos(pitch)),-.46,.46);
+    const response=1-Math.exp(-18*dt);
+    pickup.rotation.x+=(pitch-pickup.rotation.x)*response;
+    pickup.rotation.z+=(roll-pickup.rotation.z)*response;
+    const up=sy*Math.cos(pickup.rotation.x)*Math.cos(pickup.rotation.z);
+    const bump=pickupModel.maxSuspensionCompression || (tauron ? .15 : MAX_PICKUP_SUSPENSION_COMPRESSION);
+    let low=-Infinity, high=Infinity, sum=0;
+    // Re-sample at the tilted hub, then compensate only the residual travel.
+    for (let i=0;i<n;i++) {
+      const w=tauron ? wheels[i] : wheels[i].userData.suspension;
+      driveWheelLocal.set(w.localX*sx,w.restY*sy,w.localZ*sz).applyEuler(pickup.rotation);
+      const ground=PVO.getTerrainSurfaceHeight(pickup.position.x+driveWheelLocal.x,pickup.position.z+driveWheelLocal.z);
+      const rest=ground+w.radius*sy-driveWheelLocal.y;
+      driveWheelGrounds[i]=rest;
+      sum+=rest;
+      low=Math.max(low,rest-bump*up);
+      high=Math.min(high,rest+(w.maxDroop || .32)*up);
     }
-    pickup.position.y += (targetBodyHeight - pickup.position.y) * suspensionAlpha;
-
-    for (let i = 0; i < wheelGroups.length; i++) {
-      const wheel = wheelGroups[i];
-      const suspension = wheel.userData.suspension;
-      driveWheelLocal.set(suspension.localX, suspension.restY, suspension.localZ)
-        .applyEuler(pickup.rotation);
-      const currentCenterY = pickup.position.y + driveWheelLocal.y;
-      const targetCenterY = driveWheelGrounds[i] + suspension.radius;
-      const travel = THREE.MathUtils.clamp(
-        (targetCenterY - currentCenterY) / verticalScale,
-        -(suspension.maxDroop || 0.48),
-        maxCompression
-      );
-      const targetWheelY = suspension.restY + travel;
-      const wheelAlpha = 1 - Math.exp(-24 * dt);
-      wheel.position.y += (targetWheelY - wheel.position.y) * wheelAlpha;
+    pickup.position.y=Math.max(low,Math.min(high,pickup.position.y+(sum/n-pickup.position.y)*response));
+    for (let i=0;i<n;i++) {
+      const w=tauron ? wheels[i] : wheels[i].userData.suspension;
+      const hub=tauron ? w.hub : wheels[i];
+      hub.position.y=w.restY+THREE.MathUtils.clamp((driveWheelGrounds[i]-pickup.position.y)/up,-(w.maxDroop||.32),bump);
     }
   }
+
 
   function snapPickupDrivingCamera() {
     const pickup = PVO.pickupGroup.position;
@@ -3140,6 +3454,11 @@
     driveCameraPosition.lerp(driveCameraDesired, positionAlpha);
     driveCameraLookAt.lerp(driveCameraLookAtDesired, targetAlpha);
     camera.position.copy(driveCameraPosition);
+    const jolt=PVO.trafficDynamics?.shake(dt) || 0;
+    if (!reduceShowcaseMotion.matches && jolt>.01) {
+      camera.position.x+=(Math.random()-.5)*.38*jolt;
+      camera.position.y+=(Math.random()-.5)*.34*jolt;
+    }
     camera.rotation.order = 'YXZ';
     camera.lookAt(driveCameraLookAt);
   }
@@ -3397,10 +3716,88 @@
     }
   }
 
+  // Temporary vector reused by the flight and projectile updates.
+  const flightVector = new THREE.Vector3();
+  function updateDroneFlight(d, dt) {
+    const vx = d.vel.x, vz = d.vel.z;
+    if (d.mode === 'attack') {
+      updateDroneAttackTarget(d);
+      flightVector.copy(droneAttackTarget).sub(d.pos).normalize().multiplyScalar(d.speed * 1.08);
+      d.vel.lerp(flightVector, 1 - Math.exp(-1.6 * dt));
+    } else {
+      // Ease into the slalom and keep the airspeed stable through each turn.
+      const weave = d.mode === 'weave';
+      const limit = d.modelType === 'geran4' ? 14 * GERAN4_SPEED_MULTIPLIER : 14;
+      const sway = weave
+        ? Math.sin(d.age * 1.15 + d.phase) * Math.min(limit, d.speed * 0.52)
+        : Math.sin(d.age * 0.72 + d.phase) * 0.8;
+      const lift = Math.sin(d.age * 0.88 + d.phase) * (d.burning ? 1.1 : 0.52);
+      flightVector.copy(d.baseDir).multiplyScalar(d.speed);
+      flightVector.x -= d.baseDir.z * sway;
+      flightVector.z += d.baseDir.x * sway;
+      flightVector.y += lift;
+      d.vel.lerp(flightVector, 1 - Math.exp(-4.6 * dt)).setLength(d.speed);
+    }
+    // Signed horizontal acceleration rolls the model toward the inside of the turn.
+    const lateral = (vz * d.vel.x - vx * d.vel.z) / Math.max(0.001, dt * Math.hypot(vx, vz));
+    const bank = Math.max(-0.62, Math.min(0.62, Math.atan(lateral / 22)));
+    d.bank = THREE.MathUtils.lerp(d.bank || 0, bank, 1 - Math.exp(-5.5 * dt));
+    d.pos.addScaledVector(d.vel, dt);
+    d.mesh.position.copy(d.pos);
+    d.mesh.lookAt(flightVector.copy(d.pos).sub(d.vel));
+    d.mesh.rotateZ(d.bank);
+  }
+
+  function updateFallingDrone(d, dt) {
+    // Momentum decays as the wreck tumbles. Its nose follows the falling path.
+    const drag = Math.exp(-0.22 * dt);
+    d.vel.x *= drag;
+    d.vel.z *= drag;
+    d.vel.y -= (16 + 0.12 * d.vel.y) * dt;
+    d.pos.addScaledVector(d.vel, dt);
+    d.bank = (d.bank || 0) + d.spinRate * dt;
+    d.spinRate *= Math.exp(-0.14 * dt);
+    d.mesh.position.copy(d.pos);
+    d.mesh.lookAt(flightVector.copy(d.pos).sub(d.vel));
+    d.mesh.rotateZ(d.bank);
+    d.mesh.rotateX(Math.sin(d.bank) * 0.13);
+  }
+  let frameTime = 0, sampleFrames = 0, fastWindows = 0;
+  function adjustResolution(dt) {
+    if (!state.playing || document.hidden || dt > 1 || PVO.multiplayer?.waiting ||
+        PVO.recordingMode || PVO.recordingDirector?.active) {
+      frameTime = sampleFrames = fastWindows = 0;
+      return;
+    }
+    frameTime += dt;
+    sampleFrames++;
+    if (frameTime < 1.8) return;
+    const fps = sampleFrames / frameTime;
+    const ratio = renderer.getPixelRatio(), ceiling = PVO.renderScaleLimit();
+    const floor = Math.min(ceiling, Math.max(ceiling * .66, PVO.lightGraphics ? .56 : .72));
+    // Slow recovery avoids reallocating buffers on every change of camera angle.
+    fastWindows = fps > 48 ? fastWindows + 1 : 0;
+    if (fps < 30 && ratio > floor) {
+      renderer.setPixelRatio(Math.max(floor, ratio * (fps < 20 ? .78 : .90)));
+    } else if (fastWindows >= 3 && ratio < ceiling) {
+      renderer.setPixelRatio(Math.min(ceiling, ratio + .06));
+      fastWindows = 0;
+    }
+    frameTime = sampleFrames = 0;
+  }
+
+  let lastBackdrop = -Infinity, lastHudTime = -Infinity;
   function animate() {
     requestAnimationFrame(animate);
-    const dt = Math.min(clock.getDelta(), 0.05);
-    if (typeof PVO.updateCityTraffic === 'function') PVO.updateCityTraffic(dt);
+    const elapsed = clock.getDelta();
+    adjustResolution(elapsed);
+    const dt = Math.min(elapsed, 0.05);
+    if (PVO.departure.pending && PVO.departure.frame(dt)) return;
+    PVO.multiplayer?.tick(dt);
+    const waiting=PVO.multiplayer?.waiting;
+    const simulate = !waiting && (state.playing || (state.missionStarted && PVO.multiplayer?.connected));
+    if (simulate && state.missionStarted) state.shiftSeconds+=dt;
+    if (!waiting && !PVO.coopBay?.visible && (!PVO.multiplayer?.connected || PVO.multiplayer.isAuthority) && !PVO.bay.active && PVO.updateCityTraffic && (!state.missionStarted || simulate)) PVO.updateCityTraffic(dt);
     PVO.windUniform.value += dt;
     PVO.skyUniforms.uTime.value += dt;
     if (PVO.activePickupModel &&
@@ -3440,11 +3837,11 @@
         placeTurretCamera();
       }
     } else if (state.drivingPickup) {
-      if (state.playing) updatePickupDriving(dt);
+      if (state.playing && !waiting) updatePickupDriving(dt);
       updatePickupSuspension(dt);
       updatePickupDrivingCamera(shakeX, shakeY, dt);
     } else {
-      if (state.playing) {
+      if (state.playing && !waiting) {
         const speed = (keys['ShiftLeft'] || keys['ShiftRight']) ? 10.5 : 5.6;
         walkCollisionStart.copy(state.walkPos);
         moveForward.set(-Math.sin(state.yaw), 0, -Math.cos(state.yaw));
@@ -3465,6 +3862,7 @@
           state.walkPos.z = THREE.MathUtils.clamp(state.walkPos.z, -720, 720);
         }
 
+        PVO.constrainBridge(walkCollisionStart,state.walkPos,0,.28,.28);
         state.walkVelY -= 19.6 * dt;
         state.walkPos.y += state.walkVelY * dt;
         const groundEyeY = PVO.getTerrainSurfaceHeight(state.walkPos.x, state.walkPos.z) + 1.75;
@@ -3546,7 +3944,7 @@
       }
     }
 
-    if (state.playing) {
+    if (simulate) {
       PVO.ui.tickHitmarker(dt);
       if (PVO.activeZRKLauncher && state.missionStarted) {
         const wasReloadingZRK = zrkMission.reloadRemaining > 0;
@@ -3603,7 +4001,7 @@
       }
 
       state.fireTimer -= dt;
-      if (state.onTurret && state.firing && !PVO.isZRKSelected() && state.fireTimer <= 0) {
+      if (state.playing && state.onTurret && state.firing && !PVO.isZRKSelected() && state.fireTimer <= 0) {
         fireShot();
         state.fireTimer = PVO.activeWeaponId === 's60'
           ? 0.55
@@ -3618,7 +4016,7 @@
           spawnDroneGroup();
           state.spawnTimer = Math.max(2.2, 5.2 - state.wave * 0.25) + Math.random() * 2.2;
         }
-      } else if (combatAuthority && drones.filter(d => d.alive).length === 0) {
+      } else if (combatAuthority && !drones.some(d => d.alive)) {
         state.waveCooldown += dt;
         if (state.waveCooldown > 3.2) {
           state.waveCooldown = 0;
@@ -3638,17 +4036,12 @@
         d.mesh.userData.prop.rotation.z += dt * 45;
 
         if (d.dying) {
-          d.vel.y -= 16 * dt;
-          d.pos.addScaledVector(d.vel, dt);
-          d.mesh.position.copy(d.pos);
-          d.mesh.rotation.z += d.spinRate * dt;
-          d.mesh.rotation.x += 0.9 * dt;
+          updateFallingDrone(d, dt);
 
           const buildingImpact = PVO.getHighriseImpactPoint(d.prevPos, d.pos);
           if (buildingImpact) {
             spawnExplosion(buildingImpact, false);
             createDroneBuildingImpactSite(buildingImpact);
-            state.missed++;
             d.alive = false;
             continue;
           }
@@ -3668,22 +4061,7 @@
             d.alive = false;
           }
         } else {
-          if (d.mode === 'weave') {
-            const perp = new THREE.Vector3(-d.baseDir.z, 0, d.baseDir.x);
-            const swayMultiplier = d.modelType === 'geran4'
-              ? GERAN4_SPEED_MULTIPLIER
-              : 1;
-            const sway = Math.sin(d.age * 1.15 + d.phase) * 14 * swayMultiplier;
-            d.vel.copy(d.baseDir).multiplyScalar(d.speed).addScaledVector(perp, sway);
-          } else if (d.mode === 'attack') {
-            updateDroneAttackTarget();
-            const desired = droneAttackTarget.clone().sub(d.pos).normalize().multiplyScalar(d.speed * 1.08);
-            d.vel.lerp(desired, dt * 1.6);
-          }
-
-          d.pos.addScaledVector(d.vel, dt);
-          d.mesh.position.copy(d.pos);
-          d.mesh.lookAt(d.pos.clone().sub(d.vel));
+          updateDroneFlight(d, dt);
 
           const buildingImpact = PVO.getHighriseImpactPoint(d.prevPos, d.pos);
           if (buildingImpact) {
@@ -3712,20 +4090,35 @@
           }
 
           if (d.mode === 'attack') {
-            const recordingDive = updateDroneAttackTarget();
+            const recordingDive = updateDroneAttackTarget(d);
             const hitPlayer = !recordingDive && d.pos.distanceTo(droneAttackTarget) < 9.5;
-            const hitPickup = d.pos.distanceTo(PVO.pickupGroup.position) < 5.5;
+            const guestTarget = d.aimPeer && PVO.multiplayer?.connected;
+            const vehicle = guestTarget ? PVO.multiplayer.peerVehicle : PVO.pickupGroup.position;
+            const hitPickup = vehicle && d.pos.distanceTo(vehicle) < 5.5;
             if (hitPlayer || hitPickup) {
               spawnExplosion(d.pos, true);
+              d.alive = false;
+              if (guestTarget) {
+                state.missed++;
+                if(hitPlayer) PVO.multiplayer.publishEvent('guest-impact', {missed:state.missed,vehicleHit:!!hitPickup});
+                else PVO.multiplayer.publishEvent('guest-car');
+                continue;
+              }
               if (hitPickup) {
                 damagePickup();
                 if (recordingDive && PVO.recordingDirector.noteDroneTargetImpact) {
                   PVO.recordingDirector.noteDroneTargetImpact(d);
                 }
               }
+              if (hitPlayer && state.hostedShift) {
+                state.missed++;
+                state.health=0;
+                PVO.ui.triggerDamageFlash();
+                PVO.endMission('host-impact');
+                return;
+              }
               if (hitPlayer) takeImpactDamage();
               else state.missed++;
-              d.alive = false;
             } else if (d.pos.length() > 740 && d.age > 5) {
               state.missed++;
               d.alive = false;
@@ -3741,6 +4134,11 @@
         for (const drone of drones) {
           if (drone.alive && drone.mesh.userData.prop) {
             drone.mesh.userData.prop.rotation.z += dt * 45;
+            if ((drone.dying || drone.burning || drone.hp<drone.maxHp) && (drone.smokeTimer-=dt)<=0) {
+              drone.smokeTimer=drone.dying?.05:.23;
+              spawnParticle(drone.pos,new THREE.Vector3(0,2,0),0x292622,1.25,1.1,1.5,true);
+              if(drone.dying || drone.burning) spawnParticle(drone.pos,new THREE.Vector3(0,1,0),0xff7117,.9,.4,1,true);
+            }
           }
         }
       }
@@ -3846,7 +4244,7 @@
         if (b.kind === 'missile' && b.targetId) {
           const target = drones.find(drone => drone.id === b.targetId && drone.alive && !drone.dying);
           if (target) {
-            const desiredVelocity = target.pos.clone().sub(b.pos).normalize().multiplyScalar(220);
+            const desiredVelocity = flightVector.copy(target.pos).sub(b.pos).normalize().multiplyScalar(220);
             b.vel.lerp(desiredVelocity, Math.min(1, dt * 2.8));
           }
         }
@@ -3856,13 +4254,14 @@
         b.life -= dt;
 
         b.mesh.position.copy(b.pos);
-        b.mesh.lookAt(b.pos.clone().add(b.vel));
+        b.mesh.lookAt(flightVector.copy(b.pos).add(b.vel));
 
         let hit = false;
         if (combatAuthority) for (const d of drones) {
           if (!d.alive) continue;
           if (segmentHitsSphere(b.prevPos, b.pos, d.pos, 3.3, bulletImpact)) {
             hit = true;
+            if (b.fromPeer) PVO.multiplayer.publishEvent('hit',d.id);
             d.hitsTaken++;
             const hitAmmoType = b.ammoType || state.ammoType;
             const isLuckyHit = hitAmmoType === '12-7x108' && d.hitsTaken <= 2 &&
@@ -4060,28 +4459,48 @@
         }
       }
 
-      PVO.ui.updateHUD(state, drones, getDistanceToTurret());
+      if (state.playing && (!PVO.lightGraphics || clock.elapsedTime-lastHudTime >= .04)) {
+        PVO.ui.updateHUD(state, drones, getDistanceToTurret());
+        lastHudTime=clock.elapsedTime;
+      }
     }
 
     if (PVO.recordingDirector && PVO.recordingDirector.active) {
       PVO.recordingDirector.update(dt);
     }
     camera.getWorldPosition(listenerPos);
-    listenerRight.set(1, 0, 0).applyQuaternion(camera.getWorldQuaternion(new THREE.Quaternion()));
+    listenerRight.set(1, 0, 0).applyQuaternion(camera.getWorldQuaternion(listenerRotation));
     sound.updateVehicleEngine(state.drivingPickup && state.playing, state.vehicleSpeed);
     sound.updateDrones(drones, listenerPos, listenerRight, !state.playing);
 
-    renderer.render(scene, camera);
-    if (menuShowcaseCanvas.offsetParent !== null &&
+    // Window panels cover the world. The translucent home screen only needs a slow backdrop.
+    const menu = !state.playing && PVO.ui.overlay.style.display !== 'none' &&
+      !(PVO.recordingDirector && PVO.recordingDirector.active);
+    const now = performance.now();
+    // The loading loop already draws warmup frames. The 3D lobby covers the world.
+    if (!waiting && !PVO.coopBay?.visible && (!menu || (!PVO.ui.overlay.classList.contains('has-window-screen') &&
+        now - lastBackdrop >= (PVO.lightGraphics ? 200 : 80)))) {
+      renderer.render(scene, camera);
+      lastBackdrop = now;
+    }
+    if(PVO.coopBay?.visible) PVO.coopBay.render(now);
+    else if (!state.playing && menuShowcaseCanvas.offsetParent !== null &&
         (PVO.ui.overlay.classList.contains('has-menu-showcase') ||
         PVO.ui.overlay.classList.contains('has-garage-showcase') ||
+        PVO.ui.overlay.dataset.activeScreen === 'cases' ||
+        PVO.ui.overlay.dataset.activeScreen === 'camouflages' ||
         PVO.ui.overlay.classList.contains('has-armament-showcase')) &&
         !document.body.classList.contains('auth-pending')) {
       resizeMenuShowcase();
-      if (menuShowcasePointerId === null) menuShowcaseVehicle.rotation.y += dt * 0.13;
-      menuShowcasePlatform.rotation.y -= dt * 0.035;
+      if (PVO.bay.active) PVO.bay.tick(dt);
+      else if (!['cases','camouflages'].includes(PVO.ui.overlay.dataset.activeScreen) || !reduceShowcaseMotion.matches) {
+        if (menuShowcasePointerId === null) menuShowcaseVehicle.rotation.y += dt * 0.13;
+        menuShowcasePlatform.rotation.y -= dt * 0.035;
+      }
       const showcaseNow = performance.now();
-      if (!PVO.isTouchDevice || showcaseNow - lastMenuShowcaseRender >= 1000 / 30) {
+      const interval = PVO.bay.active && !PVO.bay.moving && menuShowcasePointerId===null
+        ? 500 : PVO.lightGraphics && (PVO.bay.active || menuShowcasePointerId===null) ? 1000/30 : 0;
+      if (showcaseNow - lastMenuShowcaseRender >= interval) {
         menuShowcaseRenderer.render(menuShowcaseScene, menuShowcaseCamera);
         lastMenuShowcaseRender = showcaseNow;
       }

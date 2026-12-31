@@ -3,6 +3,13 @@ window.PVO = window.PVO || {};
 (function (PVO) {
   'use strict';
 
+  let lastRadarDraw = -Infinity;
+  function setHudText(id,value) {
+    const el = document.getElementById(id);
+    const text = String(value);
+    if (el.textContent !== text) el.textContent = text;
+  }
+
   const compassCanvas = document.getElementById('compass-canvas');
   const cctx = compassCanvas.getContext('2d');
   const radarCanvas = document.getElementById('radar-canvas');
@@ -47,6 +54,8 @@ window.PVO = window.PVO || {};
   const panelAmmoSelection = document.getElementById('panel-ammo-selection');
   const panelSupport = document.getElementById('panel-support');
   const panelGarage = document.getElementById('panel-garage');
+  const panelCamouflages = document.getElementById('panel-camouflages');
+  const panelCases = document.getElementById('panel-cases');
   const panelArmament = document.getElementById('panel-armament');
   const deathScreen = document.getElementById('death-screen');
   const shiftResultsScreen = document.getElementById('shift-results-screen');
@@ -369,7 +378,7 @@ window.PVO = window.PVO || {};
       if (getComputedStyle(panel).display !== 'none') panel.style.display = display;
     });
     const mobileDisplay = isMobilePanelLayout() ? 'flex' : 'block';
-    [panelSettings, panelInventory, panelQuests, panelDifficulty, panelAmmoSelection].forEach(panel => {
+    [panelSettings, panelDifficulty].forEach(panel => {
       if (panel.style.display !== 'none') panel.style.display = mobileDisplay;
     });
   };
@@ -377,9 +386,17 @@ window.PVO = window.PVO || {};
 
   function syncMainMenuActionAvailability() {
     const missionActive = !!(PVO.state && PVO.state.missionStarted && !PVO.state.dead);
+    document.getElementById('daily-shortcut').disabled = missionActive;
     mainMenuActions.forEach(button => { button.disabled = missionActive; });
     btnPlay.disabled = false;
     btnEndShift.disabled = false;
+    const label=btnEndShift.querySelector('span');
+    if(PVO.multiplayer?.connected){
+      label.removeAttribute('data-i18n');
+      label.textContent=PVO.multiplayer.isAuthority?'Завершить смену':'Выйти из комнаты';
+    }else{
+      label.setAttribute('data-i18n','endShift');label.textContent=PVO.t('endShift');
+    }
     if (!PVO.state) return;
 
     const key = missionActive ? 'continueMission' : 'startMission';
@@ -392,14 +409,22 @@ window.PVO = window.PVO || {};
     hud,
     btnPlay,
 
-    showMenuScreen(screen) {
+    showMenuScreen(screen, option) {
+      if (screen !== 'garage' && screen !== 'camouflages') PVO.bay?.leave();
+      const fromWorkshop = !panelCamouflages.hidden;
+      const garageId = fromWorkshop ? PVO.workshop.vehicleId() : undefined;
+      if (fromWorkshop && screen !== 'camouflages') PVO.workshop.close();
+      if (screen === 'difficulty') PVO.shiftMenu.render();
+      if (screen !== 'main') PVO.daily.hide();
+      if (!panelCases.hidden && screen !== 'cases') PVO.cases.close();
       [menuMain, panelSettings, panelInventory, panelQuests, panelProfile,
        panelDifficulty, panelAmmoSelection, panelSupport, panelGarage,
-       panelArmament].forEach(element => {
+       panelArmament, panelCamouflages].forEach(element => {
         if (element) element.style.display = 'none';
         if (element) element.hidden = true;
       });
       overlay.dataset.activeScreen = screen;
+      if(screen==='settings' && PVO.ui.syncPrefs) PVO.ui.syncPrefs();
       menuMain.style.display = screen === 'main' ? 'grid' : 'none';
       menuMain.hidden = screen !== 'main';
       if (screen === 'main') syncMainMenuActionAvailability();
@@ -410,19 +435,23 @@ window.PVO = window.PVO || {};
       const panelDisplay = isMobilePanelLayout() ? 'flex' : 'block';
       panelSettings.style.display = screen === 'settings' ? panelDisplay : 'none';
       panelSettings.hidden = screen !== 'settings';
-      panelInventory.style.display = screen === 'inventory' ? panelDisplay : 'none';
+      panelInventory.style.display = screen === 'inventory' ? 'flex' : 'none';
       panelInventory.hidden = screen !== 'inventory';
       panelGarage.style.display = screen === 'garage' ? 'grid' : 'none';
       panelGarage.hidden = screen !== 'garage';
       panelArmament.style.display = screen === 'armament' ? 'grid' : 'none';
       panelArmament.hidden = screen !== 'armament';
-      panelQuests.style.display = screen === 'quests' ? panelDisplay : 'none';
+      panelCamouflages.style.display = screen === 'camouflages' ? 'flex' : 'none';
+      panelCases.style.display = screen === 'cases' ? 'flex' : 'none';
+      panelCases.hidden = screen !== 'cases';
+      panelCamouflages.hidden = screen !== 'camouflages';
+      panelQuests.style.display = screen === 'quests' ? 'flex' : 'none';
       panelQuests.hidden = screen !== 'quests';
       panelProfile.style.display = screen === 'profile' ? (isCompactPhoneLandscape() ? 'grid' : 'block') : 'none';
       panelProfile.hidden = screen !== 'profile';
       panelDifficulty.style.display = screen === 'difficulty' ? panelDisplay : 'none';
       panelDifficulty.hidden = screen !== 'difficulty';
-      panelAmmoSelection.style.display = screen === 'ammo-selection' ? panelDisplay : 'none';
+      panelAmmoSelection.style.display = screen === 'ammo-selection' ? 'flex' : 'none';
       panelAmmoSelection.hidden = screen !== 'ammo-selection';
       panelSupport.style.display = screen === 'support' ? (isCompactPhoneLandscape() ? 'grid' : 'block') : 'none';
       panelSupport.hidden = screen !== 'support';
@@ -431,6 +460,7 @@ window.PVO = window.PVO || {};
       panelInventory.hidden = screen !== 'inventory';
       panelGarage.hidden = screen !== 'garage';
       panelArmament.hidden = screen !== 'armament';
+      panelCamouflages.hidden = screen !== 'camouflages';
       panelQuests.hidden = screen !== 'quests';
       panelProfile.hidden = screen !== 'profile';
       panelDifficulty.hidden = screen !== 'difficulty';
@@ -443,9 +473,10 @@ window.PVO = window.PVO || {};
         if (PVO.mountMenuShowcase) PVO.mountMenuShowcase(document.querySelector('.menu-showcase'));
       }
       if (screen === 'garage') {
-        PVO.shop.openGarage();
+        PVO.shop.openGarage(garageId);
         if (PVO.mountMenuShowcase) {
           PVO.mountMenuShowcase(document.getElementById('garage-preview-host'));
+          PVO.bay?.enter();
         }
       }
       if (screen === 'armament') {
@@ -457,6 +488,11 @@ window.PVO = window.PVO || {};
       if (screen === 'inventory') {
         PVO.shop.renderConsumables();
       }
+      if (screen === 'camouflages') {
+        PVO.workshop.open(option);
+        PVO.bay?.enter();
+      }
+      if (screen === 'cases') PVO.cases.show(option);
       if (screen === 'quests') PVO.quests.render();
       if (screen === 'ammo-selection') PVO.shop.renderAmmoSelection();
       if (screen === 'profile') PVO.ui.renderProfile();
@@ -499,6 +535,14 @@ window.PVO = window.PVO || {};
     },
 
     showShiftResults(results) {
+      const id=results.difficulty || 'medium';
+      const vehicle=PVO.VEHICLES.find(v=>v.id===PVO.profile.selectedVehicle);
+      document.getElementById('report-mode').textContent=PVO.t('difficulty'+id[0].toUpperCase()+id.slice(1));
+      document.getElementById('report-vehicle').textContent=results.team || (vehicle?PVO.shop.vehicleName(vehicle):'');
+      document.getElementById('report-missed').textContent=results.missed || 0;
+      document.getElementById('report-crashes').textContent=results.crashes || 0;
+      const seconds=Math.floor(results.seconds || 0);
+      document.getElementById('report-time').textContent=[Math.floor(seconds/60),seconds%60].map(v=>String(v).padStart(2,'0')).join(':');
       const locale = { ru: 'ru-RU', ua: 'uk-UA', en: 'en-US' }[PVO.profile.settings.language] || 'ru-RU';
       document.getElementById('shift-results-kills').textContent = results.kills.toLocaleString(locale);
       document.getElementById('shift-results-waves').textContent = results.waves.toLocaleString(locale);
@@ -515,9 +559,14 @@ window.PVO = window.PVO || {};
       const reason = document.getElementById('shift-results-reason');
       reason.hidden = !reasonKey;
       if (reasonKey) reason.textContent = PVO.t(reasonKey);
+      if (results.reason==='host-impact' || results.reason==='guest-impact'){
+        reason.hidden=false;
+        reason.textContent=results.reason==='host-impact'?'Прямое попадание в ведущего. Смена завершена.':'Прямое попадание. Смена завершена.';
+      }
       overlay.style.display = 'none';
       hud.style.display = 'none';
       shiftResultsScreen.hidden = false;
+      document.getElementById('btn-shift-results-menu').focus({preventScroll:true});
     },
 
     hideShiftResults() {
@@ -540,26 +589,48 @@ window.PVO = window.PVO || {};
     },
 
     pauseGameplay() {
-      if (!PVO.isTouchDevice || !PVO.state.playing) return;
+      if (!PVO.state || !PVO.state.playing) return;
       PVO.state.playing = false;
       PVO.state.vehicleSpeed = 0;
       PVO.state.vehicleSteering = 0;
+      PVO.trafficDynamics?.reset();
       stopTouchFiring();
       PVO.state.firing = false;
       PVO.state.zoomed = false;
       PVO.clearTouchMovement();
+      if (document.pointerLockElement) document.exitPointerLock();
       overlay.style.display = 'flex';
       hud.style.display = 'none';
       PVO.ui.showMenuScreen('main');
       PVO.ui.refreshLanguage();
     },
 
+    handleEscape() {
+      if (PVO.multiplayer?.escape()) return;
+      if (PVO.bay?.escape()) return;
+      if (PVO.daily.visible()) return PVO.daily.hide();
+      if (!panelCamouflages.hidden) return PVO.ui.showMenuScreen('garage');
+      if ((PVO.state && PVO.state.dead) || !shiftResultsScreen.hidden) return;
+      if (!panelCases.hidden) return PVO.cases.back();
+      if (PVO.state && PVO.state.playing) {
+        PVO.ui.pauseGameplay();
+        return;
+      }
+      if (overlay.style.display === 'none') {
+        overlay.style.display = 'flex';
+        hud.style.display = 'none';
+      }
+      PVO.ui.showMenuScreen('main');
+      PVO.ui.refreshLanguage();
+    },
+
     updateHealth(health) {
-      document.getElementById('health-value').textContent = Math.ceil(health);
+      setHudText('health-value', Math.ceil(health));
       document.getElementById('health-fill').style.width = health + '%';
     },
 
     refreshLanguage() {
+      if(PVO.ui.syncPrefs) PVO.ui.syncPrefs();
       syncMainMenuActionAvailability();
       if (panelInventory.style.display !== 'none' &&
           !document.getElementById('shop-consumables').hidden) PVO.shop.renderConsumables();
@@ -568,6 +639,7 @@ window.PVO = window.PVO || {};
       if (panelProfile.style.display !== 'none') PVO.ui.renderProfile();
       if (panelGarage.style.display === 'grid') PVO.shop.renderGarage();
       if (panelArmament.style.display === 'grid') PVO.armament.render();
+      if (!panelCamouflages.hidden) PVO.workshop.refresh();
     },
 
     completeInitialLoad() {
@@ -593,6 +665,9 @@ window.PVO = window.PVO || {};
     },
 
     initMenuBindings() {
+      if (PVO.isTouchDevice) {
+        document.getElementById('stats-panel').append(document.getElementById('zrk-ammo-count'));
+      }
       const setSens = document.getElementById('set-sens');
       const setVol = document.getElementById('set-vol');
       const setFov = document.getElementById('set-fov');
@@ -611,6 +686,70 @@ window.PVO = window.PVO || {};
       setQuality.value = PVO.profile.settings.quality;
       setDistance.value = PVO.profile.settings.drawDistance;
       PVO.updateMoneyUI();
+
+      const mute=document.getElementById('mute-sound');
+      const steering=document.querySelectorAll('[data-steer]');
+      const applySteering=()=>{
+        const arrows=PVO.profile.settings.steeringMode==='arrows';
+        document.documentElement.classList.toggle('use-arrows',arrows);
+        document.getElementById('touch-steering').setAttribute('aria-label',PVO.t(arrows?'arrows':'touchSteering'));
+        steering.forEach(btn=>btn.setAttribute('aria-pressed',btn.dataset.steer===(arrows?'arrows':'wheel')));
+      };
+      steering.forEach(btn=>btn.onclick=()=>{
+        PVO.profile.settings.steeringMode=btn.dataset.steer;
+        applySteering();
+        PVO.saveProfile('urgent');
+      });
+      const refreshOptions=[];
+      for(const select of [setQuality,setDistance]){
+        const group=document.createElement('div');
+        group.className='pref-options';
+        group.setAttribute('role','group');
+        const label=select.previousElementSibling;
+        label.id=select.id+'-title';
+        group.setAttribute('aria-labelledby',label.id);
+        for(const option of select.options){
+          const button=document.createElement('button');
+          button.type='button';
+          button.textContent=option.textContent;
+          button.dataset.i18n=option.dataset.i18n;
+          button.onclick=()=>{
+            select.value=option.value;
+            select.dispatchEvent(new Event('change',{bubbles:true}));
+          };
+          group.append(button);
+          refreshOptions.push(()=>button.setAttribute('aria-pressed',option.selected));
+        }
+        select.hidden=true;
+        select.after(group);
+        select.addEventListener('change',()=>refreshOptions.forEach(fn=>fn()));
+      }
+      function syncVolume(){
+        mute.checked=Number(setVol.value)===0;
+        if(!mute.checked) PVO.profile.settings.lastVolume=Number(setVol.value);
+      }
+      mute.onchange=()=>{
+        setVol.value=mute.checked?0:PVO.profile.settings.lastVolume || 78;
+        setVol.dispatchEvent(new Event('input',{bubbles:true}));
+      };
+      setVol.addEventListener('input',syncVolume);
+      PVO.ui.syncPrefs=()=>{
+        const settings=PVO.profile.settings;
+        setVol.value=settings.volume;
+        setSens.value=settings.sensitivity;
+        setFov.value=settings.fov;
+        setDistance.value=settings.drawDistance;
+        setQuality.value=settings.quality;
+        setInvert.checked=!!settings.invertY;
+        document.getElementById('val-vol').textContent=setVol.value;
+        document.getElementById('val-sens').textContent=Number(setSens.value).toFixed(1);
+        document.getElementById('val-fov').textContent=setFov.value;
+        syncVolume();
+        applySteering();
+        refreshOptions.forEach(fn=>fn());
+      };
+      PVO.ui.syncPrefs();
+
 
       setSens.addEventListener('input', () => {
         PVO.profile.settings.sensitivity = parseFloat(setSens.value);
@@ -738,6 +877,10 @@ window.PVO = window.PVO || {};
       document.getElementById('btn-quests').addEventListener('click', () => PVO.ui.showMenuScreen('quests'));
       document.getElementById('btn-inventory').addEventListener('click', () => PVO.ui.showMenuScreen('inventory'));
       document.getElementById('btn-garage').addEventListener('click', () => PVO.ui.showMenuScreen('garage'));
+      document.getElementById('btn-open-camouflages').addEventListener('click', () => PVO.ui.showMenuScreen('camouflages'));
+      document.getElementById('btn-open-kits').addEventListener('click', () => PVO.ui.showMenuScreen('camouflages','kits'));
+      document.getElementById('btn-cases').addEventListener('click', () => PVO.ui.showMenuScreen('cases'));
+      document.getElementById('btn-cases-back').addEventListener('click', PVO.cases.back);
       document.getElementById('btn-armament').addEventListener('click', () => PVO.ui.showMenuScreen('armament'));
       document.getElementById('btn-profile').addEventListener('click', () => PVO.ui.showMenuScreen('profile'));
       document.getElementById('btn-support').addEventListener('click', () => PVO.ui.showMenuScreen('support'));
@@ -747,6 +890,7 @@ window.PVO = window.PVO || {};
         else PVO.ui.showMenuScreen('main');
       });
       document.getElementById('btn-garage-back').addEventListener('click', () => PVO.ui.showMenuScreen('main'));
+      document.getElementById('btn-camouflages-back').addEventListener('click', () => PVO.ui.showMenuScreen('garage'));
       document.getElementById('btn-armament-back').addEventListener('click', () => PVO.ui.showMenuScreen('main'));
       document.getElementById('btn-quests-back').addEventListener('click', () => PVO.ui.showMenuScreen('main'));
       document.getElementById('btn-profile-back').addEventListener('click', () => PVO.ui.showMenuScreen('main'));
@@ -827,19 +971,19 @@ window.PVO = window.PVO || {};
     },
 
     updateHUD(state, drones, distToTurret) {
-      document.getElementById('stat-wave').textContent = state.wave;
-      document.getElementById('stat-kills').textContent = state.kills;
-      document.getElementById('stat-active').textContent = drones.filter(d => d.alive && !d.dying).length;
-      document.getElementById('stat-missed').textContent = state.missed;
+      setHudText('stat-wave', state.wave);
+      setHudText('stat-kills', state.kills);
+      setHudText('stat-active', drones.reduce((n,d) => n + (d.alive && !d.dying ? 1 : 0),0));
+      setHudText('stat-missed', state.missed);
       PVO.ui.updateHealth(state.health);
 
       const heatPct = Math.round(state.heat);
-      document.getElementById('heat-pct').textContent = heatPct + '%';
+      setHudText('heat-pct', heatPct + '%');
       document.getElementById('heat-fill').style.width = heatPct + '%';
-      document.getElementById('ammo-count').textContent = PVO.t('ammoCount', {
+      setHudText('ammo-count', PVO.t('ammoCount', {
         current: state.ammo,
         total: state.ammo + state.reserveAmmo
-      });
+      }));
       const ammoType = PVO.AMMUNITION_BY_ID[state.ammoType];
       const driveOnly = PVO.isDriveOnlyVehicle();
       const zrkSelected = PVO.isZRKSelected();
@@ -947,10 +1091,11 @@ window.PVO = window.PVO || {};
       }
       else PVO.sound.stopZRKLock();
       document.getElementById('ammo-type-icon').style.color = ammoType.iconColor;
-      document.getElementById('ammo-type-label').textContent = ammoType.caliber +
-        (ammoType.tracer ? ` · ${PVO.t('ammoTracer')}` : '');
+      setHudText('ammo-type-label', ammoType.caliber +
+        (ammoType.tracer ? ` · ${PVO.t('ammoTracer')}` : ''));
 
       const hint = document.getElementById('reload-hint');
+      hud.classList.toggle('in-car',state.drivingPickup);
       vehicleSpeedometer.hidden = !state.drivingPickup;
       if (state.drivingPickup) {
         const speedLabel = String(Math.round(Math.abs(state.vehicleSpeed) * 3.6));
@@ -958,15 +1103,17 @@ window.PVO = window.PVO || {};
           vehicleSpeedValue.textContent = speedLabel;
         }
       }
-      if (state.reloading) hint.textContent = PVO.t('reloadHint');
-      else if (state.overheated) hint.textContent = PVO.t('overheatedHint');
-      else if (state.drivingPickup) hint.textContent = PVO.t('drivingHint');
-      else if (!state.onTurret) hint.textContent = PVO.t('walkingHint');
-      else if (driveOnly) hint.textContent = '';
+      let hintText;
+      if (state.reloading) hintText = PVO.t('reloadHint');
+      else if (state.overheated) hintText = PVO.t('overheatedHint');
+      else if (state.drivingPickup) hintText = PVO.t('drivingHint');
+      else if (!state.onTurret) hintText = PVO.t('walkingHint');
+      else if (driveOnly) hintText = '';
       else if (state.ammo < 1 &&
-          state.reserveAmmo <= 0) hint.textContent = PVO.t('ammoOutOfStock');
-      else if (state.ammo < 35 && state.reserveAmmo > 0) hint.textContent = PVO.t('lowAmmoHint');
-      else hint.textContent = '';
+          state.reserveAmmo <= 0) hintText = PVO.t('ammoOutOfStock');
+      else if (state.ammo < 35 && state.reserveAmmo > 0) hintText = PVO.t('lowAmmoHint');
+      else hintText = '';
+      if (hint.textContent !== hintText) hint.textContent = hintText;
 
       const nearbyGift = PVO.getNearbyGiftPickup && PVO.getNearbyGiftPickup();
       if (nearbyGift) {
@@ -1034,7 +1181,11 @@ window.PVO = window.PVO || {};
         touchZoom.setAttribute('aria-pressed', state.zoomed ? 'true' : 'false');
       }
 
-      drawCompassAndRadar(state, drones);
+      const now = performance.now();
+      if (!PVO.isTouchDevice || now - lastRadarDraw >= 32) {
+        drawCompassAndRadar(state, drones);
+        lastRadarDraw = now;
+      }
     }
   };
 

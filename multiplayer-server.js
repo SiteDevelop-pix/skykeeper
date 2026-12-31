@@ -4,6 +4,7 @@ const crypto = require('node:crypto');
 const fs = require('node:fs');
 const http = require('node:http');
 const path = require('node:path');
+const { WebSocketServer, WebSocket } = require('ws');
 
 const ROOT = path.join(__dirname, 'www');
 const HOST = process.env.HOST || process.env.MULTIPLAYER_HOST || '0.0.0.0';
@@ -12,6 +13,7 @@ const ROOM_CAPACITY = 2;
 const PLAYER_TIMEOUT_MS = 8000;
 const ROOM_EVENT_LIMIT = 512;
 const rooms = new Map();
+const roomSockets = new Map();
 
 const MIME_TYPES = {
   '.css': 'text/css; charset=utf-8',
@@ -120,7 +122,7 @@ function normalizeRoomEvent(event) {
   const data = event.data;
   if (event.type === 'shot') {
     const values = ['x', 'y', 'z', 'dx', 'dy', 'dz'].map(key => data[key]);
-    if (!finiteValues(values) || !['bullet', 'missile'].includes(data.kind) ||
+    if (!finiteValues(values) || !['bullet', 's60-shell', 'missile'].includes(data.kind) ||
         typeof data.tracer !== 'boolean' || typeof data.ammoType !== 'string' ||
         !/^[a-z0-9-]{1,32}$/.test(data.ammoType)) return null;
     if (data.kind === 'missile' &&
@@ -198,6 +200,47 @@ function normalizeGameState(gameState) {
   };
 }
 
+function broadcastRoom(roomCode, room) {
+  const sockets = roomSockets.get(roomCode);
+  if (!sockets) return;
+  for (const [playerId, socket] of sockets) {
+    if (socket.readyState !== WebSocket.OPEN) continue;
+    socket.send(JSON.stringify({
+      type: 'snapshot',
+      snapshot: createRoomSnapshot(roomCode, room, playerId, 0)
+    }));
+  }
+}
+
+function validatePlayerState(state) {
+  if (!state || typeof state !== 'object') return null;
+  const values = ['x', 'y', 'z', 'yaw'].map(key => state[key]);
+  if (values.some(value => typeof value !== 'number' || !Number.isFinite(value)) ||
+      values.slice(0, 3).some(value => Math.abs(value) > 10_000)) return null;
+  const pickup = state.pickup;
+  if (!pickup || ['x', 'y', 'z', 'yaw'].some(key =>
+      typeof pickup[key] !== 'number' || !Number.isFinite(pickup[key]) ||
+      (key !== 'yaw' && Math.abs(pickup[key]) > 10_000))) return null;
+  return {
+    x: state.x,
+    y: state.y,
+    z: state.z,
+    yaw: state.yaw,
+    pickup: {
+      x: pickup.x,
+      y: pickup.y,
+      z: pickup.z,
+      yaw: pickup.yaw
+    },
+    mode: ['walking', 'turret', 'vehicle'].includes(state.mode) ? state.mode : 'walking',
+    vehicle: typeof state.vehicle === 'string' && state.vehicle.length <= 32 ? state.vehicle : 'standard',
+    weapon: typeof state.weapon === 'string' && state.weapon.length <= 32 ? state.weapon : 'machinegun',
+    vx: typeof state.vx === 'number' && Number.isFinite(state.vx) ? state.vx : 0,
+    vy: typeof state.vy === 'number' && Number.isFinite(state.vy) ? state.vy : 0,
+    updatedAt: Date.now()
+  };
+}
+
 function createRoomSnapshot(roomCode, room, playerId, afterEventId) {
   const players = Array.from(room.players.values())
     .filter(player => player.id !== playerId && player.state)
@@ -208,6 +251,22 @@ function createRoomSnapshot(roomCode, room, playerId, afterEventId) {
   const firstEventId = room.events.length
     ? room.events[0].id
     : room.eventSequence + 1;
+  let gameState = room.gameState;
+  if (room.startedAt && room.startedAt <= Date.now()) {
+    gameState = {
+      ...(gameState || {}),
+      missionStarted: true,
+      wave: Number.isSafeInteger(gameState && gameState.wave) ? gameState.wave : 1,
+      kills: Number.isSafeInteger(gameState && gameState.kills) ? gameState.kills : 0,
+      earnings: Number.isSafeInteger(gameState && gameState.earnings) ? gameState.earnings : 0,
+      missed: Number.isSafeInteger(gameState && gameState.missed) ? gameState.missed : 0,
+      health: typeof (gameState && gameState.health) === 'number' ? gameState.health : 100,
+      dronesToSpawn: Number.isSafeInteger(gameState && gameState.dronesToSpawn)
+        ? gameState.dronesToSpawn
+        : 0,
+      drones: Array.isArray(gameState && gameState.drones) ? gameState.drones : []
+    };
+  }
   return {
     room: roomCode,
     count: room.players.size,
@@ -215,7 +274,7 @@ function createRoomSnapshot(roomCode, room, playerId, afterEventId) {
     hostId: room.hostId,
     readyCount: Array.from(room.players.values()).filter(player => player.ready).length,
     startedAt: room.startedAt,
-    gameState: room.gameState,
+    gameState,
     events: room.events.filter(event => event.id > eventCursor),
     latestEventId: room.eventSequence,
     eventGap: eventCursor < firstEventId - 1,
@@ -297,6 +356,7 @@ async function handleApi(request, response, url) {
       ready: false,
       state: null
     });
+    broadcastRoom(code, room);
     sendJson(response, 201, {
       room: code,
       playerId,
@@ -385,17 +445,25 @@ async function handleApi(request, response, url) {
     return;
   }
 
+  if (url.pathname === '/api/status') {
+    cleanRoom(code, membership.room);
+    sendJson(response, 200, createRoomSnapshot(code, membership.room, playerId, 0));
+    return;
+  }
+
   if (url.pathname === '/api/ready') {
     cleanRoom(code, membership.room);
     if (membership.room.players.size !== ROOM_CAPACITY) {
       sendJson(response, 409, { error: 'Подключите второго игрока перед совместным запуском.' });
       return;
     }
-    membership.player.ready = true;
-    if (!membership.room.startedAt &&
-        Array.from(membership.room.players.values()).every(player => player.ready)) {
-      membership.room.startedAt = Date.now() + 1200;
+    if (membership.room.hostId !== playerId) {
+      sendJson(response, 403, { error: 'Запуск доступен только создателю комнаты.' });
+      return;
     }
+    membership.player.ready = true;
+    membership.room.startedAt = Date.now() + 1200;
+    broadcastRoom(code, membership.room);
     sendJson(response, 200, {
       readyCount: Array.from(membership.room.players.values()).filter(player => player.ready).length,
       startedAt: membership.room.startedAt
@@ -480,4 +548,102 @@ const server = http.createServer((request, response) => {
 server.listen(PORT, HOST, () => {
   console.log(`Sky Keeper multiplayer test server: http://${HOST}:${PORT}/`);
   console.log('Rooms are temporary and allow up to two players.');
+});
+
+const wss = new WebSocketServer({ server, path: '/ws', maxPayload: 64 * 1024 });
+
+wss.on('connection', socket => {
+  let session = null;
+
+  socket.on('message', raw => {
+    let message;
+    try {
+      message = JSON.parse(raw.toString());
+    } catch {
+      socket.send(JSON.stringify({ type: 'error', error: 'Некорректное сообщение.' }));
+      return;
+    }
+
+    if (message.type === 'join') {
+      const code = typeof message.room === 'string' ? message.room.trim().toUpperCase() : '';
+      const playerId = typeof message.playerId === 'string' ? message.playerId : '';
+      const room = rooms.get(code);
+      const player = room && room.players.get(playerId);
+      if (!room || !player) {
+        socket.send(JSON.stringify({ type: 'error', error: 'Игрок не подключён к комнате.' }));
+        socket.close();
+        return;
+      }
+      session = { roomCode: code, playerId };
+      player.lastSeen = Date.now();
+      if (!roomSockets.has(code)) roomSockets.set(code, new Map());
+      roomSockets.get(code).set(playerId, socket);
+      socket.send(JSON.stringify({ type: 'connected', snapshot: createRoomSnapshot(code, room, playerId, 0) }));
+      broadcastRoom(code, room);
+      return;
+    }
+
+    if (!session) {
+      socket.send(JSON.stringify({ type: 'error', error: 'Сначала подключитесь к комнате.' }));
+      return;
+    }
+
+    const room = rooms.get(session.roomCode);
+    const player = room && room.players.get(session.playerId);
+    if (!room || !player) return;
+
+    if (message.type === 'sync') {
+      player.lastSeen = Date.now();
+      const state = validatePlayerState(message.state);
+      if (!state) {
+        socket.send(JSON.stringify({ type: 'error', error: 'Некорректная позиция игрока.' }));
+        return;
+      }
+      player.state = state;
+
+      if (session.playerId === room.hostId && Object.prototype.hasOwnProperty.call(message, 'game')) {
+        const gameState = message.game === null ? null : normalizeGameState(message.game);
+        if (message.game !== null && !gameState) return;
+        room.gameState = gameState;
+      }
+
+      if (Array.isArray(message.events) && message.events.length <= 32) {
+        const events = message.events.map(normalizeRoomEvent);
+        if (!events.some(event => !event)) {
+          for (const event of events) {
+            room.events.push({
+              id: ++room.eventSequence,
+              playerId: session.playerId,
+              playerName: player.name,
+              type: event.type,
+              data: event.data,
+              createdAt: Date.now()
+            });
+          }
+          if (room.events.length > ROOM_EVENT_LIMIT) {
+            room.events.splice(0, room.events.length - ROOM_EVENT_LIMIT);
+          }
+        }
+      }
+      broadcastRoom(session.roomCode, room);
+    }
+
+    if (message.type === 'ready') {
+      cleanRoom(session.roomCode, room);
+      if (room.players.size === ROOM_CAPACITY && room.hostId === session.playerId) {
+        player.ready = true;
+        room.startedAt = Date.now() + 1200;
+        broadcastRoom(session.roomCode, room);
+      }
+    }
+  });
+
+  socket.on('close', () => {
+    if (!session) return;
+    const sockets = roomSockets.get(session.roomCode);
+    if (sockets) {
+      if (sockets.get(session.playerId) === socket) sockets.delete(session.playerId);
+      if (!sockets.size) roomSockets.delete(session.roomCode);
+    }
+  });
 });

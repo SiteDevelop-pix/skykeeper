@@ -5,7 +5,7 @@ window.PVO = window.PVO || {};
 
   function makeCanvasTex(w, h, drawFn, repeatX = 1, repeatY = 1) {
     const c = document.createElement('canvas');
-    const scale = PVO.isTouchDevice ? 0.5 : 1;
+    const scale = PVO.lightGraphics ? 0.5 : 1;
     c.width = Math.max(1, Math.round(w * scale));
     c.height = Math.max(1, Math.round(h * scale));
     const ctx = c.getContext('2d');
@@ -15,12 +15,12 @@ window.PVO = window.PVO || {};
     tex.wrapS = THREE.RepeatWrapping;
     tex.wrapT = THREE.RepeatWrapping;
     tex.repeat.set(repeatX, repeatY);
-    tex.anisotropy = PVO.isTouchDevice ? 1 : 8;
+    tex.anisotropy = PVO.lightGraphics ? 1 : 8;
     return tex;
   }
 
   function createPickupTextures(baseTextures) {
-    const detailScale = PVO.isTouchDevice ? 0.25 : 1;
+    const detailScale = PVO.lightGraphics ? 0.25 : 1;
 
     const paintDiff = makeCanvasTex(512, 512, (ctx, w, h) => {
       if (baseTextures && baseTextures.camoDiff && baseTextures.camoDiff.image) {
@@ -409,6 +409,153 @@ window.PVO = window.PVO || {};
     const vehicleModels = new Map();
     let scheduledPreload = null;
     let preloadTicket = 0;
+    let standardPickupVisualPromise = null;
+
+    function loadStandardPickupVisual() {
+      if (standardPickupVisualPromise) return standardPickupVisualPromise;
+      if (!THREE.GLTFLoader) {
+        console.error('GLTFLoader недоступен; используется стандартная модель пикапа.');
+        return Promise.resolve(null);
+      }
+
+      const loader = new THREE.GLTFLoader();
+      standardPickupVisualPromise = new Promise((resolve, reject) => {
+        loader.load('Pickup-Lite.glb?v=20261229-pickup-lite', resolve, undefined, reject);
+      }).catch(error => {
+        console.error('Не удалось загрузить Pickup-Lite.glb; используется стандартная модель пикапа:', error);
+        return null;
+      });
+      return standardPickupVisualPromise;
+    }
+
+    function replaceStandardPickupVisual(pickupModel, gltf) {
+      const group = pickupModel.group;
+      const visual = gltf.scene.clone(true);
+      const wheelDefinitions = [
+        { pivot: 'Steer_FL', wheel: 'Wheel_FL', front: true },
+        { pivot: 'Steer_FR', wheel: 'Wheel_FR', front: true },
+        { pivot: 'Axle_RL', wheel: 'Wheel_RL', front: false },
+        { pivot: 'Axle_RR', wheel: 'Wheel_RR', front: false }
+      ];
+      const wheelGroups = wheelDefinitions.map(definition => {
+        const pivot = visual.getObjectByName(definition.pivot);
+        const wheel = visual.getObjectByName(definition.wheel);
+        if (!pivot || !wheel) return null;
+        pivot.userData.suspension = {
+          localX: pivot.position.z,
+          localZ: -pivot.position.x,
+          restY: pivot.position.y,
+          restSteeringY: pivot.rotation.y,
+          radius: 0.385,
+          front: definition.front,
+          left: pivot.position.z < 0,
+          spinGroup: wheel,
+          spinAxis: 'z'
+        };
+        return pivot;
+      });
+      if (wheelGroups.some(wheel => !wheel)) {
+        console.error('В Pickup-Lite.glb отсутствуют узлы колёс; сохраняется стандартная модель пикапа.');
+        return;
+      }
+
+      let camouflageMaterial = null;
+      visual.traverse(object => {
+        if (!object.isMesh) return;
+        object.castShadow = true;
+        object.receiveShadow = true;
+        const materials = Array.isArray(object.material) ? object.material : [object.material];
+        const oliveMaterial = materials.find(material => material && material.name === 'Olive');
+        if (oliveMaterial) {
+          // Object3D.clone shares materials. A fitting in the menu must not repaint the live pickup.
+          if (!camouflageMaterial) camouflageMaterial = oliveMaterial.clone();
+          object.material = Array.isArray(object.material)
+            ? materials.map(mat => mat === oliveMaterial ? camouflageMaterial : mat)
+            : camouflageMaterial;
+        }
+      });
+      if (!camouflageMaterial) {
+        console.error('В Pickup-Lite.glb не найден материал Olive; сохраняется стандартная модель пикапа.');
+        return;
+      }
+
+      // The GLB faces +X while the game vehicle faces -Z.
+      visual.rotation.y = Math.PI / 2;
+      // Sample the unparented asset in pickup coordinates before adding gear or colliders.
+      const mount = pickupModel.turret?.base;
+      if (mount) {
+        visual.updateMatrixWorld(true);
+        const probe = new THREE.Raycaster(
+          new THREE.Vector3(mount.position.x, 1.1, mount.position.z),
+          new THREE.Vector3(0, -1, 0), 0, 0.48
+        );
+        const floor = probe.intersectObject(visual, true).find(hit => hit.face && hit.object.isMesh);
+        mount.position.y = (floor ? floor.point.y : 0.752) - 0.005;
+        pickupModel.updateColliders?.();
+      }
+      const preservedChildren = new Set(
+        (pickupModel.colliderMeshes || [])
+          .filter(mesh => mesh.parent === group)
+      );
+      group.children.forEach(child => {
+        if (child.userData.isOutfit) preservedChildren.add(child);
+      });
+      if (pickupModel.turret && pickupModel.turret.base &&
+          pickupModel.turret.base.parent === group) {
+        preservedChildren.add(pickupModel.turret.base);
+      }
+
+      const retainedMaterials = new Set(Object.values(pickupModel.materials || {}));
+      preservedChildren.forEach(child => {
+        child.traverse(object => {
+          if (!object.isMesh) return;
+          const materials = Array.isArray(object.material) ? object.material : [object.material];
+          materials.forEach(material => retainedMaterials.add(material));
+        });
+      });
+
+      const removedChildren = group.children.filter(child => !preservedChildren.has(child));
+      const geometriesToDispose = new Set();
+      const materialsToDispose = new Set();
+      removedChildren.forEach(child => {
+        child.traverse(object => {
+          if (!object.isMesh) return;
+          if (object.geometry) geometriesToDispose.add(object.geometry);
+          const materials = Array.isArray(object.material) ? object.material : [object.material];
+          materials.forEach(material => {
+            if (material && !retainedMaterials.has(material)) materialsToDispose.add(material);
+          });
+        });
+        group.remove(child);
+      });
+      geometriesToDispose.forEach(geometry => geometry.dispose());
+      materialsToDispose.forEach(material => material.dispose());
+
+      group.add(visual);
+      // Pickup-Lite's Olive material uses an authored texture atlas and TEXCOORD_0.
+      // Keep its UVs and sampler intact when switching back to factory paint.
+      pickupModel.wheelGroups = wheelGroups;
+      pickupModel.materials.camoMat = camouflageMaterial;
+      group.userData.camouflageMaterial = camouflageMaterial;
+      if (PVO.camouflages) {
+        if (pickupModel.peerLook) PVO.camouflages.applyPeer(pickupModel,pickupModel.peerLook);
+        else if (group.userData.previewVehicleId) PVO.camouflages.applyToGroup(group);
+        else if (PVO.activePickupModel === pickupModel) PVO.camouflages.applyToModel(pickupModel);
+      }
+    }
+
+    function useStandardPickupVisual(pickupModel) {
+      loadStandardPickupVisual().then(gltf => {
+        if (gltf) replaceStandardPickupVisual(pickupModel, gltf);
+      });
+    }
+
+    function alignStandardPickupWeapon(pickupModel) {
+      const turretBase = pickupModel.turret && pickupModel.turret.base;
+      if (!turretBase) return;
+      turretBase.position.set(0, 0.747, 1.15);
+      if (pickupModel.updateColliders) pickupModel.updateColliders();
+    }
 
     function getPickupModelFactory(vehicleId) {
       if (vehicleId === 'tauron4x4') return PVO.createTauron4x4Model;
@@ -461,6 +608,7 @@ window.PVO = window.PVO || {};
             baseHeight,
             textures,
             pickupTextures: pTex,
+            glbPickupBase: vehicleId === 'standard',
             addBox,
             addCyl
           });
@@ -493,13 +641,27 @@ window.PVO = window.PVO || {};
                   pickupGroup: pickupModel.group,
                   materials: pickupModel.materials,
                   textures,
-                  addBox
+                  addBox,
+                  pedestalHeight: vehicleId === 'standard' ? 0.75 : undefined
                 });
         if (!usesS60) pickupModel.attachMachineGun(weapon);
+        if (vehicleId === 'standard') alignStandardPickupWeapon(pickupModel);
       }
+      pickupModel.group.userData.lookVehicleId = vehicleId;
+      if (vehicleId === 'standard') useStandardPickupVisual(pickupModel);
+      else PVO.mapBodyPaint(pickupModel.group,pickupModel.materials);
       return { pickupModel, weapon };
     }
 
+    PVO.prepareCoopVehicle=()=>{
+      cancelScheduledPreload();
+      const id=PVO.profile.selectedVehicle,weapon=PVO.getSelectedWeaponId();
+      const key=id+':'+weapon;
+      const prev=vehicleModels.get(key);
+      if(!prev || prev.pickupModel.group===PVO.pickupGroup)
+        vehicleModels.set(key,createVehicleModel(id,weapon));
+      return key;
+    };
     PVO.preloadVehicleModel = function (vehicleId, weaponId) {
       const selectedWeaponId = weaponId ||
         (PVO.getSelectedWeaponId ? PVO.getSelectedWeaponId() : 'machinegun');
@@ -524,6 +686,19 @@ window.PVO = window.PVO || {};
           handle: window.setTimeout(preload, 200)
         };
       }
+    };
+
+    PVO.createMultiplayerVehicleVisual = function (vehicleId, weaponId, look) {
+      if (!['standard', 'tauron4x4', 'newYearPickup', 'armored',
+        'heavyTactical', 'landtrek', 'contentCreator', 'kraz6322', 'strela10'].includes(vehicleId)) {
+        vehicleId = 'standard';
+      }
+      const safeWeaponId = typeof weaponId === 'string' ? weaponId : 'machinegun';
+      const vehicle=createVehicleModel(vehicleId,safeWeaponId);
+      vehicle.pickupModel.peerLook=look;
+      PVO.camouflages.applyPeer(vehicle.pickupModel,look);
+      PVO.kits.apply(vehicle.pickupModel.group,vehicleId,look);
+      return vehicle;
     };
 
     PVO.applySelectedVehicle = function (forceRebuild = false) {
@@ -552,6 +727,8 @@ window.PVO = window.PVO || {};
       const pickupGroup = vehicle.pickupModel.group;
       const weaponModel = vehicle.weapon;
       PVO.activePickupModel = vehicle.pickupModel;
+      if (PVO.camouflages) PVO.camouflages.applyToModel(vehicle.pickupModel);
+      PVO.kits.apply(pickupGroup, vehicleId, PVO.getLook(vehicleId));
       PVO.pickupGroup = pickupGroup;
       PVO.activeVehicleId = vehicleId;
       PVO.activeWeaponId = weaponId;
@@ -584,9 +761,11 @@ window.PVO = window.PVO || {};
 
     PVO.createMenuPickupPreview = function (vehicleId, selectedWeaponId) {
       if (vehicleId === 'strela10') {
-        const preview = PVO.createStrela10Model({ baseHeight: 0.05, preview: true }).group;
-        preview.scale.setScalar(0.78);
-        return preview;
+        const preview = PVO.createStrela10Model({ baseHeight: 0.05, preview: true });
+        PVO.mapBodyPaint(preview.group,preview.materials);
+        preview.group.userData.camouflageMaterial = preview.materials.camoMat;
+        preview.group.scale.setScalar(0.78);
+        return preview.group;
       }
       if (vehicleId === 'kraz6322') {
         const preview = PVO.createKraz6322Model({
@@ -595,6 +774,8 @@ window.PVO = window.PVO || {};
           textures,
           pickupTextures: pTex
         });
+        preview.group.userData.camouflageMaterial = preview.materials.camoMat;
+        PVO.mapBodyPaint(preview.group,preview.materials);
         preview.group.scale.setScalar(1);
         const weaponId = selectedWeaponId || (PVO.getSelectedWeaponId ? PVO.getSelectedWeaponId() : 'machinegun');
         const usesS60 = weaponId === 's60';
@@ -635,9 +816,12 @@ window.PVO = window.PVO || {};
         baseHeight: 0,
         textures,
         pickupTextures: pTex,
+        glbPickupBase: vehicleId === 'standard',
         addBox,
         addCyl
       });
+      pickupModel.group.userData.camouflageMaterial = pickupModel.materials.camoMat;
+      if(vehicleId!=='standard') PVO.mapBodyPaint(pickupModel.group,pickupModel.materials);
       const weaponId = selectedWeaponId || (PVO.getSelectedWeaponId ? PVO.getSelectedWeaponId() : 'machinegun');
       const weapon = weaponId === 'zrk2m'
         ? PVO.createZRKLauncherModel({
@@ -661,9 +845,12 @@ window.PVO = window.PVO || {};
               pickupGroup: pickupModel.group,
               materials: pickupModel.materials,
               textures,
-              addBox
+              addBox,
+              pedestalHeight: vehicleId === 'standard' ? 0.75 : undefined
             });
       pickupModel.attachMachineGun(weapon);
+      if (vehicleId === 'standard') alignStandardPickupWeapon(pickupModel);
+      if (vehicleId === 'standard') useStandardPickupVisual(pickupModel);
       return pickupModel.group;
     };
 

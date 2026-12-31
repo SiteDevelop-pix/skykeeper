@@ -97,6 +97,7 @@ window.PVO = window.PVO || {};
       if (!owned && PVO.profile.dollars < weapon.price) return;
       if (!owned) {
         PVO.profile.dollars -= weapon.price;
+        PVO.purchases.add('weapon',weapon.id,PVO.t(weapon.nameKey),weapon.price);
         PVO.profile.ownedWeapons.push(weapon.id);
       }
       const previousWeaponId = PVO.getSelectedWeaponId();

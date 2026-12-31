@@ -1338,47 +1338,7 @@ window.PVO = window.PVO || {};
       steeringWheelGroup.rotation.z = -clamped * 2.4;
     }
 
-    function updateSuspension(getSurfaceHeight, delta) {
-      root.rotation.order = 'YXZ';
-      const yawCos = Math.cos(root.rotation.y);
-      const yawSin = Math.sin(root.rotation.y);
-      const scaleX = root.scale.x || 1;
-      const scaleZ = root.scale.z || 1;
-      const heights = [];
-      let avg = 0;
-
-      wheels.forEach(w => {
-        const wx = root.position.x + yawCos * w.localX * scaleX + yawSin * w.localZ * scaleZ;
-        const wz = root.position.z - yawSin * w.localX * scaleX + yawCos * w.localZ * scaleZ;
-        const gy = getSurfaceHeight(wx, wz);
-        heights.push(gy);
-        avg += gy;
-      });
-      avg /= wheels.length;
-
-      const frontAvg = (heights[0] + heights[1]) * 0.5;
-      const rearAvg = (heights[2] + heights[3]) * 0.5;
-      const leftAvg = (heights[0] + heights[2]) * 0.5;
-      const rightAvg = (heights[1] + heights[3]) * 0.5;
-
-      const targetPitch = -Math.atan2(
-        frontAvg - rearAvg,
-        (frontAxleZ - rearAxleZ) * scaleZ
-      );
-      const targetRoll = Math.atan2(rightAvg - leftAvg, wheelTrackX * 2 * scaleX);
-
-      const alphaPos = 1 - Math.exp(-11 * delta);
-      const alphaRot = 1 - Math.exp(-8 * delta);
-      root.position.y += (avg - root.position.y) * alphaPos;
-      root.rotation.x += (THREE.MathUtils.clamp(targetPitch, -0.25, 0.25) - root.rotation.x) * alphaRot;
-      root.rotation.z += (THREE.MathUtils.clamp(targetRoll, -0.22, 0.22) - root.rotation.z) * alphaRot;
-
-      wheels.forEach((w, idx) => {
-        const offset = THREE.MathUtils.clamp(heights[idx] - avg, -0.14, 0.14);
-        w.hub.position.y = w.restY + offset;
-      });
-    }
-
+    materials.camoMat = materials.olive;
     const colMin = new THREE.Vector3(-1.02, 0, -2.68);
     const colMax = new THREE.Vector3(1.02, 1.98, 2.72);
     const localP = new THREE.Vector3();
@@ -1425,7 +1385,7 @@ window.PVO = window.PVO || {};
       advanceTracks: advanceWheels,
       setSteerAngle,
       setLightsEnabled,
-      updateSuspension,
+
       resolveCollision
     };
 

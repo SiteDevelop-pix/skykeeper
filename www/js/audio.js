@@ -447,6 +447,41 @@ window.PVO = window.PVO || {};
       osc.start(now); osc.stop(now + 0.08);
     }
 
+    playCrash(force) {
+      if (!this.enabled || !this.ctx || !this.master || !this.volume) return;
+      const now=this.ctx.currentTime;
+      // Low panel impact followed by a shorter, brighter metal scrape.
+      for (const [delay,hz,level,duration] of [[0,155,1.2,.24],[.025,1170,.36,.14],[.073,3200,.19,.32]]) {
+        const src=this.ctx.createBufferSource(), filter=this.ctx.createBiquadFilter(), gain=this.ctx.createGain();
+        src.buffer=this.noiseBuf;
+        filter.type='bandpass';
+        filter.Q.value=.8;
+        filter.frequency.setValueAtTime(hz,now+delay);
+        filter.frequency.exponentialRampToValueAtTime(hz*.4,now+delay+duration);
+        gain.gain.setValueAtTime(level*force,now+delay);
+        gain.gain.exponentialRampToValueAtTime(.0001,now+delay+duration);
+        src.connect(filter); filter.connect(gain); gain.connect(this.master);
+        src.start(now+delay,.25); src.stop(now+delay+duration);
+      }
+    }
+
+    playCaseClick(unlocked = false) {
+      if (!this.enabled || !this.volume || !this.ctx || !this.master) return;
+      const start = this.ctx.currentTime;
+      const length = unlocked ? 0.28 : 0.045;
+      const click = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      click.type = unlocked ? 'sine' : 'triangle';
+      click.frequency.setValueAtTime(unlocked ? 1250 : 680, start);
+      click.frequency.exponentialRampToValueAtTime(unlocked ? 1690 : 115, start + length);
+      gain.gain.setValueAtTime(unlocked ? 0.13 : 0.085, start);
+      gain.gain.exponentialRampToValueAtTime(0.0001, start + length);
+      click.connect(gain);
+      gain.connect(this.master);
+      click.start(start);
+      click.stop(start + length);
+    }
+
     playVipPurchase() {
       if (!this.enabled || this.volume === 0 || !this.ctx || !this.master) return;
       const now = this.ctx.currentTime;

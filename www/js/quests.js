@@ -199,12 +199,27 @@ window.PVO = window.PVO || {};
     return !root.hidden && root.style.display !== 'none';
   }
 
+  const symbols={
+    kills:'M12 1V7M12 17V23M1 12H7M17 12H23M20 12A8 8 0 1 1 4 12A8 8 0 1 1 20 12M11 12H13',
+    waves:'M2 8Q5 4 9 7T16 7T22 7M2 13Q5 9 9 12T16 12T22 12M2 18Q5 14 9 17T16 17T22 17',
+    earnings:'M3 7C3 2 21 2 21 7S3 12 3 7V17C3 22 21 22 21 17V7M3 12C3 17 21 17 21 12',
+    missions:'M5 22V3Q9 1 13 4T21 4V15Q17 17 13 14T5 14',
+    attack:'M2 13L12 3L22 13M2 21L12 11L22 21'
+  };
   function render() {
+    updateTimer(Date.now());
+    for(const tab of tabs){
+      const record=PVO.profile.questState[tab.dataset.period];
+      const done=record.quests.filter(q=>currentProgress(q)>=taskById.get(q.id).goal);
+      tab.dataset.score=done.length+'/'+record.quests.length;
+      tab.classList.toggle('available',done.some(q=>!q.claimed));
+    }
     updateNotification();
     const period = PVO.profile.questState[selectedPeriod];
     const locale = { ru: 'ru-RU', ua: 'uk-UA', en: 'en-US' }[PVO.profile.settings.language] || 'ru-RU';
     list.replaceChildren();
-    period.quests.forEach(quest => {
+    const rank=q=>q.claimed?2:currentProgress(q)>=taskById.get(q.id).goal?0:1;
+    [...period.quests].sort((a,b)=>rank(a)-rank(b)).forEach(quest => {
       const task = taskById.get(quest.id);
       const progress = currentProgress(quest);
       const complete = progress >= task.goal;
@@ -212,7 +227,9 @@ window.PVO = window.PVO || {};
       card.className = `quest-card${complete ? ' complete' : ''}`;
 
       const icon = document.createElement('i');
-      icon.className = `fa-solid ${task.icon} quest-icon`;
+      icon.className='quest-icon';
+      icon.innerHTML='<svg width="24" height="24" viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="1.8" stroke-linecap="round"><path d="'+symbols[task.type]+'"/></svg>';
+      card.classList.toggle('claimed',quest.claimed);
       icon.setAttribute('aria-hidden', 'true');
 
       const content = document.createElement('div');
@@ -225,6 +242,7 @@ window.PVO = window.PVO || {};
       );
       const progressTrack = document.createElement('div');
       progressTrack.className = 'quest-progress-track';
+      progressTrack.setAttribute('aria-label',title.textContent);
       progressTrack.setAttribute('role', 'progressbar');
       progressTrack.setAttribute('aria-valuemin', '0');
       progressTrack.setAttribute('aria-valuemax', String(task.goal));
@@ -247,11 +265,23 @@ window.PVO = window.PVO || {};
       claim.textContent = PVO.t(quest.claimed ? 'questClaimed' : 'questClaim');
       claim.addEventListener('click', () => {
         if (quest.claimed || currentProgress(quest) < task.goal) return;
+        const rect=claim.getBoundingClientRect();
         quest.claimed = true;
         PVO.profile.dollars += quest.reward;
         PVO.saveProfile('urgent');
         PVO.updateMoneyUI();
         render();
+        const popup=document.createElement('span');
+        popup.className='quest-paid';
+        popup.setAttribute('role','status');
+        popup.textContent='+ $ '+quest.reward.toLocaleString(locale);
+        popup.style.left=rect.left+rect.width/2+'px';
+        popup.style.top=rect.top+'px';
+        document.body.append(popup);
+        setTimeout(()=>popup.remove(),980);
+        const money=document.getElementById('menu-money');
+        if(money && !matchMedia('(prefers-reduced-motion: reduce)').matches)
+          money.animate?.([{scale:'1'},{scale:'1.18',color:'#ffda84'},{scale:'1'}],{duration:480});
       });
       const actions = document.createElement('div');
       actions.className = 'quest-actions';
@@ -286,7 +316,7 @@ window.PVO = window.PVO || {};
       updateNotification();
       if (isPanelVisible()) render();
     }
-    updateTimer(now);
+    if(isPanelVisible()) updateTimer(now);
   }, 1000);
 
   PVO.quests = {

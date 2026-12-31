@@ -8,7 +8,7 @@
   <meta http-equiv="Expires" content="0">
   <title>Sky Keeper — симулятор ПВО</title>
   
-  <meta name="app-build" content="20261226-shahed238-silent">
+  <meta name="app-build" content="20261231-zu29">
   <meta name="application-name" content="Sky Keeper">
   <meta name="theme-color" content="#0b1710">
   <meta name="apple-mobile-web-app-capable" content="yes">
@@ -65,8 +65,21 @@
   <link rel="icon" type="image/png" sizes="32x32" href="icon-32.png?v=20261218-1841">
   <link rel="apple-touch-icon" sizes="180x180" href="icon-180.png?v=20261218-1841">
   <link rel="manifest" href="manifest.json?v=20261218-1841">
-  <link rel="stylesheet" href="css/style.css?v=20261226-city-gifts">
+  <link rel="stylesheet" href="css/style.css?v=city27">
+  <link rel="stylesheet" href="css/cases.css?v=20261230-cases-1">
+  <link rel="stylesheet" href="css/hangar.css?v=20261230-kits-9">
+  <link rel="stylesheet" href="css/game-ui.css?v=20261230-showroom-7">
+  <link rel="stylesheet" href="css/home-garage.css?v=20261230-finish17">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/7.3.1/css/all.min.css" integrity="sha512-QeR2VH+lsBE5LSAe1Q5EnTBbe7XTBubt8dG93Y7gidSgdMCr8nVqKcfKAMyN96SV8KDbZVTDXChatu5G2KQGzg==" crossorigin="anonymous" referrerpolicy="no-referrer">
+<style>
+#garage-preview-host[aria-busy=true]::after {
+  content:"";position:absolute;left:50%;top:48%;width:26px;height:26px;margin:-13px;
+  border:3px solid #cddbd72a;border-top-color:#f1c478;border-radius:50%;
+  animation:garage-wait .75s linear .12s infinite backwards;pointer-events:none;
+}
+@keyframes garage-wait {from{transform:rotate(0)}to{transform:rotate(360deg)}}
+</style>
+  <link rel="stylesheet" href="css/coop.css?v=smooth26">
 </head>
 <body class="auth-pending">
 
@@ -124,6 +137,8 @@
         <span id="auth-mode-label" data-i18n="authNeedAccount">Впервые здесь? Создать аккаунт</span>
       </button>
     </div>
+    <button id="profile-recovery" class="menu-btn" type="button" style="display:none">Загрузить облачную копию</button>
+    <button id="profile-retry" class="menu-btn" type="button" hidden>Повторить загрузку</button>
     <p id="auth-error" class="auth-error" role="alert" hidden></p>
   </div>
 </div>
@@ -230,20 +245,26 @@
     <div id="touch-vehicle-controls" role="group" aria-label="Управление машиной" data-i18n-aria-label="touchVehicleControls" hidden>
       <button id="touch-steering" class="touch-control touch-steering" type="button" aria-label="Руль" data-i18n-aria-label="touchSteering">
         <svg class="steering-wheel-graphic" viewBox="0 0 100 100" aria-hidden="true">
-          <circle class="steering-wheel-rim" cx="50" cy="50" r="40"></circle>
-          <path class="steering-wheel-spokes" d="M50 49V17M50 49 23 68M50 49 77 68"></path>
-          <path class="steering-wheel-grip" d="M19 38Q50 56 81 38"></path>
-          <circle class="steering-wheel-hub" cx="50" cy="50" r="8"></circle>
+          <defs>
+            <linearGradient id="wheel-rubber" x2="0" y2="1"><stop stop-color="#596264"/><stop offset=".46" stop-color="#242a2e"/><stop offset="1" stop-color="#101519"/></linearGradient>
+            <linearGradient id="wheel-steel" x2=".2" y2="1"><stop stop-color="#eff4ef"/><stop offset=".45" stop-color="#929b9f"/><stop offset="1" stop-color="#39454c"/></linearGradient>
+          </defs>
+          <circle cx="50" cy="50" r="42" fill="#0b101433" stroke="#0c1013" stroke-width="14"/>
+          <circle cx="50" cy="50" r="42" fill="none" stroke="url(#wheel-rubber)" stroke-width="11"/>
+          <circle cx="50" cy="50" r="46" fill="none" stroke="#ffffff55" stroke-width=".8"/>
+          <circle cx="50" cy="50" r="38" fill="none" stroke="#acb3af" stroke-width=".7" stroke-dasharray="2 2"/>
+          <path d="M47 2H53V14H47Z" fill="#ffbb48"/>
+          <path d="M9 38L50 42 91 38 88 50 66 57 55 92H45L34 57 12 50Z" fill="url(#wheel-steel)" stroke="#12171c" stroke-width="2"/>
+          <path d="M15 42L36 45 32 51 16 48ZM85 42L64 45 68 51 84 48ZM44 63H56L52 87H48Z" fill="#161d21"/>
+          <circle cx="50" cy="51" r="16" fill="url(#wheel-rubber)" stroke="#101315" stroke-width="2"/>
+          <circle cx="50" cy="51" r="11" fill="#171d20" stroke="#687277"/>
+          <path d="M40 48L50 51 60 48 50 56Z" fill="#edba64"/>
+
+
         </svg>
       </button>
-      <button id="touch-brake" class="touch-control touch-pedal touch-brake" type="button" aria-label="Тормоз и задний ход" data-i18n-aria-label="touchBrake">
-        <i class="fa-solid fa-down-long" aria-hidden="true"></i>
-        <span data-i18n="touchBrake">ТОРМОЗ/НАЗАД</span>
-      </button>
-      <button id="touch-accelerate" class="touch-control touch-pedal touch-accelerate" type="button" aria-label="Газ" data-i18n-aria-label="touchAccelerate">
-        <i class="fa-solid fa-arrow-up" aria-hidden="true"></i>
-        <span data-i18n="touchAccelerate">ГАЗ</span>
-      </button>
+      <button id="touch-brake" class="touch-control touch-pedal touch-brake" type="button" aria-label="Тормоз и задний ход" data-i18n-aria-label="touchBrake"></button>
+      <button id="touch-accelerate" class="touch-control touch-pedal touch-accelerate" type="button" aria-label="Газ" data-i18n-aria-label="touchAccelerate"></button>
     </div>
     <button id="touch-reload" class="touch-control touch-reload" type="button" aria-label="Перезарядка" data-i18n-aria-label="touchReload">
       <i class="fa-solid fa-rotate" aria-hidden="true"></i>
@@ -270,6 +291,12 @@
 
 <div id="overlay" class="has-menu-showcase">
   <div id="menu-topbar">
+    <button id="daily-shortcut" type="button" hidden aria-haspopup="dialog">
+      <svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linejoin="round" aria-hidden="true">
+        <path d="M3 12h26v6H3zm2 6v11h22V18M16 12v17M16 12C5 12 4 3 10 3c4 0 6 9 6 9s2-9 6-9c6 0 5 9-6 9Z"/>
+      </svg>
+      <span data-i18n="dailyShortcut"></span><b id="daily-clock"></b>
+    </button>
     <div class="currency-badge">
       <span id="menu-money">$0</span>
     </div>
@@ -285,8 +312,19 @@
         <div class="menu-buttons">
           <button id="btn-play" class="menu-btn primary"><img class="start-mission-logo" src="shahed.png" alt="" aria-hidden="true"><span data-i18n="startMission">Начать смену</span></button>
           <button id="btn-end-shift" class="menu-btn danger" hidden><i class="fa-solid fa-flag-checkered" aria-hidden="true"></i><span data-i18n="endShift">Завершить смену</span></button>
+          <button id="btn-multiplayer" class="menu-btn secondary" type="button">
+            <svg width="21" height="18" viewBox="0 0 24 20" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="9" cy="6" r="4"/><path d="M2 19v-2a7 6 0 0 1 14 0v2M15 2a4 4 0 0 1 0 8m2 2q5 0 5 7"/></svg>
+            <span>Мультиплеер</span>
+          </button>
           <button id="btn-quests" class="menu-btn secondary"><i class="fa-solid fa-list-check" aria-hidden="true"></i><span data-i18n="quests">Квесты</span><span id="quests-notification" class="quest-notification" aria-hidden="true" hidden>!</span></button>
           <button id="btn-inventory" class="menu-btn secondary"><i class="fa-solid fa-shop" aria-hidden="true"></i><span data-i18n="inventory">Магазин</span></button>
+          <button id="btn-cases" class="menu-btn secondary" type="button">
+            <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true">
+              <path d="M3 6h18l1 2v11l-1 1H3l-1-1V8zM8 6V3h8v3M2 11h20M6 9v5m12-5v5"/>
+              <path d="m12 12 3 3-3 3-3-3z" fill="currentColor" stroke="none"/>
+            </svg>
+            <span data-i18n="cases">Кейсы</span>
+          </button>
           <button id="btn-garage" class="menu-btn secondary"><i class="fa-solid fa-warehouse" aria-hidden="true"></i><span data-i18n="hangar">Ангар</span></button>
           <button id="btn-armament" class="menu-btn secondary"><i class="fa-solid fa-rocket" aria-hidden="true"></i><span data-i18n="armament">Вооружение</span></button>
           <button id="btn-profile" class="menu-btn secondary"><i class="fa-solid fa-user" aria-hidden="true"></i><span data-i18n="profile">Профиль</span></button>
@@ -299,115 +337,130 @@
       <canvas id="menu-pickup-canvas" aria-label="Техника на платформе"></canvas>
       <div class="menu-showcase-corners" aria-hidden="true"></div>
     </section>
-    <div id="menu-build-version">1.03 beta</div>
+    <div id="menu-build-version">1.04 beta</div>
   </div>
 
-  <section id="multiplayer-panel" class="multiplayer-panel" role="dialog" aria-modal="true" aria-labelledby="multiplayer-title" hidden>
-    <div class="multiplayer-lobby">
-      <header class="multiplayer-lobby-header">
-        <div class="multiplayer-brand-lockup">
-          <div class="multiplayer-logo-frame">
-            <img src="icon-192.png" alt="" class="multiplayer-logo">
-          </div>
-          <div>
-            <span class="multiplayer-eyebrow">SKY KEEPER / CO-OP</span>
-            <h2 id="multiplayer-title">Совместная операция</h2>
-            <p>Два расчёта. Одно поле боя.</p>
-          </div>
+  <section id="multiplayer-panel" role="dialog" aria-label="Мультиплеер" aria-modal="true" data-page="home" hidden>
+    <div id="mp-stage" aria-hidden="true"></div>
+    <div id="mp-shade"></div>
+    <header id="mp-header">
+      <button id="mp-close" class="mp-square" data-ico="back" aria-label="Назад"></button>
+      <nav id="mp-tabs" aria-label="Мультиплеер">
+        <button id="mp-home" data-ico="hangar" aria-pressed="true">Ангар</button>
+        <button id="mp-public" data-ico="world" aria-pressed="false">Общие комнаты</button>
+      </nav>
+      <div id="mp-room-head" hidden>
+        <div id="mp-invite">
+          <button id="mp-copy" data-ico="copy" aria-label="Скопировать код"></button>
+          <button id="mp-link" data-ico="link" aria-label="Скопировать ссылку"></button>
         </div>
-        <button id="multiplayer-close" class="multiplayer-close" type="button" aria-label="Закрыть лобби">×</button>
-      </header>
-
-      <div class="multiplayer-briefing">
-        <span class="multiplayer-live-dot" aria-hidden="true"></span>
-        <div>
-          <strong>Общая оборона</strong>
-          <p>Ведущий управляет волнами целей. Оба игрока видят технику, стрельбу, взрывы и результаты попаданий.</p>
-        </div>
-        <span class="multiplayer-capacity">2 ИГРОКА</span>
+        <button id="mp-options" data-ico="sliders" aria-label="Настройки смены и доступа"><span id="mp-title"></span></button>
       </div>
-
-      <div class="multiplayer-team" aria-label="Состав команды">
-        <article id="multiplayer-self-card" class="multiplayer-player-card is-local">
-          <div class="multiplayer-player-top">
-            <span class="multiplayer-player-index">01</span>
-            <span id="multiplayer-self-role" class="multiplayer-player-role">ВАШ РАСЧЁТ</span>
-          </div>
-          <h3 id="multiplayer-self-name">Вы</h3>
-          <p id="multiplayer-self-status">Создайте комнату или введите код</p>
-          <span class="multiplayer-player-indicator" aria-hidden="true"></span>
-        </article>
-        <div class="multiplayer-team-link" aria-hidden="true"><span>LINK</span><i class="fa-solid fa-link"></i></div>
-        <article id="multiplayer-partner-card" class="multiplayer-player-card">
-          <div class="multiplayer-player-top">
-            <span class="multiplayer-player-index">02</span>
-            <span class="multiplayer-player-role">НАПАРНИК</span>
-          </div>
-          <h3 id="multiplayer-partner-name">Ожидаем игрока</h3>
-          <p id="multiplayer-partner-status">Поделитесь кодом комнаты</p>
-          <span class="multiplayer-player-indicator" aria-hidden="true"></span>
-        </article>
+      <nav id="mp-kit-tabs" aria-label="Снаряжение" hidden>
+        <button id="mp-rounds" data-ico="ammo" aria-pressed="true">Боезапас</button>
+      </nav>
+    </header>
+    <section id="mp-entry">
+      <div class="mp-eyebrow" data-ico="people">На двоих</div>
+      <h1>Совместная<br>смена</h1>
+      <button class="mp-primary" id="mp-create" data-ico="plus">Создать комнату</button>
+      <button id="mp-by-code" class="mp-quiet" data-ico="key">Войти по коду</button>
+    </section>
+    <section id="mp-directory" hidden>
+      <div class="mp-row"><h2>Общие комнаты</h2><button id="mp-refresh" class="mp-square" data-ico="refresh" aria-label="Обновить список"></button></div>
+      <div id="mp-list" aria-live="polite"></div>
+      <button class="mp-quiet" id="mp-public-code" data-ico="key">Войти по коду</button>
+    </section>
+    <div id="mp-room" hidden>
+      <div id="mp-tags">
+        <div><strong id="mp-host"></strong><span id="mp-first"></span></div>
+        <div><strong id="mp-guest"></strong><span id="mp-second"></span></div>
       </div>
-
-      <div class="multiplayer-room-controls">
-        <div class="multiplayer-section-heading">
-          <div>
-            <span class="multiplayer-eyebrow">ПОДКЛЮЧЕНИЕ</span>
-            <strong>Создайте комнату или присоединитесь</strong>
-          </div>
-          <span id="multiplayer-room-label" class="multiplayer-room-code" hidden></span>
-        </div>
-        <div class="multiplayer-join-row">
-          <button id="multiplayer-create" class="menu-btn primary" type="button">
-            <i class="fa-solid fa-plus" aria-hidden="true"></i><span>Создать комнату</span>
-          </button>
-          <label class="multiplayer-code-input">
-            <span class="sr-only">Код комнаты</span>
-            <i class="fa-solid fa-key" aria-hidden="true"></i>
-            <input id="multiplayer-room" type="text" maxlength="5" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="КОД КОМНАТЫ">
-          </label>
-          <button id="multiplayer-join" class="menu-btn secondary" type="button">Войти</button>
-          <button id="multiplayer-copy-invite" class="menu-btn secondary multiplayer-copy-invite" type="button" hidden>
-            <i class="fa-solid fa-link" aria-hidden="true"></i><span>Скопировать приглашение</span>
-          </button>
-        </div>
-      </div>
-
-      <div class="multiplayer-ready-row">
-        <p id="multiplayer-status" class="multiplayer-status" role="status" aria-live="polite">Комната не создана.</p>
-        <button id="multiplayer-ready" class="menu-btn primary multiplayer-ready" type="button" hidden>
-          <i class="fa-solid fa-shield-halved" aria-hidden="true"></i><span>Готов к совместному запуску</span>
-        </button>
-        <button id="multiplayer-leave" class="multiplayer-leave" type="button" hidden>Отключиться</button>
-      </div>
-      <p class="multiplayer-footnote">Игровые цели и попадания синхронизируются через ведущего комнаты. Нажмите «Продолжить смену» после общего старта.</p>
     </div>
+    <footer id="mp-foot">
+      <button id="mp-gear" aria-label="Выбрать боезапас" data-ico="ammo">
+        <span><strong id="mp-vehicle-name"></strong><small id="mp-supply"></small></span>
+        <i data-ico="right"></i>
+      </button>
+      <div id="mp-actions" hidden>
+        <span id="mp-wait"></span>
+        <button class="mp-primary" id="mp-ready"></button>
+      </div>
+    </footer>
+    <section id="mp-kit" hidden>
+      <div id="mp-items">
+        <div class="mp-row"><h2 id="mp-heading"></h2><span id="mp-count"></span></div>
+        <div id="mp-choices"></div>
+        <p id="mp-note"></p>
+        <button class="mp-primary" id="mp-done" data-ico="check">Готово</button>
+      </div>
+      <span id="mp-turn" data-ico="rotate">Потяни, чтобы повернуть</span>
+    </section>
+    <div id="mp-sheet" hidden>
+      <div id="mp-card">
+        <div class="mp-row"><h2 id="mp-sheet-title"></h2><button id="mp-cancel" class="mp-square" data-ico="close" aria-label="Закрыть"></button></div>
+        <form id="mp-join" hidden>
+          <label>Код или ссылка<input id="mp-code" placeholder="Код из 7 символов" autocomplete="off" autocapitalize="characters" maxlength="512" spellcheck="false" required></label>
+          <label>Пароль<input id="mp-pass" type="password" placeholder="Если установлен" maxlength="64" autocomplete="off"></label>
+          <button class="mp-primary" data-ico="enter">Войти</button>
+        </form>
+        <form id="mp-config" hidden>
+          <fieldset><legend>Сложность</legend><div id="mp-level" class="mp-pills"></div></fieldset>
+          <fieldset><legend>Время суток</legend><div id="mp-time" class="mp-pills"></div></fieldset>
+          <div id="mp-access">
+            <label class="mp-switch"><input type="checkbox" id="mp-listed" checked><span></span>Видна в общих комнатах</label>
+            <label>Пароль<input type="password" autocomplete="new-password" maxlength="64" id="mp-password" placeholder="Оставь пустым для входа без пароля"></label>
+          </div>
+          <button class="mp-primary" id="mp-save" data-ico="check">Применить</button>
+        </form>
+      </div>
+    </div>
+    <div id="mp-loading" role="status" hidden><i></i><strong>Загрузка комнаты…</strong><button id="mp-abort">Отмена</button></div>
+    <output id="mp-status" role="status" aria-live="polite"></output>
   </section>
 
   <div id="panel-difficulty" class="modal-panel fullscreen-panel difficulty-panel" hidden>
     <button id="btn-difficulty-back" class="menu-btn secondary screen-back"><i class="fa-solid fa-arrow-left" aria-hidden="true"></i><span data-i18n="back">Назад</span></button>
-    <h2><i class="fa-solid fa-crosshairs heading-icon" aria-hidden="true"></i><span data-i18n="difficultyTitle">Сложность:</span></h2>
-    <div class="difficulty-grid">
-      <button class="difficulty-card easy" data-difficulty="easy">
-        <i class="fa-solid fa-shield-halved difficulty-logo" aria-hidden="true"></i>
-        <b data-i18n="difficultyEasy">Легкая</b>
-        <span data-i18n="difficultyEasyDesc">Скорость воздушных целей низкая, идеально для новичков</span>
-      </button>
-      <button class="difficulty-card medium" data-difficulty="medium">
-        <i class="fa-solid fa-crosshairs difficulty-logo" aria-hidden="true"></i>
-        <b data-i18n="difficultyMedium">Средняя</b>
-        <span data-i18n="difficultyMediumDesc">Скорость воздушных целей заметно быстрее, подходит для опытных ребят</span>
-      </button>
-      <button class="difficulty-card hard" data-difficulty="hard">
-        <i class="fa-solid fa-bolt difficulty-logo" aria-hidden="true"></i>
-        <b data-i18n="difficultyHard">Сложная</b>
-        <span data-i18n="difficultyHardDesc">Скорость воздушных целей очень большая, это для профессионалов</span>
-      </button>
-      <button class="difficulty-card dangerous" data-difficulty="dangerous">
-        <i class="fa-solid fa-skull-crossbones difficulty-logo" aria-hidden="true"></i>
-        <b data-i18n="difficultyDangerous">Опасная</b>
-        <span data-i18n="difficultyDangerousDesc">Сложно выжить, только экстремалы возьмутся</span>
-      </button>
+    <div class="shift-body">
+      <div class="shift-head"><h2 data-i18n="shiftTitle"></h2><span data-i18n="shiftHint"></span></div>
+      <div class="difficulty-grid">
+        <button type="button" class="difficulty-card easy" data-difficulty="easy">
+          <span class="shift-art" aria-hidden="true"></span>
+          <span class="shift-copy">
+            <b data-i18n="difficultyEasy">Лёгкая</b>
+            <span class="shift-detail" data-i18n="shiftEasy"></span>
+            <span class="shift-stats"><span class="shift-speed"></span><span class="shift-chance"></span></span>
+          </span>
+          <span class="shift-picked" data-i18n="shiftLast" hidden></span>
+        </button>
+        <button type="button" class="difficulty-card medium" data-difficulty="medium">
+          <span class="shift-art" aria-hidden="true"></span>
+          <span class="shift-copy">
+            <b data-i18n="difficultyMedium">Средняя</b>
+            <span class="shift-detail" data-i18n="shiftMedium"></span>
+            <span class="shift-stats"><span class="shift-speed"></span><span class="shift-chance"></span></span>
+          </span>
+          <span class="shift-picked" data-i18n="shiftLast" hidden></span>
+        </button>
+        <button type="button" class="difficulty-card hard" data-difficulty="hard">
+          <span class="shift-art" aria-hidden="true"></span>
+          <span class="shift-copy">
+            <b data-i18n="difficultyHard">Сложная</b>
+            <span class="shift-detail" data-i18n="shiftHard"></span>
+            <span class="shift-stats"><span class="shift-speed"></span><span class="shift-chance"></span></span>
+          </span>
+          <span class="shift-picked" data-i18n="shiftLast" hidden></span>
+        </button>
+        <button type="button" class="difficulty-card dangerous" data-difficulty="dangerous">
+          <span class="shift-art" aria-hidden="true"></span>
+          <span class="shift-copy">
+            <b data-i18n="difficultyDangerous">Опасная</b>
+            <span class="shift-detail" data-i18n="shiftDangerous"></span>
+            <span class="shift-stats"><span class="shift-speed"></span><span class="shift-chance"></span></span>
+          </span>
+          <span class="shift-picked" data-i18n="shiftLast" hidden></span>
+        </button>
+      </div>
     </div>
   </div>
 
@@ -416,23 +469,39 @@
     <button id="btn-settings-back" class="menu-btn secondary screen-back"><i class="fa-solid fa-arrow-left" aria-hidden="true"></i><span data-i18n="back">Назад</span></button>
     <h2><i class="fa-solid fa-gear heading-icon" aria-hidden="true"></i><span data-i18n="settingsTitle">НАСТРОЙКИ</span></h2>
     <div class="settings-grid">
-      <div id="touch-layout-setting" class="setting-row">
-        <button id="btn-touch-layout" class="menu-btn secondary" type="button">
-          <i class="fa-solid fa-arrows-up-down-left-right" aria-hidden="true"></i><span data-i18n="touchLayout">Настроить кнопки управления</span>
-        </button>
-      </div>
+      <section class="pref-group">
+        <h3 data-i18n="controlGroup">Управление</h3>
+        <div class="setting-row steering-pref">
+          <label id="drive-label" data-i18n="driveInput">Вождение</label>
+          <div class="pref-options" role="group" aria-labelledby="drive-label">
+            <button type="button" data-steer="wheel" data-i18n="touchSteering">Руль</button>
+            <button type="button" data-steer="arrows" data-i18n="arrows">Стрелки</button>
+          </div>
+        </div>
       <div class="setting-row">
         <label for="set-sens"><i class="fa-solid fa-computer-mouse label-icon" aria-hidden="true"></i><span data-i18n="sensitivity">Чувствительность мыши</span> (<span id="val-sens">1.0</span>x)</label>
         <input id="set-sens" type="range" min="0.3" max="2.5" step="0.1" value="1.0">
       </div>
       <div class="setting-row">
-        <label for="set-vol"><i class="fa-solid fa-volume-high label-icon" aria-hidden="true"></i><span data-i18n="volume">Громкость звука</span> (<span id="val-vol">78</span>%)</label>
-        <input id="set-vol" type="range" min="0" max="100" step="2" value="78">
+        <label for="set-invert"><i class="fa-solid fa-arrows-up-down label-icon" aria-hidden="true"></i><span data-i18n="invertY">Инверсия оси Y</span></label>
+        <input id="set-invert" type="checkbox" role="switch">
       </div>
       <div class="setting-row">
-        <label for="set-fov"><i class="fa-solid fa-eye label-icon" aria-hidden="true"></i><span data-i18n="fov">Угол обзора FOV</span> (<span id="val-fov">66</span>°)</label>
-        <input id="set-fov" type="range" min="55" max="85" step="1" value="66">
+        <label><i class="fa-solid fa-globe label-icon" aria-hidden="true"></i><span data-i18n="language">Язык</span></label>
+        <div class="language-switch" role="group" aria-label="Language">
+          <button class="language-option" type="button" data-language="ua" aria-pressed="false">UA</button>
+          <button class="language-option" type="button" data-language="ru" aria-pressed="false">RU</button>
+          <button class="language-option" type="button" data-language="en" aria-pressed="false">ENG</button>
+        </div>
       </div>
+      <div id="touch-layout-setting" class="setting-row">
+        <button id="btn-touch-layout" class="menu-btn secondary" type="button">
+          <i class="fa-solid fa-arrows-up-down-left-right" aria-hidden="true"></i><span data-i18n="touchLayout">Настроить кнопки управления</span>
+        </button>
+      </div>
+      </section>
+      <section class="pref-group">
+        <h3 data-i18n="videoGroup">Изображение и звук</h3>
       <div class="setting-row">
         <label for="set-quality"><i class="fa-solid fa-gauge-high label-icon" aria-hidden="true"></i><span data-i18n="quality">Качество графики</span></label>
         <select id="set-quality">
@@ -450,17 +519,15 @@
         </select>
       </div>
       <div class="setting-row">
-        <label><i class="fa-solid fa-globe label-icon" aria-hidden="true"></i><span data-i18n="language">Язык</span></label>
-        <div class="language-switch" role="group" aria-label="Language">
-          <button class="language-option" type="button" data-language="ua" aria-pressed="false"><img src="https://flagcdn.com/w40/ua.png" alt="" aria-hidden="true"> UA</button>
-          <button class="language-option" type="button" data-language="ru" aria-pressed="false"><img src="https://flagcdn.com/w40/ru.png" alt="" aria-hidden="true"> RU</button>
-          <button class="language-option" type="button" data-language="en" aria-pressed="false"><img src="https://flagcdn.com/w40/gb.png" alt="" aria-hidden="true"> ENG</button>
-        </div>
+        <label for="set-fov"><i class="fa-solid fa-eye label-icon" aria-hidden="true"></i><span data-i18n="fov">Угол обзора FOV</span> (<span id="val-fov">66</span>°)</label>
+        <input id="set-fov" type="range" min="55" max="85" step="1" value="66">
       </div>
       <div class="setting-row">
-        <label for="set-invert"><i class="fa-solid fa-arrows-up-down label-icon" aria-hidden="true"></i><span data-i18n="invertY">Инверсия оси Y</span></label>
-        <input id="set-invert" type="checkbox">
+        <label for="set-vol"><i class="fa-solid fa-volume-high label-icon" aria-hidden="true"></i><span data-i18n="volume">Громкость звука</span> (<span id="val-vol">78</span>%)</label>
+        <input id="set-vol" type="range" min="0" max="100" step="2" value="78">
       </div>
+        <div class="setting-row"><label for="mute-sound" data-i18n="muteSound">Без звука</label><input type="checkbox" role="switch" id="mute-sound"></div>
+      </section>
     </div>
   </div>
 
@@ -509,6 +576,78 @@
     </section>
   </div>
 
+  <section id="panel-cases" class="fullscreen-panel" aria-labelledby="cases-title" hidden>
+    <button id="btn-cases-back" class="menu-btn secondary screen-back" type="button">
+      <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M18 10H2m7-7-7 7 7 7"/></svg>
+      <span data-i18n="back">Назад</span>
+    </button>
+    <div class="case-room">
+      <header class="case-head">
+        <h2 id="cases-title" data-i18n="cases">Кейсы</h2>
+      </header>
+      <div id="case-catalog">
+        <div class="case-selector">
+          <div id="case-tabs" role="group" data-i18n-aria-label="cases">
+            <button type="button" data-case-tab="all" data-i18n="lookAll"></button>
+            <button type="button" data-case-tab="paint" data-i18n="lookCamouflage"></button>
+            <button type="button" data-case-tab="kits" data-i18n="lookKits"></button>
+            <button type="button" data-case-tab="lux" data-i18n="crateLuxe"></button>
+          </div>
+          <button type="button" id="case-daily" class="case-secondary">
+            <span data-i18n="crateDaily"></span>
+            <b id="case-daily-time"></b>
+          </button>
+          <button id="case-bonus" type="button">
+            <canvas aria-hidden="true"></canvas>
+            <span><small id="case-bonus-label"></small><strong id="case-bonus-title"></strong></span>
+            <b id="case-progress"></b>
+          </button>
+        </div>
+        <div id="case-options" role="group" data-i18n-aria-label="cases"></div>
+        <div id="case-details" hidden>
+          <div class="case-display">
+            <h3 id="case-focus-name" tabindex="-1"></h3>
+            <div id="case-focus-art" aria-hidden="true"></div>
+            <span data-i18n="casesHint"></span>
+          </div>
+          <div class="case-loot">
+        <div class="case-contents">
+          <strong id="case-contents-label" data-i18n="crateOdds"></strong>
+          <span data-i18n="crateTry"></span>
+        </div>
+        <div id="case-skins" role="group" aria-labelledby="case-contents-label"></div>
+        <div class="case-footer">
+          <button type="button" id="case-list" class="case-secondary" data-i18n="caseReturn"></button>
+          <div class="case-buy">
+            <span id="case-notice" role="status"></span>
+            <button id="case-open" type="button" class="case-primary"></button>
+          </div>
+        </div>
+          </div>
+        </div>
+      </div>
+      <div id="case-opening" hidden>
+        <div id="case-unlock" aria-hidden="true"></div>
+        <div class="case-window" aria-hidden="true"><div id="case-reel"></div></div>
+        <button id="case-skip" type="button" class="case-secondary" data-i18n="caseSkip">Пропустить</button>
+      </div>
+      <div id="case-result" hidden>
+        <div id="case-model"></div>
+        <div class="case-reward">
+          <span id="case-status" role="status"></span>
+          <h3 id="case-name"></h3>
+          <canvas id="case-sample" aria-hidden="true"></canvas>
+          <p id="case-info"></p>
+          <div class="case-controls">
+            <button id="case-equip" type="button" class="case-primary"></button>
+            <button id="case-again" type="button" class="case-secondary"></button>
+            <button id="case-return" type="button" class="case-secondary" data-i18n="caseReturn">К кейсам</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
   <section id="panel-garage" class="garage-panel" role="region" aria-labelledby="garage-vehicle-name" hidden>
     <button id="btn-garage-back" class="menu-btn secondary screen-back garage-back">
       <i class="fa-solid fa-arrow-left" aria-hidden="true"></i><span data-i18n="back">Назад</span>
@@ -536,6 +675,18 @@
         <span class="garage-kicker" data-i18n="hangarKicker">АВТОПАРК ПВО</span>
         <h2 id="garage-vehicle-name"></h2>
         <p id="garage-vehicle-description" class="garage-description"></p>
+        <div class="garage-custom">
+          <button id="btn-open-camouflages" type="button">
+            <canvas id="garage-paint-icon" aria-hidden="true"></canvas>
+            <span><b data-i18n="lookCamouflage"></b><small id="garage-paint-name"></small></span>
+          </button>
+          <button id="btn-open-kits" type="button">
+            <svg viewBox="0 0 36 36" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true">
+              <path d="M3 10 18 3l15 7-15 7zM3 17l15 7 15-7M3 24l15 7 15-7M11 7l14 7M24 6l-14 8"/>
+            </svg>
+            <span><b data-i18n="lookKits"></b><small id="garage-kit-name"></small></span>
+          </button>
+        </div>
         <p id="garage-vip-status" class="garage-vip-status" role="status" hidden></p>
         <p id="garage-vip-error" class="garage-vip-error" role="alert" hidden></p>
         <div class="garage-buy-box">
@@ -543,6 +694,52 @@
           <button id="btn-garage-action" class="menu-btn primary garage-action" type="button"></button>
         </div>
       </aside>
+    </div>
+  </section>
+
+  <section id="panel-camouflages" class="fullscreen-panel camouflage-panel" aria-labelledby="camouflage-title" hidden>
+    <button id="btn-camouflages-back" class="menu-btn secondary screen-back" type="button">
+      <i class="fa-solid fa-arrow-left" aria-hidden="true"></i><span data-i18n="lookHangar">В ангар</span>
+    </button>
+    <div class="workshop-body">
+      <div class="workshop-view">
+        <h2 id="camouflage-title"></h2>
+        <div id="workshop-model"></div>
+        <span class="workshop-hint" data-i18n="caseRotate"></span>
+      </div>
+      <div class="workshop-tools">
+        <div class="workshop-tabs" role="group" data-i18n-aria-label="lookHint">
+          <button type="button" data-workshop="paint" data-i18n="lookCamouflage"></button>
+          <button type="button" data-workshop="kits" data-i18n="lookKits"></button>
+        </div>
+        <div id="workshop-paint">
+          <div class="camouflage-toolbar">
+            <div class="camouflage-filters" role="group" data-i18n-aria-label="lookCamouflage">
+              <button class="camouflage-filter is-active" data-camouflage-filter="all" type="button" aria-pressed="true" data-i18n="lookAll"></button>
+              <button class="camouflage-filter" data-camouflage-filter="field" type="button" aria-pressed="false" data-i18n="lookField"></button>
+              <button class="camouflage-filter" data-camouflage-filter="red" type="button" aria-pressed="false" data-i18n="lookRed"></button>
+              <button class="camouflage-filter" data-camouflage-filter="pink" type="button" aria-pressed="false" data-i18n="lookPink"></button>
+              <button class="camouflage-filter" data-camouflage-filter="gold" type="button" aria-pressed="false" data-i18n="lookGold"></button>
+              <button class="camouflage-filter" data-camouflage-filter="blue" type="button" aria-pressed="false" data-i18n="lookBlue"></button>
+              <button class="camouflage-filter" data-camouflage-filter="owned" type="button" aria-pressed="false" data-i18n="lookMine"></button>
+            </div>
+            <span id="camouflage-count" class="camouflage-count" aria-live="polite"></span>
+          </div>
+          <div id="camouflage-grid" class="camouflage-grid"></div>
+          <div class="paint-bar"><canvas id="paint-preview" aria-hidden="true"></canvas>
+            <div aria-live="polite"><strong id="paint-name"></strong><small id="paint-style"></small></div>
+            <button type="button" id="paint-buy"></button>
+          </div>
+        </div>
+        <div id="workshop-kits" hidden>
+          <div id="kit-rows"></div>
+          <div class="kit-footer">
+            <p id="kit-note" aria-live="polite"></p>
+            <button type="button" id="kit-reset" data-i18n="lookReset"></button>
+            <button type="button" id="kit-save"></button>
+          </div>
+        </div>
+      </div>
     </div>
   </section>
 
@@ -609,14 +806,15 @@
     <p id="ammo-empty-note" class="ammo-empty-note" data-i18n="ammoNone" hidden>Боеприпасы закончились. Пополните запас в магазине.</p>
     <div class="ammo-selection-list" id="ammo-selection-list"></div>
     <div class="ammo-selection-actions">
-      <button id="btn-ammo-shop" class="menu-btn primary" type="button"><i class="fa-solid fa-shop" aria-hidden="true"></i><span id="ammo-open-shop-label" data-i18n="ammoOpenShop">К боеприпасам</span></button>
+      <button id="btn-ammo-shop" class="menu-btn secondary" type="button"><i class="fa-solid fa-shop" aria-hidden="true"></i><span id="ammo-open-shop-label" data-i18n="ammoOpenShop">К боеприпасам</span></button>
+      <button id="launch-shift" class="menu-btn primary" type="button"></button>
     </div>
   </div>
 
   <div id="panel-quests" class="modal-panel fullscreen-panel quests-panel" hidden>
     <button id="btn-quests-back" class="menu-btn secondary screen-back"><i class="fa-solid fa-arrow-left" aria-hidden="true"></i><span data-i18n="back">Назад</span></button>
     <h2><i class="fa-solid fa-list-check heading-icon" aria-hidden="true"></i><span data-i18n="quests">Квесты</span></h2>
-    <div class="quest-tabs" role="tablist" aria-label="Квесты" data-i18n-aria-label="quests">
+    <div class="quest-head"><div class="quest-tabs" role="tablist" aria-label="Квесты" data-i18n-aria-label="quests">
       <button id="quest-tab-daily" class="quest-tab active" type="button" role="tab" aria-selected="true" aria-controls="quest-list" data-period="daily">
         <i class="fa-solid fa-sun" aria-hidden="true"></i><span data-i18n="questDaily">Ежедневные</span>
       </button>
@@ -625,42 +823,48 @@
       </button>
     </div>
     <div class="quest-reset"><i class="fa-solid fa-clock" aria-hidden="true"></i><span data-i18n="questRefresh">Обновление через</span><b id="quest-timer">24:00:00</b></div>
+    </div>
     <div id="quest-list" class="quest-list" role="tabpanel" aria-labelledby="quest-tab-daily"></div>
   </div>
 
   <div id="panel-profile" class="modal-panel fullscreen-panel" hidden>
     <button id="btn-profile-back" class="menu-btn secondary screen-back"><i class="fa-solid fa-arrow-left" aria-hidden="true"></i><span data-i18n="back">Назад</span></button>
-    <h2><i class="fa-solid fa-user heading-icon" aria-hidden="true"></i><span data-i18n="profileTitle">ПРОФИЛЬ</span></h2>
-    <section class="profile-account">
-      <i class="fa-solid fa-shield-halved" aria-hidden="true"></i>
-      <div>
+    <h2><i class="fa-solid fa-user heading-icon" aria-hidden="true"></i><span data-i18n="profileTitle">ПРОФИЛЬ</span><button type="button" id="purchase-log" class="menu-btn secondary"></button></h2>
+    <div class="pilot-grid"><div class="pilot-id"><section class="profile-account">
+      <svg class="pilot-mark" viewBox="0 0 80 88" aria-hidden="true">
+        <path fill="#162322" stroke="#e8bf75" stroke-width="3" d="M40 3 74 15V46Q74 66 40 85Q6 66 6 46V15Z"/>
+        <path fill="#394941" d="M40 8 69 19V45Q69 65 40 79Z"/>
+        <path fill="#eac37e" d="M40 16 44 26 55 27 46 34 49 45 40 39 31 45 34 34 25 27 36 26Z M13 39 40 51 67 39 63 49 40 60 17 49ZM22 56 40 65 58 56 40 73Z"/>
+      </svg><div>
         <small data-i18n="authAccountLabel">АККАУНТ</small>
         <b id="profile-account-name"></b>
         <span id="profile-account-email"></span>
       </div>
     </section>
+    <div class="profile-stats">
+      <div><span><i class="fa-solid fa-crosshairs label-icon" aria-hidden="true"></i><span data-i18n="profileKills">Сбито целей</span></span><b id="profile-kills">0</b></div>
+      <div><span><span data-i18n="profileBalance">Баланс</span></span><b id="profile-money">$0</b></div>
+    </div>
     <div class="profile-user-id">
       <span>
         <small>User ID / UID</small>
         <code id="profile-user-id"></code>
       </span>
       <button id="profile-copy-uid" class="profile-copy-uid" type="button" aria-label="Скопировать UID">
-        <i class="fa-solid fa-copy" aria-hidden="true"></i>
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="8" y="8" width="13" height="13" rx="2"/><path d="M16 5V3H3V16H5"/></svg>
       </button>
     </div>
-    <label class="profile-name-field">
+    </div><div class="pilot-edit"><label class="profile-name-field">
       <span data-i18n="profileDisplayName">Имя в игре</span>
       <input id="profile-name" type="text" autocomplete="nickname" maxlength="32">
     </label>
+    <button id="profile-cloud" type="button" class="menu-btn"><i class="fa-solid fa-cloud-arrow-up" aria-hidden="true"></i><span>Проверить сохранение</span></button>
+    <button id="profile-link-google" type="button" class="menu-btn" hidden><span>Привязать гостя к Google</span></button>
     <p id="profile-account-feedback" class="profile-account-feedback" role="status" hidden></p>
-    <div class="profile-stats">
-      <div><span><i class="fa-solid fa-crosshairs label-icon" aria-hidden="true"></i><span data-i18n="profileKills">Сбито целей</span></span><b id="profile-kills">0</b></div>
-      <div><span><span data-i18n="profileBalance">Баланс</span></span><b id="profile-money">$0</b></div>
-    </div>
     <div class="modal-actions profile-actions">
       <button id="profile-save-name" class="menu-btn primary"><i class="fa-solid fa-floppy-disk" aria-hidden="true"></i><span data-i18n="profileSaveName">Сохранить имя</span></button>
       <button id="profile-sign-out" class="menu-btn danger"><i class="fa-solid fa-arrow-right-from-bracket" aria-hidden="true"></i><span data-i18n="authSignOut">Выйти из аккаунта</span></button>
-    </div>
+    </div></div></div>
   </div>
 
   <div id="panel-support" class="modal-panel fullscreen-panel support-panel" hidden>
@@ -715,6 +919,17 @@
 </div>
 <div id="vip-purchase-notice" class="vip-purchase-notice" role="status" aria-live="polite" hidden></div>
 
+<div id="daily-layer" hidden>
+  <section id="daily-card" role="dialog" aria-modal="true" aria-labelledby="daily-title">
+    <button id="daily-close" type="button" data-i18n-aria-label="dailyClose">×</button>
+    <h2 id="daily-title" data-i18n="dailyTitle"></h2>
+    <p class="daily-hint" data-i18n="dailyInfo"></p>
+    <div id="daily-prize" role="status"></div>
+    <ol id="daily-week"></ol>
+    <div class="daily-foot"><span id="daily-timer"></span><button id="daily-ok" type="button"></button></div>
+  </section>
+</div>
+
 <div id="death-screen" role="dialog" aria-modal="true">
   <div class="death-content">
     <div class="blood-mark" aria-hidden="true">✦</div>
@@ -725,17 +940,48 @@
 
 </div>
 
+<dialog id="receipts" aria-labelledby="receipt-heading">
+  <header><strong id="receipt-heading"></strong><button type="button" id="receipt-close">×</button></header>
+  <div id="receipt-user"></div>
+  <div id="receipt-state" role="status"></div>
+  <ol id="receipt-items"></ol>
+</dialog>
+<style>
+#panel-profile #purchase-log {display:inline-flex;margin-left:12px;vertical-align:middle;font-size:12px;padding:7px 11px;width:auto;letter-spacing:0;text-transform:none;}
+#receipts {margin:auto;width:min(94vw,650px);max-height:86dvh;background:#1a211f;border:1px solid #52625c;border-radius:9px;color:#f6f4eb;padding:16px;font:14px var(--font-ui);overflow:hidden;}
+#receipts[open] {display:flex;flex-direction:column;}
+#receipts::backdrop {background:#060a0cd9;}
+#receipts header,#receipt-items li {display:flex;align-items:center;justify-content:space-between;gap:10px;}
+#receipt-heading {font-size:20px;}
+#receipt-close {color:inherit;font-size:25px;width:38px;height:36px;background:#323d38;border:none;border-radius:6px;cursor:pointer;}
+#receipt-user,#receipt-items small {display:block;color:#b7c7c1;font-size:12px;overflow-wrap:anywhere;margin:4px 0;}
+#receipt-state {color:#ebc784;}
+#receipt-items {margin:10px 0 0;padding:0;overflow:auto;overscroll-behavior:contain;touch-action:pan-y;}
+#receipt-items li {padding:11px 6px;border-top:1px solid #ffffff1f;overflow-wrap:anywhere;}
+#receipt-items b {color:#efc781;white-space:nowrap;text-align:right;}
+@media(max-height:500px){#receipts{padding:9px 14px;}#panel-profile #purchase-log{font-size:10px;padding:4px;margin-left:6px;}}
+</style>
 <div id="shift-results-screen" role="dialog" aria-modal="true" aria-labelledby="shift-results-title" hidden>
   <section class="shift-results-card">
-    <i class="fa-solid fa-flag-checkered shift-results-icon" aria-hidden="true"></i>
-    <h1 id="shift-results-title" data-i18n="shiftEndTitle">Итоги смены</h1>
-    <p id="shift-results-reason" class="shift-results-reason" data-i18n="ammoDepletedMessage" hidden></p>
-    <dl class="shift-results-list">
-      <div><dt data-i18n="shiftEndKills">Сбито воздушных целей:</dt><dd id="shift-results-kills">0</dd></div>
-      <div><dt data-i18n="shiftEndWaves">Пройдено волн:</dt><dd id="shift-results-waves">0</dd></div>
-      <div><dt data-i18n="shiftEndAmmo">Потрачено патронов:</dt><dd id="shift-results-ammo">0</dd></div>
-      <div class="shift-results-earnings"><dt data-i18n="shiftEndEarned">ЗАРАБОТАНО:</dt><dd id="shift-results-earnings">$+0</dd></div>
+    <header class="report-header">
+      <svg viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true">
+        <path d="M32 3 56 12V34Q55 49 32 61Q9 49 8 34V12Z"/>
+        <path d="m18 24 14 9 14-9M18 33l14 9 14-9M32 12v10m-5-5h10"/>
+      </svg>
+      <div><h1 id="shift-results-title" data-i18n="shiftEndTitle"></h1>
+        <span id="report-vehicle"></span></div>
+      <b id="report-mode"></b>
+    </header>
+    <p id="shift-results-reason" class="shift-results-reason" hidden></p>
+    <dl class="report-grid">
+      <div><dt data-i18n="reportKills"></dt><dd id="shift-results-kills"></dd></div>
+      <div><dt data-i18n="reportWaves"></dt><dd id="shift-results-waves"></dd></div>
+      <div><dt data-i18n="reportMissed"></dt><dd id="report-missed"></dd></div>
+      <div><dt data-i18n="reportShots"></dt><dd id="shift-results-ammo"></dd></div>
+      <div><dt data-i18n="reportCrashes"></dt><dd id="report-crashes"></dd></div>
+      <div><dt data-i18n="reportTime"></dt><dd id="report-time"></dd></div>
     </dl>
+    <div class="report-pay"><span data-i18n="reportPay"></span><strong id="shift-results-earnings"></strong></div>
     <button id="btn-shift-results-menu" class="menu-btn secondary">
       <i class="fa-solid fa-house" aria-hidden="true"></i><span data-i18n="deathMenu">В меню</span>
     </button>
@@ -747,35 +993,57 @@
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
 <script src="js/firebase-config.js?v=20261218-1841"></script>
 <script src="js/content-creator-recipients.js?v=20261225-vehicle-tweaks"></script>
-<script src="js/config.js?v=20261226-city-gifts"></script>
+<script src="js/collections.js?v=20261230-garage-3"></script>
+<script src="js/config.js?v=20261230-sync18"></script>
 <script src="js/badges.js?v=20261226-city-gifts"></script>
-<script src="js/armament.js?v=20261220-s60-5"></script>
-<script src="js/quests.js?v=20261218-2210"></script>
-<script src="js/shop.js?v=20261225-drone-promo-exclusive"></script>
-<script src="js/textures.js?v=20261218-1841"></script>
-<script src="js/audio.js?v=20261226-shahed238-silent"></script>
-<script src="js/city-vehicles-model.js?v=20261223-city-vehicles-model-2"></script>
-<script src="js/world.js?v=20261226-city-gifts"></script>
-<script src="js/daynight.js?v=20261218-2010"></script>
-<script src="js/machinegun-model.js?v=20261218-1841"></script>
+<script src="js/purchases.js?v=20261230-sync18"></script>
+<script src="js/armament.js?v=20261230-receipts-6"></script>
+<script src="js/quests.js?v=traffic-1230b"></script>
+<script src="js/shop.js?v=20261230-finish17"></script>
+<script src="js/camouflages.js?v=coop20"></script>
+<script src="js/cases.js?v=20261230-showroom-7"></script>
+<script src="js/kits.js?v=20261230-fleet16"></script>
+<script src="js/workshop.js?v=20261230-finish17"></script>
+<script src="js/daily.js?v=20261230-sync18"></script>
+<script src="js/textures.js?v=smooth26"></script>
+<script src="js/audio.js?v=20261230-garage-3"></script>
+<script src="js/city-vehicles-model.js?v=city-1"></script>
+<script src="js/urban-facades.js?v=city-1"></script>
+<script src="js/streets.js?v=avenue-1"></script>
+<script src="js/streetscape.js?v=city27"></script>
+<script src="js/traffic-contact.js?v=coop20"></script>
+<script src="js/world.js?v=smooth26"></script>
+<script src="js/daynight.js?v=smooth26"></script>
+<script src="js/machinegun-model.js?v=smooth26"></script>
 <script src="js/machinegun2-model.js?v=20261219-0314"></script>
 <script src="js/browning-model.js?v=20261219-browning"></script>
 <script src="js/zrk-launcher-model.js?v=20261218-1841"></script>
-<script src="js/strela10-model.js?v=20261218-2325"></script>
-<script src="js/pickup-model1.js?v=20261219-0025"></script>
+<script src="js/strela10-model.js?v=20261228-camo-geometry-2"></script>
+<script src="js/pickup-model1.js?v=20261229-pickup-drive-fix"></script>
 <script src="js/pickup-model-newyear.js?v=20261220-newyear-light"></script>
-<script src="js/pickup-model2.js?v=20261219-0025"></script>
-<script src="js/pickup-model4.js?v=20261220-heavy-pickup-pitchfix"></script>
+<script src="js/fleet-body.js?v=smooth26"></script>
+<script src="js/pickup-model2.js?v=20261230-fleet16"></script>
+<script src="js/pickup-model4.js?v=20261230-fleet16"></script>
 <script src="js/pickup-model3.js?v=20261220-skykeep-brand"></script>
 <script src="js/pickup-content-creator.js?v=20261221-pickup-creator-fix"></script>
-<script src="js/kraz-6322-model.js?v=20261220-ramp-suspension"></script>
+<script src="js/kraz-6322-model.js?v=20261228-camo-geometry-2"></script>
 <script src="js/s60-model.js?v=20261220-s60-5"></script>
-<script src="js/tauron-4x4-model.js?v=20261223-tauron-premium"></script>
-<script src="js/entities.js?v=20261225-vehicle-tweaks"></script>
-<script src="js/hud.js?v=20261226-city-gifts"></script>
-<script src="js/main.js?v=20261226-city-gifts"></script>
-<script src="js/auth.js?v=20261225-spawn-gift"></script>
-<script src="js/multiplayer.js?v=20261220-s60-2"></script>
+<script src="js/tauron-4x4-model.js?v=drive-1229b"></script>
+<script src="js/body-uv.js?v=20261230-body11"></script>
+<script src="js/entities.js?v=smooth26"></script>
+<script src="js/hud.js?v=zu29"></script>
+<script src="js/bay-model.js?v=20261230-run14"></script>
+<script src="js/bay-effects.js?v=20261230-finish17"></script>
+<script src="js/home-garage.js?v=20261230-finish17"></script>
+<script src="js/departure.js?v=20261230-fast15"></script>
+<script src="js/main.js?v=zu29"></script>
+<script src="js/auth.js?v=20261231-auth23"></script>
+<script src="js/coop-link.js?v=coop20"></script>
+<script src="js/coop-operator.js?v=coop22"></script>
+<script src="js/coop-scene.js?v=smooth26"></script>
+<script src="js/coop-bay.js?v=city27"></script>
+<script src="js/coop-outfit.js?v=mission24"></script>
+<script src="js/multiplayer.js?v=zu29"></script>
 <script src="js/recording-director.js?v=local-capture-1"></script>
 </body>
 </html>

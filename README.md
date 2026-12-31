@@ -4,6 +4,8 @@
 
 The Node.js server serves the game from `www/` and handles two-player rooms.
 Rooms and game state are kept in memory, so they disappear when the server restarts.
+Player positions are synchronized through WebSocket connections; REST endpoints
+remain for room creation, joining, ready state, and leaving.
 
 Run locally with Node.js 18 or newer:
 

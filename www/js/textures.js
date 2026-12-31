@@ -40,7 +40,7 @@ window.PVO = window.PVO || {};
     tex.wrapT = THREE.RepeatWrapping;
     tex.repeat.set(repeatX, repeatY);
     if (isColor) tex.encoding = THREE.sRGBEncoding;
-    tex.anisotropy = 8;
+    tex.anisotropy = PVO.lightGraphics ? 2 : 8;
     return { tex, canvas: c };
   }
 
@@ -84,7 +84,9 @@ window.PVO = window.PVO || {};
   PVO.createCanvasTex = createCanvasTex;
 
   PVO.buildProceduralTextures = function () {
-    const terrainDiff = createCanvasTex(1024, 1024, (ctx, w, h) => {
+    // The winter surface uses meadow(). Only build the alternate maps on demand.
+    let terrain, terrainNormal, camoNormal, metalNormal;
+    const getTerrain = () => terrain ||= createCanvasTex(1024, 1024, (ctx, w, h) => {
       const img = ctx.createImageData(w, h);
       const data = img.data;
       for (let y = 0; y < h; y++) {
@@ -124,7 +126,6 @@ window.PVO = window.PVO || {};
       ctx.putImageData(img, 0, 0);
     }, 24, 24, true);
 
-    const terrainNormal = generateNormalFromCanvas(terrainDiff.canvas, 3.2, 24, 24);
 
     const camoDiff = createCanvasTex(1024, 1024, (ctx, w, h) => {
       ctx.fillStyle = '#3d4a35';
@@ -165,7 +166,6 @@ window.PVO = window.PVO || {};
         ctx.stroke();
       }
     }, 2, 2, true);
-    const camoNormal = generateNormalFromCanvas(camoDiff.canvas, 1.8, 2, 2);
 
     const metalDiff = createCanvasTex(512, 512, (ctx, w, h) => {
       const grad = ctx.createLinearGradient(0, 0, w, h);
@@ -183,7 +183,6 @@ window.PVO = window.PVO || {};
         ctx.fillRect(x, y, l, 1.2);
       }
     }, 1, 1, true);
-    const metalNormal = generateNormalFromCanvas(metalDiff.canvas, 1.6, 1, 1);
 
     const crateDiff = createCanvasTex(512, 512, (ctx, w, h) => {
       ctx.fillStyle = '#475238';
@@ -252,12 +251,12 @@ window.PVO = window.PVO || {};
     }, 1, 1, true);
 
     return {
-      terrainDiff: terrainDiff.tex,
-      terrainNormal,
+      get terrainDiff(){return getTerrain().tex;},
+      get terrainNormal(){return terrainNormal ||= generateNormalFromCanvas(getTerrain().canvas, 3.2, 24, 24);},
       camoDiff: camoDiff.tex,
-      camoNormal,
+      get camoNormal(){return camoNormal ||= generateNormalFromCanvas(camoDiff.canvas, 1.8, 2, 2);},
       metalDiff: metalDiff.tex,
-      metalNormal,
+      get metalNormal(){return metalNormal ||= generateNormalFromCanvas(metalDiff.canvas, 1.6, 1, 1);},
       crateDiff: crateDiff.tex,
       droneDiff: droneDiff.tex,
       reticleTex: reticleTex.tex

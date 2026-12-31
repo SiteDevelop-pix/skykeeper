@@ -356,7 +356,9 @@ window.PVO = window.PVO || {};
       pickupTextures: pTex = {}
     } = options || {};
 
-    const texLite = getOrCreateLightweightPickupTextures();
+    const texLite = options && options.glbPickupBase
+      ? null
+      : getOrCreateLightweightPickupTextures();
 
     const addBox = options && options.addBox
       ? options.addBox
@@ -1043,6 +1045,123 @@ window.PVO = window.PVO || {};
           return overallWorldBox.clone();
         }
       };
+    }
+
+    function attachMachineGunToPickup(model, pickupGroup, machineGun) {
+      if (model.turret) return model;
+
+      const turret = {
+        base: machineGun.turretBase,
+        yaw: machineGun.turretYaw,
+        pitch: machineGun.turretPitch,
+        muzzle: machineGun.muzzleFlashMeshes[0],
+        setAim(yawRad, pitchRad) {
+          if (typeof yawRad === 'number') {
+            turret.yaw.rotation.y = yawRad;
+          }
+          if (typeof pitchRad === 'number') {
+            turret.pitch.rotation.x = Math.max(-0.26, Math.min(1.14, pitchRad));
+          }
+        }
+      };
+      const collisionSystem = createPickupCollisionSystem(pickupGroup, turret.yaw);
+
+      pickupGroup.userData.turret = turret;
+      pickupGroup.userData.colliders = collisionSystem.colliders;
+      pickupGroup.userData.colliderMeshes = collisionSystem.meshes;
+      pickupGroup.userData.updateColliders = collisionSystem.update;
+      pickupGroup.userData.checkSphereCollision = collisionSystem.checkSphere;
+      pickupGroup.userData.checkBoxCollision = collisionSystem.checkBox;
+      pickupGroup.userData.resolveCollision = collisionSystem.resolveSphere;
+
+      model.turret = turret;
+      model.colliders = collisionSystem.colliders;
+      model.colliderMeshes = collisionSystem.meshes;
+      model.updateColliders = collisionSystem.update;
+      model.checkSphereCollision = collisionSystem.checkSphere;
+      model.checkBoxCollision = collisionSystem.checkBox;
+      model.resolveCollision = collisionSystem.resolveSphere;
+      model.getWorldBoundingBox = collisionSystem.getWorldBoundingBox;
+      return model;
+    }
+
+    if (options && options.glbPickupBase) {
+      const pickupGroup = new THREE.Group();
+      pickupGroup.name = 'pvo_pickup_truck';
+      pickupGroup.position.set(0, baseHeight, 0);
+
+      const camoMat = new THREE.MeshStandardMaterial({
+        map: pTex.paintDiff || textures.camoDiff,
+        color: 0xffffff,
+        roughness: 0.68,
+        metalness: 0.16
+      });
+      const darkMetalMat = new THREE.MeshStandardMaterial({
+        color: 0x25292b,
+        roughness: 0.6,
+        metalness: 0.55
+      });
+      const rubberMat = new THREE.MeshStandardMaterial({
+        color: 0x181a1b,
+        roughness: 0.9,
+        metalness: 0.02
+      });
+
+      function addFallbackBox(width, height, depth, x, y, z, material) {
+        const mesh = new THREE.Mesh(
+          new THREE.BoxGeometry(width, height, depth),
+          material
+        );
+        mesh.position.set(x, y, z);
+        mesh.castShadow = true;
+        mesh.receiveShadow = true;
+        pickupGroup.add(mesh);
+      }
+
+      addFallbackBox(1.72, 0.34, 4.25, 0, 0.68, -0.08, darkMetalMat);
+      addFallbackBox(1.7, 0.65, 1.38, 0, 1.02, -1.78, camoMat);
+      addFallbackBox(1.64, 0.96, 1.5, 0, 1.34, -0.55, camoMat);
+      addFallbackBox(1.68, 0.12, 1.9, 0, 0.88, 1.32, darkMetalMat);
+      addFallbackBox(0.08, 0.58, 1.9, -0.8, 1.2, 1.32, camoMat);
+      addFallbackBox(0.08, 0.58, 1.9, 0.8, 1.2, 1.32, camoMat);
+
+      const wheelGroups = [];
+      const wheelGeometry = new THREE.CylinderGeometry(0.385, 0.385, 0.24, 16);
+      wheelGeometry.rotateZ(Math.PI / 2);
+      [
+        [-0.77, -1.49],
+        [0.77, -1.49],
+        [-0.77, 1.49],
+        [0.77, 1.49]
+      ].forEach(([x, z]) => {
+        const pivot = new THREE.Group();
+        pivot.position.set(x, 0.385, z);
+        pivot.userData.suspension = {
+          localX: x,
+          localZ: z,
+          restY: 0.385,
+          restSteeringY: 0,
+          radius: 0.385,
+          front: z < 0,
+          left: x < 0
+        };
+        const wheel = new THREE.Group();
+        wheel.add(new THREE.Mesh(wheelGeometry, rubberMat));
+        pivot.add(wheel);
+        pivot.userData.suspension.spinGroup = wheel;
+        pivot.userData.suspension.spinAxis = 'x';
+        pickupGroup.add(pivot);
+        wheelGroups.push(pivot);
+      });
+
+      const model = {
+        group: pickupGroup,
+        wheelGroups,
+        materials: { camoMat, darkMetalMat, rubberMat }
+      };
+      model.attachMachineGun = machineGun =>
+        attachMachineGunToPickup(model, pickupGroup, machineGun);
+      return model;
     }
 
     const pickupGroup = new THREE.Group();
@@ -1768,43 +1887,8 @@ window.PVO = window.PVO || {};
       }
     };
 
-    model.attachMachineGun = function (machineGun) {
-      if (model.turret) return model;
-
-      const turret = {
-        base: machineGun.turretBase,
-        yaw: machineGun.turretYaw,
-        pitch: machineGun.turretPitch,
-        muzzle: machineGun.muzzleFlashMeshes[0],
-        setAim(yawRad, pitchRad) {
-          if (typeof yawRad === 'number') {
-            turret.yaw.rotation.y = yawRad;
-          }
-          if (typeof pitchRad === 'number') {
-            turret.pitch.rotation.x = Math.max(-0.26, Math.min(1.14, pitchRad));
-          }
-        }
-      };
-      const collisionSystem = createPickupCollisionSystem(pickupGroup, turret.yaw);
-
-      pickupGroup.userData.turret = turret;
-      pickupGroup.userData.colliders = collisionSystem.colliders;
-      pickupGroup.userData.colliderMeshes = collisionSystem.meshes;
-      pickupGroup.userData.updateColliders = collisionSystem.update;
-      pickupGroup.userData.checkSphereCollision = collisionSystem.checkSphere;
-      pickupGroup.userData.checkBoxCollision = collisionSystem.checkBox;
-      pickupGroup.userData.resolveCollision = collisionSystem.resolveSphere;
-
-      model.turret = turret;
-      model.colliders = collisionSystem.colliders;
-      model.colliderMeshes = collisionSystem.meshes;
-      model.updateColliders = collisionSystem.update;
-      model.checkSphereCollision = collisionSystem.checkSphere;
-      model.checkBoxCollision = collisionSystem.checkBox;
-      model.resolveCollision = collisionSystem.resolveSphere;
-      model.getWorldBoundingBox = collisionSystem.getWorldBoundingBox;
-      return model;
-    };
+    model.attachMachineGun = machineGun =>
+      attachMachineGunToPickup(model, pickupGroup, machineGun);
 
     return model;
   };

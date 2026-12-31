@@ -12,6 +12,11 @@ window.PVO = window.PVO || {};
     questState: null,
     selectedVehicle: 'standard',
     ownedVehicles: ['standard'],
+    selectedCamouflage: 'standard',
+    ownedCamouflages: ['standard'],
+    ownedKits: [],
+    garageHome: {upgrades:[], presets:{}},
+    vehicleLooks: {},
     selectedWeapon: 'machinegun',
     ownedWeapons: ['machinegun'],
     ammoStock: {},
@@ -23,11 +28,74 @@ window.PVO = window.PVO || {};
       volume: 78,
       fov: 66,
       invertY: false,
+      steeringMode: 'wheel',
       quality: 'high',
       drawDistance: 'far',
       language: 'ru',
       difficulty: 'medium'
     }
+  };
+
+  PVO.kitPrices=Object.freeze({
+    scrub:750, fern:1250, pine:1800, mesh:2500,
+    roll:1500, sand:2800, grove:3200, frost:3800
+  });
+  PVO.normalizeKits=function(profile) {
+    const shop=id=>Object.prototype.hasOwnProperty.call(PVO.kitPrices,id);
+    const owned=Array.isArray(profile.ownedKits)?profile.ownedKits:[];
+    // Older clients must not delete items from a newer collection.
+    const result=new Set(owned.filter(id=>typeof id==='string'));
+    // Preserve equipment installed before the hangar switched to paid accessories.
+    for(const look of Object.values(profile.vehicleLooks || {})) {
+      for(const id of [look?.front,look?.sides]) if(shop(id)) result.add(id);
+    }
+    return [...result];
+  };
+
+  // Only a deliberate per-vehicle choice overrides the factory paint.
+  PVO.normalizeLooks = function (profile) {
+    const result = {};
+    const saved = profile.vehicleLooks;
+    const paints = Array.isArray(profile.ownedCamouflages) ? profile.ownedCamouflages : [];
+    const kitAllowed=(slot,id)=>PVO.collections.kits.get(id)?.slot===slot &&
+      Array.isArray(profile.ownedKits) && profile.ownedKits.includes(id);
+    const vehicles = Array.isArray(profile.ownedVehicles) ? profile.ownedVehicles : ['standard'];
+    const ids = new Set([...vehicles, ...Object.keys(saved || {})]);
+    for (const id of ids) {
+      if (!['standard','newYearPickup','armored','heavyTactical','landtrek','tauron4x4',
+          'contentCreator','strela10','kraz6322'].includes(id)) continue;
+      const look = saved && saved[id];
+      if (!look && saved) continue;
+      const paint = look?.updated > 0 ? look.paint : 'standard';
+      result[id] = {
+        paint: paints.includes(paint) ? paint : 'standard',
+        front: ['fern','pine','scrub','mesh'].includes(look?.front) || kitAllowed('front',look?.front) ? look.front : 'none',
+        sides: ['grove','sand','frost','roll'].includes(look?.sides) || kitAllowed('sides',look?.sides) ? look.sides : 'none',
+        updated: Number.isSafeInteger(look?.updated) ? look.updated : 0
+      };
+    }
+    return result;
+  };
+  PVO.getLook = function (id = PVO.profile.selectedVehicle) {
+    return PVO.profile.vehicleLooks?.[id] || {paint:'standard', front:'none', sides:'none', updated:0};
+  };
+  PVO.setLook = function (id, changes) {
+    const profile = PVO.profile;
+    const old = PVO.getLook(id);
+    profile.vehicleLooks[id] = {...old, ...changes, updated:Math.max(old.updated+1, Date.now())};
+    profile.selectedCamouflage = PVO.getLook().paint;
+  };
+
+  PVO.homeState = function(profile) {
+    const home = profile.garageHome || {};
+    const keys = Array.isArray(home.upgrades) ? home.upgrades : [];
+    const presets = PVO.normalizeLooks({...profile, vehicleLooks:home.presets || {}});
+    for (const look of Object.values(presets)) {
+      for (const slot of ['front','sides']) {
+        if (!Array.isArray(profile.ownedKits) || !profile.ownedKits.includes(look[slot])) look[slot]='none';
+      }
+    }
+    return { upgrades:[...new Set(keys.filter(key=>typeof key==='string'))], presets };
   };
 
   function loadProfile(storageKey = SAVE_KEY) {
@@ -38,9 +106,15 @@ window.PVO = window.PVO || {};
       const ownedVehicles = Array.isArray(parsed.ownedVehicles)
         ? parsed.ownedVehicles.filter(vehicleId => vehicleId !== 'tesla')
         : ['standard'];
+      const ownedCamouflages = Array.isArray(parsed.ownedCamouflages)
+        ? Array.from(new Set(parsed.ownedCamouflages.filter(id => typeof id === 'string')))
+        : ['standard'];
+      if (!ownedCamouflages.includes('standard')) ownedCamouflages.unshift('standard');
       const selectedVehicle = typeof parsed.selectedVehicle === 'string'
         ? parsed.selectedVehicle
         : 'standard';
+      const vehicleLooks=PVO.normalizeLooks({...parsed,ownedVehicles,ownedCamouflages});
+      const selectedCamouflage=vehicleLooks[selectedVehicle]?.paint || 'standard';
       const settings = Object.assign({}, defaultProfile.settings, parsed.settings || {});
       delete settings.salvos;
       const savedAmmoStock = parsed.ammoStock && typeof parsed.ammoStock === 'object' && !Array.isArray(parsed.ammoStock)
@@ -63,6 +137,11 @@ window.PVO = window.PVO || {};
         questState: parsed.questState && typeof parsed.questState === 'object' ? parsed.questState : null,
         selectedVehicle: selectedVehicle === 'tesla' ? 'standard' : selectedVehicle,
         ownedVehicles,
+        selectedCamouflage,
+        ownedCamouflages,
+        ownedKits: PVO.normalizeKits(parsed),
+        garageHome: PVO.homeState(parsed),
+        vehicleLooks,
         selectedWeapon: typeof parsed.selectedWeapon === 'string' ? parsed.selectedWeapon : 'machinegun',
         ownedWeapons: Array.isArray(parsed.ownedWeapons) ? parsed.ownedWeapons : ['machinegun'],
         ammoStock: savedAmmoStock,
@@ -97,6 +176,107 @@ window.PVO = window.PVO || {};
       continueMission: 'Продолжить смену',
       endShift: 'Завершить смену',
       inventory: 'Магазин',
+      cases: 'Кейсы',
+      crateDaily: 'Бесплатный кейс «Тайга»',
+      crateDailyHint: 'Один раз в 24 часа на аккаунт',
+      crateLuxe: 'Премиум',
+      cratePrev: 'Предыдущие кейсы',
+      crateNext: 'Следующие кейсы',
+      crateTry: 'Нажмите на предмет для примерки',
+      crateOdds: 'Шансы выпадения',
+      cratePrice: 'Открыть за {price}',
+      crateShort: 'Не хватает {price}',
+      crateKit: 'Новый обвес',
+      crateWait: 'Открываем…',
+      crateReward: 'Забрать {price}',
+      crateCredit: 'Серия собрана. Вместо повтора вы получите {price}.',
+      cratePaid: 'Получено {price}',
+      crateNextFree: 'Бесплатно через {time}',
+      cratePending: 'Не удалось получить кейс. Повторите попытку.',
+      crateCheck: 'Проверить доступность',
+      crateNote: 'Без повторов. Шансы обновляются после открытия.',
+      crateStarter: 'За три первые серии',
+      reportKills: 'Сбито целей',
+      reportWaves: 'Пройдено волн',
+      reportMissed: 'Пропущено',
+      reportShots: 'Выстрелы',
+      reportCrashes: 'ДТП',
+      reportTime: 'Время смены',
+      reportPay: 'Заработано за смену',
+      dailyTitle: 'Подарки за вход',
+      dailyShortcut: 'Подарки',
+      dailyNext: 'Следующий подарок через',
+      dailyReceived: 'Подарок получен',
+      dailyWait: 'Получаем подарок…',
+      dailyOffline: 'Подключитесь к сети, чтобы получить подарок',
+      dailyRetry: 'Повторить',
+      dailyDay: 'День {day}',
+      dailyInfo: 'Каждые 24 часа. Пропуск дня не сбросит прогресс.',
+      dailyCamo: 'Камуфляж',
+      dailyRare: 'Редкая окраска',
+      dailyRounds: 'Патроны 12,7',
+      dailyStock: 'Набор патронов',
+      dailyRockets: 'Ракеты ЗРК',
+      dailyCash: 'Доллары',
+      dailyDone: 'Отлично',
+      dailyClose: 'Закрыть',
+      dailyReady: 'Доступно',
+      lookCamouflage: 'Камуфляжи',
+      lookKits: 'Обвесы',
+      lookLocked: 'Нужна машина',
+      lookMine: 'Мои',
+      lookAll: 'Все',
+      lookField: 'Военные',
+      lookRed: 'Красные',
+      lookPink: 'Розовые',
+      lookGold: 'Золотые',
+      lookBlue: 'Синие',
+      lookFront: 'Спереди',
+      lookSides: 'На бортах',
+      lookStock: 'Заводская',
+      lookNone: 'Без обвеса',
+      lookFern: 'Кусты',
+      lookPine: 'Хвоя',
+      lookScrub: 'Сухая трава',
+      lookMesh: 'Сеть',
+      lookGrove: 'Лесная сеть',
+      lookSand: 'Степная сеть',
+      lookFrost: 'Снежная сеть',
+      lookRoll: 'Скатки',
+      lookSave: 'Применить',
+      lookSaved: 'Установлено',
+      lookFree: 'Для этой машины',
+      kitPurchaseNote: 'Купить и установить. Для всех машин аккаунта.',
+      lookHint: 'Настройки сохраняются отдельно для каждой машины',
+      lookReset: 'Снять всё',
+      lookHangar: 'В ангар',
+      shiftTitle: 'Сложность смены',
+      shiftHint: 'Выберите режим, затем боезапас',
+      shiftSpeed: 'Базовая скорость',
+      shiftUnits: 'м/с',
+      shiftAttack: 'Атака',
+      shiftLast: 'Прошлый выбор',
+      shiftEasy: 'Спокойный полёт без атак',
+      shiftMedium: 'Редкие атаки и манёвры',
+      shiftHard: 'Каждая вторая группа атакует',
+      shiftDangerous: 'Почти все группы идут в атаку',
+      casesHint: 'Без повторов. Шансы обновляются после открытия.',
+      caseContents: 'Содержимое кейса',
+      caseTry: 'Нажмите на раскраску для примерки',
+      caseBonus: 'За полную коллекцию',
+      caseBonusWon: 'Бонус получен',
+      caseBonusAdded: 'В коллекции также «{name}» за все {count} раскрасок!',
+      caseOpen: 'Открыть бесплатно',
+      caseAgain: 'Открыть ещё',
+      caseComplete: 'Серия собрана',
+      caseSkip: 'Пропустить',
+      caseReturn: 'К кейсам',
+      caseReceived: 'Новый камуфляж',
+      casePreview: 'Примерка',
+      caseRotate: 'Потяните, чтобы повернуть технику',
+      caseExclusive: 'Из кейса «{name}»',
+      caseEquip: 'Установить',
+      caseOwned: 'В коллекции',
       inventoryTitle: 'МАГАЗИН',
       hangar: 'Ангар',
       hangarKicker: 'АВТОПАРК ПВО',
@@ -187,6 +367,7 @@ window.PVO = window.PVO || {};
       ammoOpenShop: 'К боеприпасам',
       ammoTracer: 'Трассерные',
       ammoBuy: 'Купить',
+      supplyAdded: 'Куплено',
       ammoQuantityToBuy: 'Количество к покупке: {caliber}',
       ammoTotalPrice: 'Итого: ${total}',
       ammoQuantity: 'В наличии: {count}',
@@ -227,8 +408,9 @@ window.PVO = window.PVO || {};
       placeThird: '3 место',
       donorNote: 'Если вы хотите попасть в этот список, пожалуйста, указывайте свое имя или псевдоним в комментарии, когда отправляете донат в банку.',
       balance: 'Баланс',
+      controlGroup: 'Управление', videoGroup: 'Изображение и звук', driveInput: 'Вождение', arrows: 'Стрелки', muteSound: 'Без звука',
       settingsTitle: 'НАСТРОЙКИ',
-      sensitivity: 'Чувствительность мыши',
+      sensitivity: 'Чувствительность',
       volume: 'Громкость звука',
       fov: 'Угол обзора FOV',
       quality: 'Качество графики',
@@ -334,7 +516,7 @@ window.PVO = window.PVO || {};
       buy: 'КУПИТЬ ${price}',
       equipped: 'УСТАНОВЛЕНО',
       difficultyTitle: 'Сложность:',
-      difficultyEasy: 'Легкая',
+      difficultyEasy: 'Лёгкая',
       difficultyEasyDesc: 'Скорость воздушных целей низкая, идеально для новичков',
       difficultyMedium: 'Средняя',
       difficultyMediumDesc: 'Скорость воздушных целей заметно быстрее, подходит для опытных ребят',
@@ -398,6 +580,107 @@ window.PVO = window.PVO || {};
       continueMission: 'Продовжити зміну',
       endShift: 'Завершити зміну',
       inventory: 'Магазин',
+      cases: 'Кейси',
+      crateDaily: 'Безкоштовний кейс «Тайга»',
+      crateDailyHint: 'Раз на 24 години на акаунт',
+      crateLuxe: 'Преміум',
+      cratePrev: 'Попередні кейси',
+      crateNext: 'Наступні кейси',
+      crateTry: 'Натисніть на предмет для примірки',
+      crateOdds: 'Шанси випадіння',
+      cratePrice: 'Відкрити за {price}',
+      crateShort: 'Бракує {price}',
+      crateKit: 'Новий обвіс',
+      crateWait: 'Відкриваємо…',
+      crateReward: 'Забрати {price}',
+      crateCredit: 'Серію зібрано. Замість повтору ви отримаєте {price}.',
+      cratePaid: 'Отримано {price}',
+      crateNextFree: 'Безкоштовно через {time}',
+      cratePending: 'Не вдалося отримати кейс. Спробуйте ще.',
+      crateCheck: 'Перевірити доступність',
+      crateNote: 'Без повторів. Шанси оновлюються після відкриття.',
+      crateStarter: 'За три перші серії',
+      reportKills: 'Збито цілей',
+      reportWaves: 'Пройдено хвиль',
+      reportMissed: 'Пропущено',
+      reportShots: 'Постріли',
+      reportCrashes: 'ДТП',
+      reportTime: 'Час зміни',
+      reportPay: 'Зароблено за зміну',
+      dailyTitle: 'Подарунки за вхід',
+      dailyShortcut: 'Подарунки',
+      dailyNext: 'Наступний подарунок через',
+      dailyReceived: 'Подарунок отримано',
+      dailyWait: 'Отримуємо подарунок…',
+      dailyOffline: 'Підключіться до мережі, щоб отримати подарунок',
+      dailyRetry: 'Повторити',
+      dailyDay: 'День {day}',
+      dailyInfo: 'Кожні 24 години. Пропуск дня не скине прогрес.',
+      dailyCamo: 'Камуфляж',
+      dailyRare: 'Рідкісне забарвлення',
+      dailyRounds: 'Набої 12,7',
+      dailyStock: 'Набір набоїв',
+      dailyRockets: 'Ракети ЗРК',
+      dailyCash: 'Долари',
+      dailyDone: 'Чудово',
+      dailyClose: 'Закрити',
+      dailyReady: 'Доступно',
+      lookCamouflage: 'Камуфляжі',
+      lookKits: 'Обвіси',
+      lookLocked: 'Потрібна машина',
+      lookMine: 'Мої',
+      lookAll: 'Усі',
+      lookField: 'Військові',
+      lookRed: 'Червоні',
+      lookPink: 'Рожеві',
+      lookGold: 'Золоті',
+      lookBlue: 'Сині',
+      lookFront: 'Спереду',
+      lookSides: 'На бортах',
+      lookStock: 'Заводське',
+      lookNone: 'Без обвісу',
+      lookFern: 'Кущі',
+      lookPine: 'Хвоя',
+      lookScrub: 'Суха трава',
+      lookMesh: 'Сітка',
+      lookGrove: 'Лісова сітка',
+      lookSand: 'Степова сітка',
+      lookFrost: 'Снігова сітка',
+      lookRoll: 'Згортки',
+      lookSave: 'Застосувати',
+      lookSaved: 'Встановлено',
+      lookFree: 'Для цієї машини',
+      kitPurchaseNote: 'Купити й установити. Для всіх машин акаунта.',
+      lookHint: 'Налаштування зберігаються окремо для кожної машини',
+      lookReset: 'Зняти все',
+      lookHangar: 'До ангара',
+      shiftTitle: 'Складність зміни',
+      shiftHint: 'Виберіть режим, потім боєзапас',
+      shiftSpeed: 'Базова швидкість',
+      shiftUnits: 'м/с',
+      shiftAttack: 'Атака',
+      shiftLast: 'Минулий вибір',
+      shiftEasy: 'Спокійний політ без атак',
+      shiftMedium: 'Поодинокі атаки й маневри',
+      shiftHard: 'Кожна друга група атакує',
+      shiftDangerous: 'Майже всі групи атакують',
+      casesHint: 'Без повторів. Шанси оновлюються після відкриття.',
+      caseContents: 'Вміст кейса',
+      caseTry: 'Натисніть на забарвлення для примірки',
+      caseBonus: 'За повну колекцію',
+      caseBonusWon: 'Бонус отримано',
+      caseBonusAdded: 'У колекції також «{name}» за всі {count} забарвлень!',
+      caseOpen: 'Відкрити безкоштовно',
+      caseAgain: 'Відкрити ще',
+      caseComplete: 'Серію зібрано',
+      caseSkip: 'Пропустити',
+      caseReturn: 'До кейсів',
+      caseReceived: 'Новий камуфляж',
+      casePreview: 'Примірка',
+      caseRotate: 'Потягніть, щоб повернути техніку',
+      caseExclusive: 'З кейса «{name}»',
+      caseEquip: 'Встановити',
+      caseOwned: 'У колекції',
       inventoryTitle: 'МАГАЗИН',
       hangar: 'Ангар',
       hangarKicker: 'АВТОПАРК ППО',
@@ -488,6 +771,7 @@ window.PVO = window.PVO || {};
       ammoOpenShop: 'До боєприпасів',
       ammoTracer: 'Трасерні',
       ammoBuy: 'Купити',
+      supplyAdded: 'Придбано',
       ammoQuantityToBuy: 'Кількість до купівлі: {caliber}',
       ammoTotalPrice: 'Разом: ${total}',
       ammoQuantity: 'У наявності: {count}',
@@ -528,8 +812,9 @@ window.PVO = window.PVO || {};
       placeThird: '3 місце',
       donorNote: 'Якщо ви хочете потрапити до цього списку, будь ласка, вкажіть своє ім’я або псевдонім у коментарі під час переказу донату на банку.',
       balance: 'Баланс',
+      controlGroup: 'Керування', videoGroup: 'Зображення та звук', driveInput: 'Водіння', arrows: 'Стрілки', muteSound: 'Без звуку',
       settingsTitle: 'НАЛАШТУВАННЯ',
-      sensitivity: 'Чутливість миші',
+      sensitivity: 'Чутливість',
       volume: 'Гучність звуку',
       fov: 'Кут огляду FOV',
       quality: 'Якість графіки',
@@ -700,6 +985,107 @@ window.PVO = window.PVO || {};
       continueMission: 'Continue mission',
       endShift: 'End shift',
       inventory: 'Shop',
+      cases: 'Cases',
+      crateDaily: 'Free Taiga case',
+      crateDailyHint: 'Once per account every 24 hours',
+      crateLuxe: 'Premium',
+      cratePrev: 'Previous cases',
+      crateNext: 'Next cases',
+      crateTry: 'Select an item to preview',
+      crateOdds: 'Drop chances',
+      cratePrice: 'Open for {price}',
+      crateShort: 'Need {price} more',
+      crateKit: 'New accessory',
+      crateWait: 'Opening…',
+      crateReward: 'Claim {price}',
+      crateCredit: 'Set complete. Get {price} instead of a duplicate.',
+      cratePaid: 'Received {price}',
+      crateNextFree: 'Free in {time}',
+      cratePending: 'Case unavailable. Try again.',
+      crateCheck: 'Check availability',
+      crateNote: 'No duplicates. Chances update after each opening.',
+      crateStarter: 'First three sets',
+      reportKills: 'Targets down',
+      reportWaves: 'Waves cleared',
+      reportMissed: 'Missed',
+      reportShots: 'Shots fired',
+      reportCrashes: 'Crashes',
+      reportTime: 'Duration',
+      reportPay: 'Shift earnings',
+      dailyTitle: 'Login gifts',
+      dailyShortcut: 'Gifts',
+      dailyNext: 'Next gift in',
+      dailyReceived: 'Gift received',
+      dailyWait: 'Collecting gift…',
+      dailyOffline: 'Connect to collect your gift',
+      dailyRetry: 'Retry',
+      dailyDay: 'Day {day}',
+      dailyInfo: 'Every 24 hours. Missing a day keeps your progress.',
+      dailyCamo: 'Camouflage',
+      dailyRare: 'Rare finish',
+      dailyRounds: '12.7 mm rounds',
+      dailyStock: 'Ammo bundle',
+      dailyRockets: 'SAM missiles',
+      dailyCash: 'Dollars',
+      dailyDone: 'Great',
+      dailyClose: 'Close',
+      dailyReady: 'Ready',
+      lookCamouflage: 'Camouflage',
+      lookKits: 'Accessories',
+      lookLocked: 'Vehicle locked',
+      lookMine: 'Owned',
+      lookAll: 'All',
+      lookField: 'Field',
+      lookRed: 'Red',
+      lookPink: 'Pink',
+      lookGold: 'Gold',
+      lookBlue: 'Blue',
+      lookFront: 'Front',
+      lookSides: 'Sides',
+      lookStock: 'Factory',
+      lookNone: 'None',
+      lookFern: 'Bushes',
+      lookPine: 'Pine',
+      lookScrub: 'Dry grass',
+      lookMesh: 'Net',
+      lookGrove: 'Forest net',
+      lookSand: 'Sand net',
+      lookFrost: 'Snow net',
+      lookRoll: 'Bedrolls',
+      lookSave: 'Apply',
+      lookSaved: 'Equipped',
+      lookFree: 'For this vehicle',
+      kitPurchaseNote: 'Buy and equip. Unlocks for all vehicles.',
+      lookHint: 'Each vehicle has its own setup',
+      lookReset: 'Remove all',
+      lookHangar: 'Hangar',
+      shiftTitle: 'Shift difficulty',
+      shiftHint: 'Pick a mode, then choose your ammo',
+      shiftSpeed: 'Base speed',
+      shiftUnits: 'm/s',
+      shiftAttack: 'Attack',
+      shiftLast: 'Last pick',
+      shiftEasy: 'Slow flybys, no attacks',
+      shiftMedium: 'Occasional attacks and turns',
+      shiftHard: 'Half the groups attack',
+      shiftDangerous: 'Most groups attack',
+      casesHint: 'No duplicates. Chances update after each opening.',
+      caseContents: 'Case contents',
+      caseTry: 'Select a finish to preview it',
+      caseBonus: 'Full collection reward',
+      caseBonusWon: 'Bonus unlocked',
+      caseBonusAdded: 'You also unlocked {name} for collecting all {count} finishes!',
+      caseOpen: 'Open for free',
+      caseAgain: 'Open another',
+      caseComplete: 'Set complete',
+      caseSkip: 'Skip',
+      caseReturn: 'Back to cases',
+      caseReceived: 'New camouflage',
+      casePreview: 'Preview',
+      caseRotate: 'Drag to rotate your vehicle',
+      caseExclusive: 'From the {name} case',
+      caseEquip: 'Equip',
+      caseOwned: 'Collected',
       inventoryTitle: 'SHOP',
       hangar: 'Hangar',
       hangarKicker: 'AIR DEFENSE MOTOR POOL',
@@ -790,6 +1176,7 @@ window.PVO = window.PVO || {};
       ammoOpenShop: 'Open ammunition shop',
       ammoTracer: 'Tracer',
       ammoBuy: 'Buy',
+      supplyAdded: 'Purchased',
       ammoQuantityToBuy: 'Quantity to buy: {caliber}',
       ammoTotalPrice: 'Total: ${total}',
       ammoQuantity: 'In stock: {count}',
@@ -830,8 +1217,9 @@ window.PVO = window.PVO || {};
       placeThird: '3rd place',
       donorNote: 'To be included on this list, please add your name or nickname in the comment when donating to the jar.',
       balance: 'Balance',
+      controlGroup: 'Controls', videoGroup: 'Video and audio', driveInput: 'Driving', arrows: 'Arrows', muteSound: 'Mute',
       settingsTitle: 'SETTINGS',
-      sensitivity: 'Mouse sensitivity',
+      sensitivity: 'Sensitivity',
       volume: 'Volume',
       fov: 'Field of view',
       quality: 'Graphics quality',
@@ -1059,8 +1447,8 @@ window.PVO = window.PVO || {};
       PVO.profile = PVO.createDefaultProfile();
     }
     activeProfileStorageKey = scopedKey;
-    PVO.applyExclusiveVehicleGrantsForUid(uid);
-    PVO.saveProfileLocally();
+    // Never overwrite the last local copy before Firestore confirms this UID.
+    return scopedRaw;
   };
   PVO.deactivateProfileForUid = function () {
     activeProfileStorageKey = null;
@@ -1236,6 +1624,12 @@ window.PVO = window.PVO || {};
   PVO.AMMUNITION = ammunitionTypes.map(ammo => ({ ...ammo, tracer: ammo.tracer === true }));
   PVO.AMMUNITION_BY_ID = Object.fromEntries(PVO.AMMUNITION.map(ammo => [ammo.id, ammo]));
   PVO.FREE_MISSION_AMMO = { id: '12-7x108', count: 200 };
+  PVO.missionBonus = id => {
+    if (id === '57x348sr') return 0;
+    const owned = PVO.profile.owned;
+    return (id === PVO.FREE_MISSION_AMMO.id ? PVO.FREE_MISSION_AMMO.count : 0) +
+      (owned.belt400 ? 100 : owned.belt300 ? 50 : 0);
+  };
   PVO.profile.ammoStock = Object.fromEntries(Object.entries(PVO.profile.ammoStock || {})
     .filter(([id, count]) => PVO.AMMUNITION_BY_ID[id] && Number.isSafeInteger(count) && count > 0));
   PVO.profile.zrkRocketStock = Number.isSafeInteger(PVO.profile.zrkRocketStock) &&

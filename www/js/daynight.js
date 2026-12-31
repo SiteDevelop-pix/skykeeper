@@ -75,6 +75,7 @@ window.PVO = window.PVO || {};
     };
 
     const material = new THREE.ShaderMaterial({
+      defines:{LIGHT_SKY: PVO.lightGraphics ? 1 : 0},
       side: THREE.BackSide,
       depthWrite: false,
       fog: false,
@@ -118,7 +119,12 @@ window.PVO = window.PVO || {};
           float v = 0.0;
           float a = 0.5;
           mat2 rot = mat2(0.8, 0.6, -0.6, 0.8);
-          for (int i = 0; i < 5; i++) {
+          #if LIGHT_SKY
+            const int octaves = 3;
+          #else
+            const int octaves = 5;
+          #endif
+          for (int i = 0; i < octaves; i++) {
             v += a * noise(p);
             p = rot * p * 2.03;
             a *= 0.5;
@@ -208,7 +214,12 @@ window.PVO = window.PVO || {};
             vec2 baseUV = d.xz / (d.y + 0.20);
             vec2 cloudUV = baseUV * 1.18 + vec2(cloudT * 0.009, cloudT * 0.003);
             float c = fbm(cloudUV);
-            float cLitSample = fbm(cloudUV + (uSunVis > 0.1 ? sunD.xz : moonD.xz) * 0.08);
+            #if LIGHT_SKY
+              c *= 1.10;
+              float cLitSample = 0.56;
+            #else
+              float cLitSample = fbm(cloudUV + (uSunVis > 0.1 ? sunD.xz : moonD.xz) * 0.08);
+            #endif
             float cloudMask = smoothstep(0.50, 0.69, c) * smoothstep(0.015, 0.16, d.y);
             float edgeLight = clamp((c - cLitSample) * 2.4 + 0.5, 0.0, 1.0);
             vec3 cloudCol = mix(uCloudShadow, uCloudLit, smoothstep(0.22, 0.88, edgeLight));
@@ -370,6 +381,12 @@ window.PVO = window.PVO || {};
     update(dt) {
       state.lastManualMs = performance.now();
       advance(dt);
+    },
+    setLightSky(light) {
+      const mat=state.skyMesh?.material;
+      if(!mat || mat.defines.LIGHT_SKY===+light)return;
+      mat.defines.LIGHT_SKY=+light;
+      mat.needsUpdate=true;
     },
     setDuration(seconds) {
       if (seconds > 0) state.cycleDuration = seconds;

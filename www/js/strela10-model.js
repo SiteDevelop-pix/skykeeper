@@ -325,6 +325,7 @@ window.PVO = window.PVO || {};
 
     const materials = PVO._strela10Materials ||
       (PVO._strela10Materials = createStrelaMaterials());
+    materials.camoMat = materials.olive;
 
     function addBox(parent, w, h, d, x, y, z, material, rx, ry, rz) {
       const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), material);

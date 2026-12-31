@@ -50,9 +50,76 @@ window.PVO = window.PVO || {};
     return Math.abs(z - riverCenterZ(x)) < riverHalfWidth(x) + margin;
   }
 
+  const bridgeParts=[];
+  const curbHalfWidth=.55;
+  const curbCenter=BRIDGE_HALF_ROAD_WIDTH+curbHalfWidth;
+  // Sweep an oriented footprint against the finite concrete edges. Each separating
+  // axis gives the interval during which the projections overlap.
+  PVO.constrainBridge = function(start,next,yaw,length,width,previous=yaw) {
+    const pad=length+width+5;
+    if(Math.min(start.z,next.z)>BRIDGE_Z0+pad || Math.max(start.z,next.z)<BRIDGE_Z1-pad ||
+       Math.min(start.x,next.x)>BRIDGE_X+pad || Math.max(start.x,next.x)<BRIDGE_X-pad) return false;
+    let x=start.x, z=start.z, dx=next.x-x, dz=next.z-z;
+    const cz=(BRIDGE_Z0+BRIDGE_Z1)*.5, half=(BRIDGE_Z0-BRIDGE_Z1)*.5+.06;
+    function sweep(angle,vx,vz){
+      const s=Math.sin(angle),c=Math.cos(angle);
+      const axes=[[1,0],[0,1],[s,c],[c,-s]];
+      let first=null;
+      for(const side of [-1,1]){
+        const rx=x-BRIDGE_X-side*curbCenter, rz=z-cz;
+        let enter=-Infinity,exit=Infinity,nx=0,nz=0,depth=Infinity,px=0,pz=0;
+        for(const [a,b] of axes){
+          const reach=Math.abs(a)*curbHalfWidth+Math.abs(b)*half+
+            Math.abs(a*s+b*c)*length+Math.abs(a*c-b*s)*width;
+          const d=rx*a+rz*b,v=vx*a+vz*b;
+          const overlap=reach-Math.abs(d);
+          if(overlap<depth){depth=overlap;px=a*Math.sign(d);pz=b*Math.sign(d);}
+          if(Math.abs(v)<1e-9){
+            if(overlap<=0){exit=-Infinity;break;}
+            continue;
+          }
+          const t0=(-reach-d)/v,t1=(reach-d)/v;
+          if(Math.min(t0,t1)>enter){
+            enter=Math.min(t0,t1);nx=-Math.sign(v)*a;nz=-Math.sign(v)*b;
+          }
+          exit=Math.min(exit,Math.max(t0,t1));
+        }
+        if(exit<=0 || enter>=exit || enter>1) continue;
+        if(depth>1e-6) return {t:0,nx:px,nz:pz,depth};
+        if(enter>=-1e-6 && (!first || enter<first.t)) first={t:Math.max(0,enter),nx,nz};
+      }
+      return first;
+    }
+    let touched=false,blocked=0;
+    // Keep the last safe angle when steering a long vehicle against a wall.
+    if(previous!==yaw && sweep(yaw,0,0)){
+      let lo=0,hi=1;
+      for(let i=0;i<9;i++){
+        const t=(lo+hi)*.5;
+        if(sweep(previous+(yaw-previous)*t,0,0)) hi=t;else lo=t;
+      }
+      yaw=previous+(yaw-previous)*lo;
+      touched=true;
+    }
+    for(let i=0;i<3;i++){
+      const hit=sweep(yaw,dx,dz);
+      if(!hit){x+=dx;z+=dz;break;}
+      touched=true;
+      const {t,nx,nz}=hit;
+      const push=(hit.depth||0)+.0001;
+      x+=dx*t+nx*push;z+=dz*t+nz*push;
+      const inward=Math.min(0,dx*nx+dz*nz);
+      blocked=Math.max(blocked,-inward/Math.max(.0001,Math.hypot(dx,dz)));
+      dx=(dx-inward*nx)*(1-t);dz=(dz-inward*nz)*(1-t);
+    }
+    if(!touched) return false;
+    next.x=x;next.z=z;
+    return {yaw,blocked};
+  };
+
   PVO.isVehicleInWater = function (x, z) {
     const onBridge = z <= BRIDGE_Z0 + 4 && z >= BRIDGE_Z1 - 4 &&
-      Math.abs(x - BRIDGE_X) <= BRIDGE_HALF_ROAD_WIDTH + 2.8;
+      Math.abs(x - BRIDGE_X) <= BRIDGE_HALF_ROAD_WIDTH;
     return !onBridge && isInRiver(x, z, 3);
   };
 
@@ -83,6 +150,8 @@ window.PVO = window.PVO || {};
     { axis: 'z', fixed:   96.0, from: -436.0, to: -168.0, hw: 2.7 }, // Восточная ул.
     { axis: 'z', fixed:  182.0, from: -372.0, to: -168.0, hw: 2.6 }  // Промышленный проезд
   ];
+
+  const cityStreets=[...TOWN_STREETS,{axis:'z',fixed:BRIDGE_X,hw:3.8,from:-445,to:BRIDGE_Z1}];
 
   // Размеченные парковки города
   const PARKING_LOTS = [
@@ -166,6 +235,14 @@ window.PVO = window.PVO || {};
         if (withinLength && distance <= street.hw) return 0.075;
       }
     }
+    if(z>=-445 && z<=BRIDGE_Z1){
+      for(const s of cityStreets){
+        const along=s.axis==='x'?x:z;
+        if(along<s.from||along>s.to) continue;
+        const r=Math.abs((s.axis==='x'?z:x)-s.fixed)-s.hw;
+        if(r>0 && r<2.6) return .09+.108*smooth(r,0,.24)-.19*smooth(r,2.35,2.6);
+      }
+    }
     if (z < -144.0 && z > -410.0 && isInParkingLot(x, z, 0)) return 0.065;
     return 0;
   }
@@ -242,6 +319,11 @@ window.PVO = window.PVO || {};
       h = THREE.MathUtils.lerp(h, rampHeight, roadMask);
     }
 
+    const endDist=Math.min(Math.abs(z-BRIDGE_Z0),Math.abs(z-BRIDGE_Z1));
+    if (endDist<12 && Math.abs(x-BRIDGE_X)<9) {
+      const blend=(1-smooth(endDist,3,12))*(1-smooth(Math.abs(x-BRIDGE_X),4,9));
+      h=THREE.MathUtils.lerp(h,BRIDGE_BASE_Y-.01,blend);
+    }
     return h;
   };
 
@@ -489,282 +571,6 @@ window.PVO = window.PVO || {};
       }
     }, 1, 1);
 
-    // 2. Деревянный / оштукатуренный загородный дом
-    const cottageWood = makeWorldTex(res, res, (ctx, w, h) => {
-      ctx.fillStyle = '#d4cab8';
-      ctx.fillRect(0, 0, w, h);
-
-      const planks = 24;
-      const ph = h / planks;
-      for (let i = 0; i < planks; i++) {
-        const y = i * ph;
-        ctx.fillStyle = i % 2 === 0 ? 'rgba(255,255,255,0.06)' : 'rgba(65,50,35,0.06)';
-        ctx.fillRect(0, y, w, ph);
-        ctx.fillStyle = 'rgba(55, 42, 28, 0.22)';
-        ctx.fillRect(0, y + ph - 1.5, w, 1.5);
-      }
-
-      ctx.fillStyle = '#5a4330';
-      ctx.fillRect(0, 0, w * 0.05, h);
-      ctx.fillRect(w * 0.95, 0, w * 0.05, h);
-      ctx.fillRect(0, 0, w, h * 0.045);
-
-      drawEaveAO(ctx, w, h, 0.06);
-      drawSnowPlinth(ctx, w, h, 0.15);
-
-      for (let i = 0; i < 3; i++) {
-        drawWindow(ctx, w * (0.14 + i * 0.28), h * 0.16, w * 0.16, h * 0.22, 0.48, '#f0ece2', '#476a85', '#1d2f3e', '#5d4230');
-      }
-      drawWindow(ctx, w * 0.14, h * 0.52, w * 0.16, h * 0.22, 0.55, '#f0ece2', '#476a85', '#1d2f3e', '#5d4230');
-      drawWindow(ctx, w * 0.70, h * 0.52, w * 0.16, h * 0.22, 0.55, '#f0ece2', '#476a85', '#1d2f3e', '#5d4230');
-
-      ctx.fillStyle = '#4e3726';
-      ctx.fillRect(w * 0.42, h * 0.54, w * 0.16, h * 0.32);
-      ctx.strokeStyle = '#d9cfc0';
-      ctx.lineWidth = Math.max(1.5, w * 0.008);
-      ctx.strokeRect(w * 0.42, h * 0.54, w * 0.16, h * 0.32);
-    }, 1, 1);
-
-    // 3. Панельная 5-этажка
-    const panelBlock = makeWorldTex(res, res, (ctx, w, h) => {
-      ctx.fillStyle = '#c4cbd2';
-      ctx.fillRect(0, 0, w, h);
-
-      const cols = 6;
-      const rows = 5;
-      const cw = w / cols;
-      const ch = (h * 0.90) / rows;
-
-      for (let r = 0; r < rows; r++) {
-        for (let c = 0; c < cols; c++) {
-          const v = 186 + Math.floor((randTown() - 0.5) * 20);
-          ctx.fillStyle = `rgb(${v},${v + 3},${v + 7})`;
-          ctx.fillRect(c * cw + 1.5, r * ch + 1.5, cw - 3, ch - 3);
-        }
-      }
-      ctx.strokeStyle = 'rgba(70, 78, 88, 0.46)';
-      ctx.lineWidth = Math.max(1, w / 256);
-      for (let c = 0; c <= cols; c++) {
-        ctx.beginPath(); ctx.moveTo(c * cw, 0); ctx.lineTo(c * cw, h * 0.90); ctx.stroke();
-      }
-      for (let r = 0; r <= rows; r++) {
-        ctx.beginPath(); ctx.moveTo(0, r * ch); ctx.lineTo(w, r * ch); ctx.stroke();
-      }
-
-      drawEaveAO(ctx, w, h, 0.045);
-      drawSnowPlinth(ctx, w, h, 0.10);
-
-      for (let r = 0; r < rows; r++) {
-        for (let c = 0; c < cols; c++) {
-          const isBalcony = (c === 1 || c === 4) && r < rows - 1;
-          const wx = c * cw + cw * 0.16;
-          const wy = r * ch + ch * 0.18;
-          const ww = cw * 0.68;
-          const wh = ch * 0.54;
-          drawWindow(ctx, wx, wy, ww, wh, 0.30, '#e3e8ee', '#456078', '#1e2c38', null);
-
-          if (isBalcony) {
-            const by = r * ch + ch * 0.56;
-            const bh = ch * 0.34;
-            ctx.fillStyle = '#9aa6b2';
-            ctx.fillRect(c * cw + cw * 0.08, by, cw * 0.84, bh);
-            ctx.fillStyle = 'rgba(40, 50, 62, 0.25)';
-            ctx.fillRect(c * cw + cw * 0.08, by + bh - 3, cw * 0.84, 3);
-            ctx.fillStyle = '#dfe7f0';
-            ctx.fillRect(c * cw + cw * 0.08, by, cw * 0.84, 3);
-          } else if (randTown() < 0.22) {
-            // Маленький наружный блок кондиционера под окном
-            ctx.fillStyle = '#d4dbe2';
-            ctx.fillRect(wx + ww * 0.72, wy + wh + 4, ww * 0.28, ch * 0.16);
-            ctx.fillStyle = '#6c747e';
-            ctx.fillRect(wx + ww * 0.76, wy + wh + 6, ww * 0.14, ch * 0.10);
-          }
-        }
-      }
-    }, 1, 1);
-
-    // 4. Кирпичный 4–5 этажный дом
-    const brickApt = makeWorldTex(res, res, (ctx, w, h) => {
-      ctx.fillStyle = '#b98d68';
-      ctx.fillRect(0, 0, w, h);
-
-      for (let i = 0; i < 750; i++) {
-        const a = randTown() > 0.5 ? 'rgba(255,245,228,0.09)' : 'rgba(80,45,25,0.11)';
-        ctx.fillStyle = a;
-        ctx.fillRect(randTown() * w, randTown() * h, w * 0.04, h * 0.015);
-      }
-
-      const cols = 6;
-      const rows = 5;
-      const cw = w / cols;
-      const ch = (h * 0.88) / rows;
-
-      ctx.fillStyle = '#e5dccb';
-      ctx.fillRect(0, 0, w, h * 0.032);
-      ctx.fillRect(0, h * 0.72, w, h * 0.022);
-
-      ctx.fillStyle = '#8b7e70';
-      ctx.fillRect(0, h * 0.74, w, h * 0.26);
-      drawEaveAO(ctx, w, h, 0.04);
-      drawSnowPlinth(ctx, w, h, 0.08);
-
-      for (let r = 0; r < rows; r++) {
-        for (let c = 0; c < cols; c++) {
-          const wx = c * cw + cw * 0.22;
-          const wy = r * ch + ch * 0.22;
-          const ww = cw * 0.56;
-          const wh = ch * 0.58;
-          drawWindow(ctx, wx, wy, ww, wh, 0.32, '#ede6d8', '#46647d', '#202e3a', null);
-        }
-      }
-    }, 1, 1);
-
-    // 5. Современный жилой комплекс 7–9 этажей (вентилируемый фасад + лоджии)
-    const modernApt = makeWorldTex(res, res, (ctx, w, h) => {
-      ctx.fillStyle = '#dcd5ca';
-      ctx.fillRect(0, 0, w, h);
-
-      const cols = 7;
-      const rows = 7;
-      const cw = w / cols;
-      const ch = (h * 0.88) / rows;
-
-      // Контрастные архитектурные вертикальные секции
-      ctx.fillStyle = '#535d68';
-      ctx.fillRect(cw * 2, 0, cw * 3, h * 0.88);
-      ctx.fillStyle = '#b46f50';
-      ctx.fillRect(0, 0, cw, h * 0.88);
-      ctx.fillRect(w - cw, 0, cw, h * 0.88);
-
-      // Межэтажные белые пояски
-      ctx.fillStyle = 'rgba(242, 240, 236, 0.85)';
-      for (let r = 0; r <= rows; r++) {
-        ctx.fillRect(0, r * ch - 2, w, 4);
-      }
-
-      // Тёмный коммерческий первый этаж
-      ctx.fillStyle = '#384049';
-      ctx.fillRect(0, h * 0.86, w, h * 0.14);
-      for (let c = 0; c < cols; c++) {
-        ctx.fillStyle = randTown() < 0.7 ? '#f4cf84' : '#536f88';
-        ctx.fillRect(c * cw + cw * 0.12, h * 0.88, cw * 0.76, h * 0.085);
-      }
-      drawEaveAO(ctx, w, h, 0.04);
-      drawSnowPlinth(ctx, w, h, 0.045);
-
-      for (let r = 0; r < rows; r++) {
-        for (let c = 0; c < cols; c++) {
-          const isLoggia = (c === 2 || c === 4);
-          const wx = c * cw + cw * (isLoggia ? 0.08 : 0.18);
-          const wy = r * ch + ch * 0.14;
-          const ww = cw * (isLoggia ? 0.84 : 0.64);
-          const wh = ch * (isLoggia ? 0.74 : 0.62);
-          drawWindow(ctx, wx, wy, ww, wh, 0.34, '#2d343d', '#496e8c', '#1e3040', null);
-        }
-      }
-    }, 1, 1);
-
-    // 6. Городской магазин / коммерческий дом
-    const shopFront = makeWorldTex(res, res, (ctx, w, h) => {
-      ctx.fillStyle = '#d9d2c5';
-      ctx.fillRect(0, 0, w, h);
-
-      drawEaveAO(ctx, w, h, 0.045);
-      for (let c = 0; c < 4; c++) {
-        drawWindow(ctx, w * (0.08 + c * 0.23), h * 0.13, w * 0.15, h * 0.26, 0.38, '#f2eee6', '#4a6b88', '#1e3142', null);
-      }
-
-      // Фриз и светящаяся вывеска
-      ctx.fillStyle = '#253c4f';
-      ctx.fillRect(w * 0.03, h * 0.46, w * 0.94, h * 0.105);
-      ctx.fillStyle = '#f6d478';
-      ctx.fillRect(w * 0.12, h * 0.495, w * 0.48, h * 0.036);
-      ctx.fillStyle = '#6ec6ff';
-      ctx.fillRect(w * 0.66, h * 0.495, w * 0.20, h * 0.036);
-
-      // Полосатая маркиза
-      const stripes = 14;
-      const sw = (w * 0.94) / stripes;
-      for (let i = 0; i < stripes; i++) {
-        ctx.fillStyle = i % 2 === 0 ? '#a83632' : '#ebe6dc';
-        ctx.fillRect(w * 0.03 + i * sw, h * 0.565, sw, h * 0.065);
-      }
-
-      // Светящиеся витрины с силуэтами полок/товаров
-      ctx.fillStyle = '#363d45';
-      ctx.fillRect(0, h * 0.63, w, h * 0.37);
-      for (let c = 0; c < 3; c++) {
-        const vx = w * (0.05 + c * 0.315);
-        const vw = w * 0.27;
-        const vy = h * 0.655;
-        const vh = h * 0.27;
-        const wg = ctx.createLinearGradient(vx, vy, vx, vy + vh);
-        wg.addColorStop(0, '#fff5cc');
-        wg.addColorStop(1, '#daa04c');
-        ctx.fillStyle = wg;
-        ctx.fillRect(vx, vy, vw, vh);
-        // Силуэты витринных полок
-        ctx.fillStyle = 'rgba(110, 74, 38, 0.24)';
-        ctx.fillRect(vx + vw * 0.1, vy + vh * 0.55, vw * 0.8, vh * 0.08);
-        ctx.fillRect(vx + vw * 0.15, vy + vh * 0.74, vw * 0.7, vh * 0.22);
-        ctx.strokeStyle = '#252a30';
-        ctx.lineWidth = Math.max(2, w * 0.008);
-        ctx.strokeRect(vx, vy, vw, vh);
-      }
-      drawSnowPlinth(ctx, w, h, 0.06);
-    }, 1, 1);
-
-    // 7. Уютная кофейня / пекарня / угловой магазинчик
-    const shopCafe = makeWorldTex(res, res, (ctx, w, h) => {
-      ctx.fillStyle = '#c8b498';
-      ctx.fillRect(0, 0, w, h);
-
-      // Тёплая фактура штукатурки верхнего этажа
-      for (let i = 0; i < 420; i++) {
-        ctx.fillStyle = randTown() > 0.5 ? 'rgba(255,250,240,0.08)' : 'rgba(95,70,45,0.08)';
-        ctx.fillRect(randTown() * w, randTown() * h * 0.48, w * 0.045, h * 0.02);
-      }
-      drawEaveAO(ctx, w, h, 0.05);
-
-      // Верхний этаж с уютными окнами
-      for (let c = 0; c < 3; c++) {
-        drawWindow(ctx, w * (0.12 + c * 0.30), h * 0.12, w * 0.16, h * 0.26, 0.52, '#f5efe2', '#4c6d88', '#223342', '#2e5745');
-      }
-
-      // Изумрудно-кремовая вывеска кафе
-      ctx.fillStyle = '#1f493a';
-      ctx.fillRect(w * 0.04, h * 0.45, w * 0.92, h * 0.10);
-      ctx.fillStyle = '#f8dea0';
-      ctx.fillRect(w * 0.20, h * 0.485, w * 0.60, h * 0.032);
-
-      // Зелёно-кремовый полосатый козырёк
-      const stripes = 12;
-      const sw = (w * 0.94) / stripes;
-      for (let i = 0; i < stripes; i++) {
-        ctx.fillStyle = i % 2 === 0 ? '#275c47' : '#f0eadb';
-        ctx.fillRect(w * 0.03 + i * sw, h * 0.55, sw, h * 0.065);
-      }
-
-      // Деревянная обшивка первого этажа + тёплые окна кофейни + входная дверь
-      ctx.fillStyle = '#4a3525';
-      ctx.fillRect(0, h * 0.615, w, h * 0.385);
-      for (let c = 0; c < 3; c++) {
-        const vx = w * (0.06 + c * 0.31);
-        const vw = w * 0.26;
-        const vy = h * 0.645;
-        const vh = c === 1 ? h * 0.30 : h * 0.24;
-        const wg = ctx.createLinearGradient(vx, vy, vx, vy + vh);
-        wg.addColorStop(0, '#fff2c2');
-        wg.addColorStop(1, '#d48d3b');
-        ctx.fillStyle = wg;
-        ctx.fillRect(vx, vy, vw, vh);
-        ctx.strokeStyle = '#e8dec8';
-        ctx.lineWidth = Math.max(2, w * 0.008);
-        ctx.strokeRect(vx, vy, vw, vh);
-      }
-      drawSnowPlinth(ctx, w, h, 0.055);
-    }, 1, 1);
-
     // 8. Современный супермаркет / торговый центр
     const supermarket = makeWorldTex(res, res, (ctx, w, h) => {
       ctx.fillStyle = '#dce2e8';
@@ -856,98 +662,6 @@ window.PVO = window.PVO || {};
         }
       }
     }, 1, 1);
-
-    // 10. Промышленный склад / ангар
-    const industrialMetal = makeWorldTex(res, res, (ctx, w, h) => {
-      ctx.fillStyle = '#6c7782';
-      ctx.fillRect(0, 0, w, h);
-
-      const ribs = 48;
-      const rw = w / ribs;
-      for (let i = 0; i < ribs; i++) {
-        ctx.fillStyle = i % 2 === 0 ? 'rgba(255,255,255,0.08)' : 'rgba(20,28,36,0.14)';
-        ctx.fillRect(i * rw, 0, rw, h);
-      }
-
-      ctx.fillStyle = '#b65b36';
-      ctx.fillRect(0, h * 0.28, w, h * 0.045);
-
-      for (let i = 0; i < 6; i++) {
-        drawWindow(ctx, w * (0.05 + i * 0.158), h * 0.10, w * 0.11, h * 0.11, 0.25, '#414952', '#395266', '#1b2630', null);
-      }
-
-      for (let g = 0; g < 2; g++) {
-        const gx = w * (0.12 + g * 0.44);
-        const gw = w * 0.32;
-        const gy = h * 0.46;
-        const gh = h * 0.50;
-        ctx.fillStyle = '#474f58';
-        ctx.fillRect(gx, gy, gw, gh);
-        ctx.strokeStyle = '#2d3339';
-        ctx.lineWidth = Math.max(1.5, w * 0.006);
-        for (let s = 1; s < 6; s++) {
-          ctx.beginPath();
-          ctx.moveTo(gx, gy + (s / 6) * gh);
-          ctx.lineTo(gx + gw, gy + (s / 6) * gh);
-          ctx.stroke();
-        }
-        ctx.strokeRect(gx, gy, gw, gh);
-      }
-
-      drawSnowPlinth(ctx, w, h, 0.07);
-    }, 1, 1);
-
-    // 11. Современные многоэтажки горизонта
-    function makeTowerFacade(baseCol, glassTop, glassBot, mullionCol, cols, rows, litChance) {
-      return makeWorldTex(res, res, (ctx, w, h) => {
-        ctx.fillStyle = baseCol;
-        ctx.fillRect(0, 0, w, h);
-
-        const padX = Math.round(w * 0.04);
-        const padY = Math.round(h * 0.04);
-        const cellW = (w - padX * 2) / cols;
-        const cellH = (h - padY * 2) / rows;
-
-        for (let c = 0; c <= cols; c++) {
-          const px = padX + c * cellW;
-          ctx.fillStyle = mullionCol;
-          ctx.fillRect(px - 2, 0, 4, h);
-        }
-        for (let r = 0; r < rows; r++) {
-          const sy = padY + r * cellH;
-          ctx.fillStyle = mullionCol;
-          ctx.fillRect(0, sy - 2, w, 4);
-
-          for (let c = 0; c < cols; c++) {
-            const wx = padX + c * cellW + 4;
-            const wy = sy + 4;
-            const ww = Math.max(4, cellW - 8);
-            const wh = Math.max(5, cellH - 8);
-
-            if (randTown() < litChance) {
-              const warm = ctx.createLinearGradient(wx, wy, wx, wy + wh);
-              warm.addColorStop(0, '#fff2b2');
-              warm.addColorStop(1, '#dfa443');
-              ctx.fillStyle = warm;
-            } else {
-              const glass = ctx.createLinearGradient(wx, wy, wx + ww, wy + wh);
-              glass.addColorStop(0, glassTop);
-              glass.addColorStop(1, glassBot);
-              ctx.fillStyle = glass;
-            }
-            ctx.fillRect(wx, wy, ww, wh);
-
-            ctx.fillStyle = 'rgba(255,255,255,0.20)';
-            ctx.beginPath();
-            ctx.moveTo(wx, wy + wh);
-            ctx.lineTo(wx, wy);
-            ctx.lineTo(wx + ww * 0.7, wy);
-            ctx.closePath();
-            ctx.fill();
-          }
-        }
-      }, 1, 2);
-    }
 
     // 12. Скатная крыша
     const pitchedRoofTex = makeWorldTex(res, res, (ctx, w, h) => {
@@ -1121,18 +835,8 @@ window.PVO = window.PVO || {};
 
     return {
       cottageBrick,
-      cottageWood,
-      panelBlock,
-      brickApt,
-      modernApt,
-      shopFront,
-      shopCafe,
       supermarket,
       civicStone,
-      industrialMetal,
-      towerA: makeTowerFacade('#8fa4b8', '#4f7ea6', '#243a4d', '#d8e2eb', 8, 12, 0.24),
-      towerB: makeTowerFacade('#b8b0a4', '#4d6b82', '#263440', '#e6e1d8', 7, 10, 0.28),
-      towerC: makeTowerFacade('#7c8e9e', '#3b6487', '#1c2e3d', '#c5d2de', 9, 13, 0.20),
       pitchedRoofTex,
       highriseRoofTex: flatRoofTex,
       parkingLotTex,
@@ -1141,60 +845,54 @@ window.PVO = window.PVO || {};
     };
   }
 
+  // Asphalt 04 (CC0), https://polyhaven.com/a/asphalt_04
   function createRoadTexture() {
-    return makeWorldTex(256, 256, (ctx, w, h) => {
-      ctx.fillStyle = '#756650';
-      ctx.fillRect(0, 0, w, h);
-      for (let i = 0; i < 600; i++) {
-        ctx.fillStyle = rand() > 0.5 ? 'rgba(255,245,220,0.08)' : 'rgba(35,28,20,0.12)';
-        ctx.fillRect(rand() * w, rand() * h, 2 + rand() * 3, 2 + rand() * 3);
-      }
-
-      const roadLeft = Math.round(w * 0.14);
-      const roadW = Math.round(w * 0.72);
-      const roadRight = roadLeft + roadW;
-      ctx.fillStyle = '#363a40';
-      ctx.fillRect(roadLeft, 0, roadW, h);
-
-      for (let i = 0; i < 1200; i++) {
-        const v = 42 + Math.floor(rand() * 32);
-        ctx.fillStyle = `rgba(${v},${v},${v + 3},0.35)`;
-        ctx.fillRect(roadLeft + rand() * roadW, rand() * h, 2, 2);
-      }
-
-      ctx.fillStyle = 'rgba(232, 236, 240, 0.78)';
-      ctx.fillRect(roadLeft + 6, 0, 4, h);
-      ctx.fillRect(roadRight - 10, 0, 4, h);
-
-      ctx.fillStyle = 'rgba(245, 214, 118, 0.85)';
-      for (let y = 12; y < h; y += 64) {
-        ctx.fillRect(w * 0.5 - 2.5, y, 5, 34);
-      }
-
-      for (let i = 0; i < 85; i++) {
-        const isLeft = i % 2 === 0;
-        const sx = isLeft ? rand() * (roadLeft + 24) : roadRight - 24 + rand() * (w - roadRight + 24);
-        const sy = rand() * h;
-        const rx = 12 + rand() * 24;
-        const ry = 10 + rand() * 26;
-        ctx.fillStyle = `rgba(218, 228, 240, ${0.28 + rand() * 0.42})`;
-        for (const dy of [0, sy < ry ? h : sy > h - ry ? -h : 0]) {
-          ctx.beginPath();
-          ctx.ellipse(sx, sy + dy, rx, ry, (rand() - 0.5) * 0.4, 0, tau);
-          ctx.fill();
-          if (sy >= ry && sy <= h - ry) break;
-        }
-      }
-      for (let i = 0; i < 20; i++) {
-        const sx = roadLeft + 20 + rand() * (roadW - 40);
-        const sy = rand() * h;
-        ctx.fillStyle = 'rgba(214, 226, 240, 0.13)';
-        ctx.beginPath();
-        ctx.ellipse(sx, sy, 8 + rand() * 20, 6 + rand() * 14, rand() * Math.PI, 0, tau);
-        ctx.fill();
-      }
-    }, 1, 1);
+    // Preserve the scenery RNG state after the former procedural road.
+    seed = 1459989357;
+    const tex = makeWorldTex(2,2,ctx => {
+      ctx.fillStyle='#515257';
+      ctx.fillRect(0,0,2,2);
+    });
+    tex.encoding=THREE.sRGBEncoding;
+    const photo = new Image();
+    photo.onload = () => {
+      const size=PVO.isTouchDevice ? 512 : 1024;
+      tex.image.width=tex.image.height=size;
+      tex.image.getContext('2d').drawImage(photo,0,0,size,size);
+      tex.needsUpdate=true;
+    };
+    photo.src='asphalt_04_diff_1k.jpg';
+    return tex;
   }
+
+  // World-space aggregate and anti-aliased paint in one pass. UV is signed
+  // distance from the centre and distance along the street, in metres.
+  function pavement(map) {
+    const mat=new THREE.MeshStandardMaterial({map,roughness:.94,metalness:0,
+      polygonOffset:true,polygonOffsetFactor:-1});
+    mat.onBeforeCompile = shader => {
+      shader.vertexShader = 'attribute float halfRoad; varying vec3 lane;\n'+shader.vertexShader
+        .replace('#include <uv_vertex>', '#include <uv_vertex>\n lane=vec3(uv,halfRoad); vUv=position.xz/5.5;');
+      shader.fragmentShader = 'varying vec3 lane;\n'+shader.fragmentShader
+        .replace('#include <map_fragment>', `#include <map_fragment>
+          float across=abs(lane.x);
+          float aa=max(.012,fwidth(lane.x)*.55);
+          float stripe=1.-smoothstep(.07-aa,.07+aa,across);
+          float border=1.-smoothstep(.065-aa,.065+aa,abs(across-abs(lane.z)+.28));
+          float dash=1.-smoothstep(1.35,1.48,abs(mod(lane.y,7.)-3.5));
+          float paint=max(border,stripe*dash)*step(.1,lane.z)*min(1.,.09/aa);
+          if(lane.z<0.){
+            float band=abs(mod(across+.41,.82)-.41);
+            float bars=(1.-smoothstep(.19-aa,.19+aa,band))*step(across,-lane.z-.44);
+            paint=max(border,bars)*min(1.,.14/aa);
+          }
+          float grain=dot(diffuseColor.rgb,vec3(.3,.55,.15));
+          diffuseColor.rgb=mix(vec3(grain)*vec3(.53,.56,.61),vec3(.38,.37,.33)+grain*.36,paint*.86);
+        `);
+    };
+    return mat;
+  }
+
 
   function createWorldTextures() {
     const barkDiff = makeWorldTex(256, 256, (ctx, w, h) => {
@@ -1325,14 +1023,14 @@ window.PVO = window.PVO || {};
     nySeed = 202612;
     townSeed = 918273;
 
+    const constrained = !PVO.recordingMode && (navigator.deviceMemory <= 4 || navigator.hardwareConcurrency <= 4);
+    PVO.lightGraphics = PVO.isTouchDevice || constrained || getQuality() === 'low';
     const canvas = document.getElementById('game-canvas');
     const renderer = new THREE.WebGLRenderer({
       canvas,
-      antialias: !PVO.isTouchDevice,
+      antialias: !PVO.lightGraphics,
       powerPreference: 'high-performance'
     });
-    renderer.setSize(window.innerWidth, window.innerHeight);
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, PVO.isTouchDevice ? 1 : 2));
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     if (THREE.SRGBColorSpace) renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -1478,16 +1176,25 @@ window.PVO = window.PVO || {};
     rimLight.position.set(220, 90, 200);
     scene.add(rimLight);
 
+    // Bound the drawing buffer, not CSS dimensions or aiming coordinates.
+    PVO.renderScaleLimit = function () {
+      const q=getQuality(), mobile=PVO.isTouchDevice;
+      const maxPixels=q==='low' ? 1048576 : constrained || mobile ? 1500000 : q==='medium' ? 2000000 : Infinity;
+      return Math.min(devicePixelRatio || 1, mobile || q==='low' ? 1 : q==='medium' ? 1.25 : 2,
+        Math.sqrt(maxPixels / Math.max(1, innerWidth * innerHeight)));
+    };
     PVO.applyGraphicsSettings = function () {
+      PVO.lightGraphics = PVO.isTouchDevice || constrained || getQuality()==='low';
+      PVO.dayNight?.setLightSky(PVO.lightGraphics);
+      PVO.updateTerrainDetail?.();
       const presets = {
-        low: { pixelRatio: 1, shadows: false, shadowMapSize: 512 },
-        medium: { pixelRatio: 1.25, shadows: true, shadowMapSize: 1024 },
-        high: { pixelRatio: 2, shadows: true, shadowMapSize: 2048 }
+        low: { shadows: false, shadowMapSize: 512 },
+        medium: { shadows: true, shadowMapSize: 1024 },
+        high: { shadows: true, shadowMapSize: 2048 }
       };
       const preset = presets[getQuality()] || presets.high;
-      const pixelRatioCap = PVO.isTouchDevice ? 1 : preset.pixelRatio;
-      const shadowMapSize = PVO.isTouchDevice ? Math.min(preset.shadowMapSize, 512) : preset.shadowMapSize;
-      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, preset.pixelRatio, pixelRatioCap));
+      const shadowMapSize = PVO.lightGraphics ? Math.min(preset.shadowMapSize, 512) : preset.shadowMapSize;
+      renderer.setPixelRatio(PVO.renderScaleLimit());
       renderer.shadowMap.enabled = preset.shadows;
       if (sunLight.shadow.mapSize.x !== shadowMapSize) {
         if (sunLight.shadow.map) {
@@ -1581,19 +1288,53 @@ window.PVO = window.PVO || {};
     const turf = meadow();
     const terrainMat = new THREE.MeshStandardMaterial({
       map: turf,
-      bumpMap: turf,
+      bumpMap: PVO.lightGraphics ? null : turf,
       bumpScale: 0.045,
       vertexColors: true,
       roughness: 0.90,
       metalness: 0.02
     });
-    const terrain = new THREE.Mesh(terrainGeo, terrainMat);
-    terrain.receiveShadow = true;
+    PVO.updateTerrainDetail = () => {
+      PVO.updateGrassBudget();
+      const bump = PVO.lightGraphics ? null : turf;
+      if (terrainMat.bumpMap !== bump) {
+        terrainMat.bumpMap = bump;
+        terrainMat.needsUpdate = true;
+      }
+    };
+    // Keep one continuous set of vertices and normals for rendering and driving.
+    // Only the index buffers are split, so offscreen terrain can be culled.
+    const terrain = new THREE.Group();
+    const cuts=[0,.1,.22,.5,.78,.9,1].map(t=>Math.round(t*grid));
+    const source=terrainGeo.index.array;
+    const point=new THREE.Vector3();
+    for(let iz=1;iz<cuts.length;iz++) for(let ix=1;ix<cuts.length;ix++){
+      const x0=cuts[ix-1],x1=cuts[ix],z0=cuts[iz-1],z1=cuts[iz];
+      const indices=new source.constructor((x1-x0)*(z1-z0)*6);
+      const bounds=new THREE.Box3();
+      for(let z=z0;z<=z1;z++){
+        if(z<z1) indices.set(source.subarray((z*grid+x0)*6,(z*grid+x1)*6),(z-z0)*(x1-x0)*6);
+        for(let x=x0;x<=x1;x++) bounds.expandByPoint(point.fromBufferAttribute(tPos,z*(grid+1)+x));
+      }
+      const chunk=new THREE.BufferGeometry();
+      for(const [key,attr] of Object.entries(terrainGeo.attributes)) chunk.setAttribute(key,attr);
+      chunk.setIndex(new THREE.BufferAttribute(indices,1));
+      chunk.boundingBox=bounds;
+      chunk.boundingSphere=bounds.getBoundingSphere(new THREE.Sphere());
+      const tile=new THREE.Mesh(chunk,terrainMat);
+      tile.receiveShadow=true;
+      terrain.add(tile);
+    }
+
     scene.add(terrain);
     PVO.terrainMesh = terrain;
 
     const terrainGridStride = grid + 1;
     PVO.getTerrainSurfaceHeight = function (x, z) {
+      if (Math.abs(x-BRIDGE_X)<=BRIDGE_HALF_ROAD_WIDTH) {
+        if(z<=BRIDGE_Z0 && z>=BRIDGE_Z1) return bridgeDeckHeight(z);
+        if(z>=BRIDGE_Z1-13 && z<=BRIDGE_Z0+12) return PVO.getTerrainHeight(x,z)+.09;
+      }
       function getInterval(value, count, coordinateAt) {
         let low = 0;
         let high = count;
@@ -1626,11 +1367,7 @@ window.PVO = window.PVO || {};
       const terrainHeight = u + v <= 1
         ? heightAt(a) * (1 - u - v) + heightAt(b) * v + heightAt(d) * u
         : heightAt(b) * (1 - u) + heightAt(c) * (u + v - 1) + heightAt(d) * (1 - v);
-      if (x >= BRIDGE_X - BRIDGE_HALF_ROAD_WIDTH &&
-          x <= BRIDGE_X + BRIDGE_HALF_ROAD_WIDTH &&
-          z <= BRIDGE_Z0 && z >= BRIDGE_Z1) {
-        return bridgeDeckHeight(z);
-      }
+
       return terrainHeight + getRoadSurfaceOffset(x, z);
     };
 
@@ -1757,7 +1494,8 @@ window.PVO = window.PVO || {};
     const uvs = [];
     const indices = [];
 
-    function appendCurveStrip(segs, halfW, pointFn, yOffset = 0.08, uvPerMeter = 0.095) {
+    const widths=[];
+    function appendCurveStrip(segs, halfW, pointFn, yOffset = 0.08) {
       const baseVertex = positions.length / 3;
       let distAcc = 0;
       let prevX = 0, prevZ = 0;
@@ -1786,7 +1524,8 @@ window.PVO = window.PVO || {};
         const ry = PVO.getTerrainHeight(rx, rz) + yOffset;
 
         positions.push(lx, ly, lz, rx, ry, rz);
-        uvs.push(0, distAcc * uvPerMeter, 1, distAcc * uvPerMeter);
+        uvs.push(-halfW,distAcc,halfW,distAcc);
+        widths.push(halfW,halfW);
 
         if (i < segs) {
           const b = baseVertex + i * 2;
@@ -1801,27 +1540,66 @@ window.PVO = window.PVO || {};
       return { x: mainRoadX(z), z };
     }, 0.09);
 
-    // 2. Главная улица города от северного устоя моста сквозь весь город
-    appendCurveStrip(90, 3.8, (t) => {
-      const z = THREE.MathUtils.lerp(BRIDGE_Z1, -486.0, t);
-      return { x: mainRoadX(z), z };
-    }, 0.09);
-
-    // 3. Загородная дорога позади позиции
-    appendCurveStrip(38, 3.3, (t) => {
-      const z = THREE.MathUtils.lerp(10.5, 152.0, t);
-      return { x: mainRoadX(z), z };
-    }, 0.08);
-
-    // 4. Поперечные и боковые улицы города
-    TOWN_STREETS.forEach((s) => {
-      const length = Math.abs(s.to - s.from);
-      const segs = Math.max(12, Math.round(length / 8));
-      appendCurveStrip(segs, s.hw, (t) => {
-        const v = THREE.MathUtils.lerp(s.from, s.to, t);
-        return s.axis === 'x' ? { x: v, z: s.fixed } : { x: s.fixed, z: v };
-      }, 0.075);
+    // The avenue stays straight up to z=-445. Partition the union of
+    // street rectangles at every edge, so each junction is emitted once.
+    const streets=cityStreets;
+    const rects=streets.map(r=>{
+      const lo=r.fixed-r.hw, hi=r.fixed+r.hw;
+      return r.axis==='x' ? {...r,x0:r.from,x1:r.to,z0:lo,z1:hi}
+        : {...r,x0:lo,x1:hi,z0:r.from,z1:r.to};
     });
+    function cuts(axis) {
+      const edges=[...new Set(rects.flatMap(r=>{
+        const a=r[axis+'0'],b=r[axis+'1'];
+        return r.axis===axis?[a,b]:[a-2.9,a-.7,a,b,b+.7,b+2.9];
+      }))].sort((a,b)=>a-b);
+      const result=[edges[0]];
+      for(let i=1;i<edges.length;i++){
+        const a=edges[i-1], b=edges[i], n=Math.ceil((b-a)/3);
+        for(let k=1;k<=n;k++) result.push(a+(b-a)*k/n);
+      }
+      return result;
+    }
+    const xs=cuts('x'), zs=cuts('z');
+    const heights=new Map();
+    for(let iz=1;iz<zs.length;iz++) {
+      const z=(zs[iz-1]+zs[iz])/2;
+      const row=rects.filter(r=>z>r.z0 && z<r.z1);
+      for(let ix=1;ix<xs.length;ix++) {
+        const x=(xs[ix-1]+xs[ix])/2;
+        const road=row.find(r=>x>r.x0 && x<r.x1);
+        if(!road) continue;
+        const alongX=road.axis==='x';
+        // Include the full mouth of a T junction, even beyond the stem's end.
+        const junction=alongX && rects.some(r=>r.axis==='z' && x>r.x0 && x<r.x1 &&
+          road.fixed>=r.z0 && road.fixed<=r.z1);
+        // A negative half-width selects zebra paint on the asphalt itself.
+        const crossing=!junction && rects.some(r=>r.axis!==road.axis &&
+          road.fixed>=r.from && road.fixed<=r.to &&
+          Math.abs(Math.abs((alongX?x:z)-r.fixed)-r.hw-1.8)<1.1);
+        const base=positions.length/3;
+        for(let j=iz-1;j<=iz;j++) for(let i=ix-1;i<=ix;i++) {
+          const px=xs[i], pz=zs[j], key=j*xs.length+i;
+          if(!heights.has(key)) {
+            const surface=PVO.getTerrainSurfaceHeight(px,pz)-getRoadSurfaceOffset(px,pz);
+            heights.set(key,surface+.09);
+          }
+          positions.push(px,heights.get(key),pz);
+          uvs.push((alongX?pz:px)-road.fixed,alongX?px:pz);
+          widths.push(junction?0:crossing?-road.hw:road.hw);
+        }
+        indices.push(base,base+2,base+1,base+1,base+2,base+3);
+      }
+    }
+    appendCurveStrip(18,3.8,t=>{
+      const z=-445-41*t;
+      return {x:mainRoadX(z),z};
+    },.09);
+    appendCurveStrip(64,3.3,t=>{
+      const z=10.5+141.5*t;
+      return {x:mainRoadX(z),z};
+    },.08);
+
 
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
@@ -1829,14 +1607,8 @@ window.PVO = window.PVO || {};
     geo.setIndex(indices);
     geo.computeVertexNormals();
 
-    const mat = new THREE.MeshStandardMaterial({
-      map: wTex.roadTex,
-      roughness: 0.88,
-      metalness: 0.04,
-      polygonOffset: true,
-      polygonOffsetFactor: -1
-    });
-
+    geo.setAttribute('halfRoad',new THREE.Float32BufferAttribute(widths,1));
+    const mat=pavement(wTex.roadTex);
     const roadMesh = new THREE.Mesh(geo, mat);
     roadMesh.receiveShadow = true;
     scene.add(roadMesh);
@@ -1900,6 +1672,7 @@ window.PVO = window.PVO || {};
           ? { x: value, z: street.fixed }
           : { x: street.fixed, z: value };
       };
+      if (street.axis!=='x') return;
       appendEarthRunout(pointAt, street.hw, -1);
       appendEarthRunout(pointAt, street.hw, 1);
     });
@@ -2021,7 +1794,7 @@ window.PVO = window.PVO || {};
       const z = THREE.MathUtils.lerp(BRIDGE_Z0, BRIDGE_Z1, t);
       const y = bridgeDeckHeight(z);
       rPos.push(BRIDGE_X - halfRoadW, y, z, BRIDGE_X + halfRoadW, y, z);
-      rUv.push(0, t * length * 0.095, 1, t * length * 0.095);
+      rUv.push(-halfRoadW,z,halfRoadW,z);
       if (i < segs) {
         const b = i * 2;
         rIdx.push(b, b + 1, b + 2, b + 1, b + 3, b + 2);
@@ -2033,11 +1806,8 @@ window.PVO = window.PVO || {};
     deckRoadGeo.setIndex(rIdx);
     deckRoadGeo.computeVertexNormals();
 
-    const deckRoad = new THREE.Mesh(deckRoadGeo, new THREE.MeshStandardMaterial({
-      map: wTex.roadTex,
-      roughness: 0.86,
-      metalness: 0.05
-    }));
+    deckRoadGeo.setAttribute('halfRoad',new THREE.Float32BufferAttribute(new Float32Array(rPos.length/3).fill(halfRoadW),1));
+    const deckRoad=new THREE.Mesh(deckRoadGeo,pavement(wTex.roadTex));
     scene.add(deckRoad);
 
     const concreteMat = addSnowDust(new THREE.MeshStandardMaterial({
@@ -2066,8 +1836,8 @@ window.PVO = window.PVO || {};
       });
       for (const side of [-1, 1]) {
         concreteParts.push({
-          pos: [BRIDGE_X + side * 4.35, (y0 + y1) * 0.5 + 0.16, (z0 + z1) * 0.5],
-          scale: [1.1, 0.38, segLen],
+          pos: [BRIDGE_X + side * curbCenter, (y0 + y1) * 0.5 + 0.16, (z0 + z1) * 0.5],
+          scale: [2*curbHalfWidth, 0.38, segLen],
           rot: [pitch, 0, 0]
         });
       }
@@ -2174,6 +1944,12 @@ window.PVO = window.PVO || {};
     });
     steelInst.instanceMatrix.needsUpdate = true;
     scene.add(steelInst);
+    // Match the same pitched boxes used for the rendered deck, piers and truss.
+    bridgeParts.length=0;
+    for(const part of [...concreteParts,...steelParts]){
+      const [x,y,z]=part.pos,[w,h,d]=part.scale;
+      bridgeParts.push({x,y,z,w:w/2,h:h/2,d:d/2,c:Math.cos(part.rot[0]),s:Math.sin(part.rot[0])});
+    }
   }
 
   // ------------------------------------------------------------------
@@ -2367,19 +2143,33 @@ window.PVO = window.PVO || {};
     return high;
   }
 
-  PVO.getHighriseImpactPoint = function (start, end, radius = 1.8) {
-    if (!highriseHitboxes.length) return null;
+  function bridgeImpact(start,end,r){
+    if(Math.min(start.y,end.y)>13+r || Math.min(start.z,end.z)>BRIDGE_Z0+3+r ||
+       Math.max(start.z,end.z)<BRIDGE_Z1-3-r || Math.min(start.x,end.x)>BRIDGE_X+5.4+r ||
+       Math.max(start.x,end.x)<BRIDGE_X-5.4-r) return Infinity;
+    let t=Infinity;
+    for(const {x,y,z,w,h,d,c,s} of bridgeParts){
+      if(Math.min(start.x,end.x)>x+w+r || Math.max(start.x,end.x)<x-w-r ||
+         Math.min(start.z,end.z)>z+d+h+r || Math.max(start.z,end.z)<z-d-h-r) continue;
+      const ax=start.x-x,ay=(start.y-y)*c+(start.z-z)*s,az=(start.z-z)*c-(start.y-y)*s;
+      const bx=end.x-x,by=(end.y-y)*c+(end.z-z)*s,bz=(end.z-z)*c-(end.y-y)*s;
+      if(segmentAabbEntry(ax,ay,az,bx,by,bz,-w-r,w+r,-h-r,h+r,-d-r,d+r)===null) continue;
+      const entry=segmentRoundedAabbEntry(ax,ay,az,bx,by,bz,-w,w,-h,h,-d,d,r);
+      if(entry!==null && entry<t) t=entry;
+    }
+    return t;
+  }
 
-    if (
+  PVO.getHighriseImpactPoint = function (start, end, radius = 1.8) {
+    const bridgeT=bridgeImpact(start,end,radius);
+    if (!highriseHitboxes.length ||
       segmentAabbEntry(
         start.x, start.y, start.z, end.x, end.y, end.z,
         townBounds.minX - radius, townBounds.maxX + radius,
         townBounds.minY - radius, townBounds.maxY + radius,
         townBounds.minZ - radius, townBounds.maxZ + radius
       ) === null
-    ) {
-      return null;
-    }
+    ) return Number.isFinite(bridgeT)?start.clone().lerp(end,bridgeT):null;
 
     const segMinX = Math.min(start.x, end.x) - radius;
     const segMaxX = Math.max(start.x, end.x) + radius;
@@ -2388,7 +2178,7 @@ window.PVO = window.PVO || {};
     const segMinZ = Math.min(start.z, end.z) - radius;
     const segMaxZ = Math.max(start.z, end.z) + radius;
 
-    let earliestHit = Infinity;
+    let earliestHit = bridgeT;
     for (let i = 0; i < highriseHitboxes.length; i++) {
       const building = highriseHitboxes[i];
       if (
@@ -2434,7 +2224,8 @@ window.PVO = window.PVO || {};
     heading,
     halfLength = 2.9,
     halfWidth = 1.15,
-    halfHeight = 1.2
+    halfHeight = 1.2,
+    vehiclesResolved = false
   ) {
     if (!highriseHitboxes.length) return null;
 
@@ -2461,6 +2252,7 @@ window.PVO = window.PVO || {};
     const interval = [0, 1];
     for (let i = 0; i < highriseHitboxes.length; i++) {
       const building = highriseHitboxes[i];
+      if (building.traffic || (vehiclesResolved && building.parked)) continue;
       if (
         segMaxX < building.minX || segMinX > building.maxX ||
         segMaxZ < building.minZ || segMinZ > building.maxZ ||
@@ -2588,6 +2380,7 @@ window.PVO = window.PVO || {};
   // РАСШИРЕННЫЙ ГОРОД: КВАРТАЛЫ, МАГАЗИНЫ, СУПЕРМАРКЕТ, ПАРКИ И ОРИЕНТИРЫ
   // ------------------------------------------------------------------
   function createTown(scene, wTex) {
+    const facades=PVO.createFacadeKit(scene);
     highriseClearances.length = 0;
     highriseHitboxes.length = 0;
     townBounds.minX = townBounds.minY = townBounds.minZ = Infinity;
@@ -2668,13 +2461,14 @@ window.PVO = window.PVO || {};
 
       const cosR = Math.cos(rot);
       const sinR = Math.sin(rot);
+      facades.add(x,z,groundY,w,h,d,rot,type,roof);
       let fullH = h;
 
       if (roof === 'hip') {
         const rCol = roofTint ? new THREE.Color(roofTint) : roofColors[Math.floor(randTown() * roofColors.length)];
         hipRoofs.push({
           x, y: groundY + h - 0.05, z,
-          w, h: roofH, d, rot,
+          w:w+.8, h: roofH, d:d+.8, rot,
           col: rCol
         });
         fullH += roofH;
@@ -2943,33 +2737,10 @@ window.PVO = window.PVO || {};
     ];
     skyline.forEach(addBuilding);
 
-    // Сборка стен по типам в InstancedMesh (1 draw call на тип)
+
     const unitBox = new THREE.BoxGeometry(1, 1, 1);
     const dummy = new THREE.Object3D();
-
-    Object.keys(wallBuckets).forEach((type) => {
-      const items = wallBuckets[type];
-      if (!items.length) return;
-      const isGlass = type === 'towerA' || type === 'towerB' || type === 'towerC';
-      const mat = new THREE.MeshStandardMaterial({
-        map: wTex[type],
-        color: 0xffffff,
-        roughness: isGlass ? 0.54 : (type === 'supermarket' ? 0.65 : 0.86),
-        metalness: isGlass ? 0.24 : (type === 'industrialMetal' ? 0.35 : 0.06)
-      });
-      const inst = new THREE.InstancedMesh(unitBox, mat, items.length);
-      items.forEach((b, i) => {
-        dummy.position.set(b.x, b.y, b.z);
-        dummy.rotation.set(0, b.rot, 0);
-        dummy.scale.set(b.w, b.h, b.d);
-        dummy.updateMatrix();
-        inst.setMatrixAt(i, dummy.matrix);
-        inst.setColorAt(i, b.col);
-      });
-      inst.instanceMatrix.needsUpdate = true;
-      if (inst.instanceColor) inst.instanceColor.needsUpdate = true;
-      scene.add(inst);
-    });
+    addBoxBatch(Object.values(wallBuckets).flat(),new THREE.MeshLambertMaterial({color:0x343b40}));
 
     // Скатные крыши (1 draw call)
     if (hipRoofs.length) {
@@ -3040,10 +2811,11 @@ window.PVO = window.PVO || {};
     addBoxBatch(glowSigns, new THREE.MeshBasicMaterial({ color: 0xffffff }));
 
     // Знаковые ориентиры города, парки и АЗС
-    createTownLandmarks(scene, wTex);
+    createTownLandmarks(scene, wTex, facades);
+    facades.finish();
   }
 
-  function createTownLandmarks(scene, wTex) {
+  function createTownLandmarks(scene, wTex, facades) {
     const unitBox = new THREE.BoxGeometry(1, 1, 1);
 
     // A. Ратуша с часовой башней (-16, -214)
@@ -3052,6 +2824,7 @@ window.PVO = window.PVO || {};
       const gy = PVO.getTerrainHeight(tx, tz);
       const grp = new THREE.Group();
       grp.position.set(tx, gy, tz);
+      facades.add(tx,tz,gy,20,11.25,13,0,'civicStone','hip');
 
       const stoneMat = new THREE.MeshStandardMaterial({ map: wTex.civicStone, roughness: 0.84, metalness: 0.05 });
       const spireMat = addSnowDust(new THREE.MeshStandardMaterial({ color: 0x344c44, roughness: 0.62, metalness: 0.35 }), 0.62, 0.36, 0.35);
@@ -3071,7 +2844,7 @@ window.PVO = window.PVO || {};
       grp.add(structure);
 
       const hallRoof = new THREE.Mesh(createHipRoofGeometry(), spireMat);
-      hallRoof.scale.set(20, 3.6, 13);
+      hallRoof.scale.set(21.4, 3.6, 14.4);
       hallRoof.position.y = 11.2;
       grp.add(hallRoof);
 
@@ -3170,6 +2943,7 @@ window.PVO = window.PVO || {};
       );
       mart.position.set(0, 1.9, -4.4);
       grp.add(mart);
+      facades.add(gx,gz-4.4,gy,11,3.85,4.6,0,'supermarket','canopy');
 
       // Светящееся табло цен на стеле
       const priceBoard = new THREE.Mesh(
@@ -3414,102 +3188,50 @@ window.PVO = window.PVO || {};
     const cars = [];
     const vans = [];
     const trafficVehicles = [];
+    const parkedVehicles = [];
+    // Parked collision bodies and moving traffic must match across quality settings.
+    townSeed=449871;
 
     function pushCar(x, z, rot, isSUV = false) {
-      if (randTown() < (low ? 0.62 : 0.36)) return;
+      if (randTown() < 0.36) return;
       const jitterRot = rot + (randTown() - 0.5) * 0.11;
       const sx = isSUV ? 1.05 : (0.94 + randTown() * 0.10);
       const sy = isSUV ? 1.18 : (0.94 + randTown() * 0.12);
       const sz = isSUV ? 1.06 : (0.94 + randTown() * 0.12);
       const gy = PVO.getTerrainHeight(x, z) + 0.065;
       cars.push({
-        x, y: gy, z, rot: jitterRot, sx, sy, sz,
+        x, y: gy, z, rot: jitterRot, sx, sy, sz, wagon:isSUV,
         col: new THREE.Color(carPalette[Math.floor(randTown() * carPalette.length)])
       });
-      registerBuildingBounds(x, z, gy, 0.96 * sx, 2.15 * sz, 1.55 * sy, jitterRot, 2.6);
+      parkedVehicles.push(registerBuildingBounds(x, z, gy, 0.96 * sx, 2.15 * sz, 1.55 * sy, jitterRot, 2.6));
     }
 
     function pushVan(x, z, rot) {
-      if (randTown() < (low ? 0.58 : 0.34)) return;
+      if (randTown() < 0.34) return;
       const jitterRot = rot + (randTown() - 0.5) * 0.08;
       const gy = PVO.getTerrainHeight(x, z) + 0.065;
       vans.push({
         x, y: gy, z, rot: jitterRot,
         col: new THREE.Color(vanPalette[Math.floor(randTown() * vanPalette.length)])
       });
-      registerBuildingBounds(x, z, gy, 1.12, 2.65, 2.45, jitterRot, 3.2);
+      parkedVehicles.push(registerBuildingBounds(x, z, gy, 1.12, 2.65, 2.45, jitterRot, 3.2));
     }
 
-    function setTrafficCarPose(vehicle) {
-      const route = vehicle.route;
-      const direction = vehicle.direction;
-      // Cars face local +Z, so their right-hand side changes sign by road axis.
-      const laneOffset = direction * 0.86;
-      if (route.axis === 'x') {
-        vehicle.car.x = vehicle.position;
-        vehicle.car.z = route.fixed + laneOffset;
-        vehicle.car.rot = direction > 0 ? Math.PI * 0.5 : -Math.PI * 0.5;
-      } else {
-        vehicle.car.x = route.fixed - laneOffset;
-        vehicle.car.z = vehicle.position;
-        vehicle.car.rot = direction > 0 ? 0 : Math.PI;
+    const traffic=PVO.streetNetwork(cityStreets);
+    function createCityTraffic(){
+      const count=17;
+      for(let i=0;i<count;i++){
+        const car={
+          wagon:i%3===1,
+          sx:.94+randTown()*.10,sy:.96+randTown()*.12,sz:.95+randTown()*.10,
+          col:new THREE.Color(carPalette[Math.floor(randTown()*carPalette.length)])
+        };
+        const vehicle=traffic.spawn(car,i,count,randTown);
+        cars.push(car);
+        vehicle.hitbox=registerBuildingBounds(car.x,car.z,car.y,
+          .96*car.sx,2.15*car.sz,1.55*car.sy,car.rot,2.6);
+        trafficVehicles.push(vehicle);
       }
-      vehicle.car.y = PVO.getTerrainHeight(vehicle.car.x, vehicle.car.z) +
-        getRoadSurfaceOffset(vehicle.car.x, vehicle.car.z) + 0.065;
-    }
-
-    function createCityTraffic() {
-      const routes = [
-        { axis: 'x', fixed: -234, start: -214, end: 226, count: low ? 3 : 5 },
-        { axis: 'x', fixed: -302, start: -205, end: 218, count: low ? 2 : 4 },
-        { axis: 'x', fixed: -168, start: -200, end: 220, count: low ? 2 : 3 },
-        { axis: 'z', fixed: 96, start: -420, end: -182, count: low ? 2 : 3 },
-        { axis: 'z', fixed: -76, start: -420, end: -182, count: low ? 1 : 2 }
-      ];
-
-      routes.forEach((route) => {
-        const roadPadding = 3;
-        if (route.axis === 'x') {
-          townBounds.minX = Math.min(townBounds.minX, Math.min(route.start, route.end) - roadPadding);
-          townBounds.maxX = Math.max(townBounds.maxX, Math.max(route.start, route.end) + roadPadding);
-          townBounds.minZ = Math.min(townBounds.minZ, route.fixed - roadPadding);
-          townBounds.maxZ = Math.max(townBounds.maxZ, route.fixed + roadPadding);
-        } else {
-          townBounds.minX = Math.min(townBounds.minX, route.fixed - roadPadding);
-          townBounds.maxX = Math.max(townBounds.maxX, route.fixed + roadPadding);
-          townBounds.minZ = Math.min(townBounds.minZ, Math.min(route.start, route.end) - roadPadding);
-          townBounds.maxZ = Math.max(townBounds.maxZ, Math.max(route.start, route.end) + roadPadding);
-        }
-
-        for (let i = 0; i < route.count; i++) {
-          const car = {
-            x: 0, y: 0, z: 0, rot: 0,
-            sx: 0.94 + randTown() * 0.10,
-            sy: 0.96 + randTown() * 0.12,
-            sz: 0.95 + randTown() * 0.10,
-            col: new THREE.Color(carPalette[Math.floor(randTown() * carPalette.length)])
-          };
-          const vehicle = {
-            car,
-            route,
-            position: THREE.MathUtils.lerp(route.start, route.end, (i + 0.5) / route.count),
-            direction: i % 5 === 4 ? -1 : 1,
-            speed: 1.8 + randTown() * 2.2,
-            desiredSpeed: 3.4 + randTown() * 2.0,
-            pauseTimer: 0,
-            pauseIn: 10 + randTown() * 28,
-            turnTimer: 0,
-            instanceIndex: cars.length
-          };
-          setTrafficCarPose(vehicle);
-          cars.push(car);
-          vehicle.hitbox = registerBuildingBounds(
-            car.x, car.z, car.y,
-            0.96 * car.sx, 2.15 * car.sz, 1.55 * car.sy, car.rot, 2.6
-          );
-          trafficVehicles.push(vehicle);
-        }
-      });
     }
 
     function fillRowX(xs, z, rot, skipChance = 0.14) {
@@ -3576,21 +3298,27 @@ window.PVO = window.PVO || {};
     pushCar(116.5, -182.5, Math.PI * 0.5, true);
 
     createCityTraffic();
+    PVO.trafficDynamics=PVO.makeTrafficDynamics(traffic,trafficVehicles,parkedVehicles);
 
     const dummy = new THREE.Object3D();
-    let carInstances = null;
-
+    // Shared contact shadows on devices without dynamic shadow maps.
+    const shadeMap=makeWorldTex(64,64,(ctx,w,h)=>{
+      const g=ctx.createRadialGradient(32,32,5,32,32,32);
+      g.addColorStop(0,'rgba(0,0,0,.72)');
+      g.addColorStop(.66,'rgba(0,0,0,.53)');
+      g.addColorStop(1,'rgba(0,0,0,0)');
+      ctx.fillStyle=g;
+      ctx.fillRect(0,0,w,h);
+    });
+    const shadeMat=new THREE.MeshBasicMaterial({map:shadeMap,transparent:true,depthWrite:false});
+    const shadeGeo=new THREE.PlaneGeometry(2.85,5.9).rotateX(-Math.PI/2).translate(0,.056,0);
+    const batches=[];
     if (cars.length) {
-      const bodyGeo = vehicleModels.car.body;
-      const cabinGeo = vehicleModels.car.cabin;
-      const wheelsGeo = vehicleModels.car.wheels;
-      const trimGeo = vehicleModels.car.trim;
-
       const bodyMat = addSnowDust(new THREE.MeshStandardMaterial({
         color: 0xffffff, roughness: 0.36, metalness: 0.45
       }), 0.52, 0.56, 1.1);
       const cabinMat = new THREE.MeshStandardMaterial({
-        color: 0x1d2d3d, roughness: 0.16, metalness: 0.72
+        color: 0x09151f, roughness: 0.26, metalness: 0.58
       });
       const wheelsMat = new THREE.MeshStandardMaterial({
         vertexColors: true, roughness: 0.80, metalness: 0.18
@@ -3599,105 +3327,80 @@ window.PVO = window.PVO || {};
         vertexColors: true, roughness: 0.42, metalness: 0.22
       });
 
-      const bodyInst = new THREE.InstancedMesh(bodyGeo, bodyMat, cars.length);
-      const cabinInst = new THREE.InstancedMesh(cabinGeo, cabinMat, cars.length);
-      const wheelsInst = new THREE.InstancedMesh(wheelsGeo, wheelsMat, cars.length);
-      const trimInst = new THREE.InstancedMesh(trimGeo, trimMat, cars.length);
-      carInstances = { body: bodyInst, cabin: cabinInst, wheels: wheelsInst, trim: trimInst };
-      Object.keys(carInstances).forEach((key) => {
-        carInstances[key].frustumCulled = false;
-      });
-
-      cars.forEach((c, i) => {
-        dummy.position.set(c.x, c.y, c.z);
-        dummy.rotation.set(0, c.rot, 0);
-        dummy.scale.set(c.sx, c.sy, c.sz);
-        dummy.updateMatrix();
-        bodyInst.setMatrixAt(i, dummy.matrix);
-        bodyInst.setColorAt(i, c.col);
-        cabinInst.setMatrixAt(i, dummy.matrix);
-        wheelsInst.setMatrixAt(i, dummy.matrix);
-        trimInst.setMatrixAt(i, dummy.matrix);
-      });
-      bodyInst.instanceMatrix.needsUpdate = true;
-      if (bodyInst.instanceColor) bodyInst.instanceColor.needsUpdate = true;
-      cabinInst.instanceMatrix.needsUpdate = true;
-      wheelsInst.instanceMatrix.needsUpdate = true;
-      trimInst.instanceMatrix.needsUpdate = true;
-
-      scene.add(bodyInst, cabinInst, wheelsInst, trimInst);
+      // Rotate all four wheels in the existing batch, around local X.
+      wheelsMat.onBeforeCompile=shader=>{
+        shader.vertexShader='attribute vec2 wheelCS;\n'+shader.vertexShader
+          .replace('#include <beginnormal_vertex>',`#include <beginnormal_vertex>
+            mat2 wheelRot=mat2(wheelCS.x,wheelCS.y,-wheelCS.y,wheelCS.x);
+            objectNormal.yz=wheelRot*objectNormal.yz;`)
+          .replace('#include <begin_vertex>',`#include <begin_vertex>
+            vec2 axle=vec2(.326,sign(position.z)*1.34);
+            transformed.yz=axle+wheelRot*(position.yz-axle);`);
+      };
+      for(const wagon of [false,true]){
+        const group=cars.filter(car=>!!car.wagon===wagon);
+        if(!group.length) continue;
+        const model=wagon?vehicleModels.wagon:vehicleModels.car;
+        const wheelCS=new THREE.InstancedBufferAttribute(new Float32Array(group.length*2),2).setUsage(THREE.DynamicDrawUsage);
+        model.wheels.setAttribute('wheelCS',wheelCS);
+        const meshes=[new THREE.InstancedMesh(model.body,bodyMat,group.length),
+          new THREE.InstancedMesh(model.cabin,cabinMat,group.length),
+          new THREE.InstancedMesh(model.wheels,wheelsMat,group.length),
+          new THREE.InstancedMesh(model.trim,trimMat,group.length),
+          new THREE.InstancedMesh(shadeGeo,shadeMat,group.length)];
+        // Rigid parts share a single transform buffer, including moving traffic.
+        for(const mesh of meshes){
+          mesh.frustumCulled=false;
+          mesh.instanceMatrix=meshes[0].instanceMatrix;
+          scene.add(mesh);
+        }
+        batches.push(meshes[0]);
+        group.forEach((car,i)=>{
+          car.batch=meshes[0]; car.slot=i;
+          wheelCS.setXY(i,1,0);
+          car.wheelCS=wheelCS; car.angle=0;
+          dummy.position.set(car.x,car.y,car.z);
+          dummy.rotation.set(0,car.rot,0);
+          dummy.scale.set(car.sx,car.sy,car.sz);
+          dummy.updateMatrix();
+          car.batch.setMatrixAt(i,dummy.matrix);
+          car.batch.setColorAt(i,car.col);
+        });
+      }
     }
 
-    PVO.updateCityTraffic = function (dt) {
-      if (!trafficVehicles.length || !carInstances) return;
+    PVO.trafficSnapshot = () => trafficVehicles.map(({car:c,slide:h,vx,vz})=>
+      [c.x,c.z,c.rot,vx,vz,h.rock*Math.sin(h.cooldown*28)]);
+    PVO.updateCityTraffic = function (dt, replicas) {
+      if (!trafficVehicles.length || !batches.length) return;
       const step = Math.min(Math.max(dt, 0), 0.05);
       if (!step) return;
 
-      trafficVehicles.forEach((vehicle) => {
-        let targetSpeed = vehicle.desiredSpeed;
-        if (vehicle.turnTimer > 0) {
-          vehicle.turnTimer = Math.max(0, vehicle.turnTimer - step);
-          targetSpeed = 0;
-        } else if (vehicle.pauseTimer > 0) {
-          vehicle.pauseTimer = Math.max(0, vehicle.pauseTimer - step);
-          targetSpeed = 0;
-        } else {
-          vehicle.pauseIn -= step;
-          if (vehicle.pauseIn <= 0) {
-            vehicle.pauseTimer = 4 + Math.random() * 3;
-            vehicle.pauseIn = 25 + Math.random() * 35;
-            targetSpeed = 0;
-          }
-        }
-
-        trafficVehicles.forEach((leader) => {
-          if (leader === vehicle || leader.route !== vehicle.route ||
-              leader.direction !== vehicle.direction) return;
-          const gap = (leader.position - vehicle.position) * vehicle.direction;
-          if (gap > 0 && gap < 8) {
-            targetSpeed = Math.min(targetSpeed, Math.max(0, (gap - 4.9) * 1.25));
-          }
-        });
-
-        const acceleration = targetSpeed < vehicle.speed ? 5.2 : 1.5;
-        vehicle.speed += THREE.MathUtils.clamp(
-          targetSpeed - vehicle.speed,
-          -acceleration * step,
-          acceleration * step
-        );
-        vehicle.position += vehicle.direction * vehicle.speed * step;
-        if (vehicle.position >= vehicle.route.end) {
-          vehicle.position = vehicle.route.end;
-          vehicle.speed = 0;
-          vehicle.direction = -1;
-          vehicle.turnTimer = 1.2 + Math.random() * 0.8;
-        } else if (vehicle.position <= vehicle.route.start) {
-          vehicle.position = vehicle.route.start;
-          vehicle.speed = 0;
-          vehicle.direction = 1;
-          vehicle.turnTimer = 1.2 + Math.random() * 0.8;
-        }
-
-        setTrafficCarPose(vehicle);
+      trafficVehicles.forEach((vehicle,i) => {
         const car = vehicle.car;
+        const remote=replicas?.[i];
+        let travel,rock;
+        if (remote) {
+          const [x,z,rot,vx,vz,tilt]=remote;
+          travel=(x-car.x)*Math.sin(rot)+(z-car.z)*Math.cos(rot);
+          Object.assign(car,{x,z,rot,y:PVO.getTerrainSurfaceHeight(x,z)+.014});
+          vehicle.vx=vx; vehicle.vz=vz; rock=tilt;
+        } else travel=PVO.trafficDynamics.advance(vehicle,step);
+        car.angle=(car.angle+travel/(.326*car.sy))%(2*Math.PI);
+        car.wheelCS.setXY(car.slot,Math.cos(car.angle),Math.sin(car.angle));
+        car.wheelCS.needsUpdate=true;
         updateBuildingHitboxBounds(
           vehicle.hitbox, car.x, car.z, car.y,
           0.96 * car.sx, 2.15 * car.sz, 1.55 * car.sy, car.rot
         );
         dummy.position.set(car.x, car.y, car.z);
-        dummy.rotation.set(0, car.rot, 0);
+        const hit=vehicle.slide;
+        dummy.rotation.set(0, car.rot, .105*(rock ?? hit.rock*Math.sin(hit.cooldown*28)), 'YXZ');
         dummy.scale.set(car.sx, car.sy, car.sz);
         dummy.updateMatrix();
-        carInstances.body.setMatrixAt(vehicle.instanceIndex, dummy.matrix);
-        carInstances.cabin.setMatrixAt(vehicle.instanceIndex, dummy.matrix);
-        carInstances.wheels.setMatrixAt(vehicle.instanceIndex, dummy.matrix);
-        carInstances.trim.setMatrixAt(vehicle.instanceIndex, dummy.matrix);
+        car.batch.setMatrixAt(car.slot,dummy.matrix);
       });
-
-      carInstances.body.instanceMatrix.needsUpdate = true;
-      carInstances.cabin.instanceMatrix.needsUpdate = true;
-      carInstances.wheels.instanceMatrix.needsUpdate = true;
-      carInstances.trim.instanceMatrix.needsUpdate = true;
+      for(const mesh of batches) mesh.instanceMatrix.needsUpdate=true;
     };
 
     if (vans.length) {
@@ -3741,76 +3444,16 @@ window.PVO = window.PVO || {};
       vanCabinInst.instanceMatrix.needsUpdate = true;
       vanWheelsInst.instanceMatrix.needsUpdate = true;
       vanTrimInst.instanceMatrix.needsUpdate = true;
-      scene.add(vanBodyInst, vanCabinInst, vanWheelsInst, vanTrimInst);
+      const shade=new THREE.InstancedMesh(shadeGeo,shadeMat,vans.length);
+      shade.instanceMatrix=vanBodyInst.instanceMatrix;
+      scene.add(vanBodyInst, vanCabinInst, vanWheelsInst, vanTrimInst,shade);
     }
   }
 
   function createCityProps(scene) {
-    const low = PVO.isTouchDevice || getQuality() === 'low';
-    const candidates = [];
-
-    TOWN_STREETS.forEach((street, streetIndex) => {
-      const start = street.from;
-      const end = street.to;
-      const length = end - start;
-      const sampleCount = Math.max(2, Math.floor(length / 88));
-      for (let sample = 1; sample < sampleCount; sample++) {
-        const along = start + length * sample / sampleCount;
-        const side = (sample + streetIndex) % 2 === 0 ? -1 : 1;
-        const offset = street.hw + 2.8;
-        const x = street.axis === 'x' ? along : street.fixed + side * offset;
-        const z = street.axis === 'x' ? street.fixed + side * offset : along;
-        if (isInParkingLot(x, z, 2.4) || !isClearOfHighrises(x, z, 1.4)) continue;
-        candidates.push({
-          x,
-          z,
-          rot: street.axis === 'x'
-            ? (side > 0 ? 0 : Math.PI)
-            : (side > 0 ? Math.PI * 0.5 : -Math.PI * 0.5)
-        });
-      }
-    });
-
-    const maxLamps = low ? 16 : 32;
-    const lampCount = Math.min(maxLamps, candidates.length);
-    if (!lampCount) return;
-    const lamps = Array.from({ length: lampCount }, (_, index) =>
-      candidates[Math.floor((index + 0.5) * candidates.length / lampCount)]
-    );
-
-    const lampGeo = mergeColoredGeos([
-      { geo: new THREE.CylinderGeometry(0.08, 0.12, 5.8, 6).translate(0, 2.9, 0), color: 0x53616b },
-      { geo: new THREE.CylinderGeometry(0.18, 0.22, 0.24, 8).translate(0, 0.12, 0), color: 0x3e4951 },
-      { geo: new THREE.BoxGeometry(0.08, 0.08, 1.25).translate(0, 5.62, -0.46), color: 0x53616b },
-      { geo: new THREE.BoxGeometry(0.68, 0.16, 0.42).translate(0, 5.55, -1.02), color: 0x37434c }
-    ]);
-    const lampMaterial = new THREE.MeshStandardMaterial({
-      vertexColors: true, roughness: 0.76, metalness: 0.36
-    });
-    const lightMaterial = new THREE.MeshBasicMaterial({ color: 0xffe1ae });
-    const lampInstances = new THREE.InstancedMesh(lampGeo, lampMaterial, lampCount);
-    const lightGeo = new THREE.BoxGeometry(0.44, 0.045, 0.22).translate(0, 5.455, -1.02);
-    const lightInstances = new THREE.InstancedMesh(lightGeo, lightMaterial, lampCount);
-    const transform = new THREE.Object3D();
-
-    lamps.forEach((lamp, index) => {
-      const groundY = PVO.getTerrainSurfaceHeight(lamp.x, lamp.z);
-      transform.position.set(lamp.x, groundY, lamp.z);
-      transform.rotation.set(0, lamp.rot, 0);
-      transform.scale.set(1, 1, 1);
-      transform.updateMatrix();
-      lampInstances.setMatrixAt(index, transform.matrix);
-      lightInstances.setMatrixAt(index, transform.matrix);
-      registerBuildingBounds(lamp.x, lamp.z, groundY, 0.16, 0.16, 6.0, lamp.rot, 0.9);
-    });
-
-    lampInstances.instanceMatrix.needsUpdate = true;
-    lightInstances.instanceMatrix.needsUpdate = true;
-    lampInstances.castShadow = false;
-    lampInstances.receiveShadow = false;
-    lightInstances.castShadow = false;
-    lightInstances.receiveShadow = false;
-    scene.add(lampInstances, lightInstances);
+    const ground=(x,z)=>PVO.getTerrainSurfaceHeight(x,z)-getRoadSurfaceOffset(x,z);
+    PVO.buildStreetscape(scene,cityStreets,highriseHitboxes,ground,
+      PVO.isTouchDevice||getQuality()==='low',isInParkingLot);
   }
 
   function createFiringPosition(scene, wTex, textures) {
@@ -4001,13 +3644,23 @@ window.PVO = window.PVO || {};
       grassMesh.setColorAt(placed, col);
       placed++;
     }
-    grassMesh.count = placed;
+    // Keep the random sequence and layout stable when switching quality.
+    PVO.updateGrassBudget = () => {
+      grassMesh.count = Math.min(placed, getQuality()==='low' ? 2000 : PVO.lightGraphics ? 3200 : placed);
+    };
+    PVO.updateGrassBudget();
     grassMesh.instanceMatrix.needsUpdate = true;
     if (grassMesh.instanceColor) grassMesh.instanceColor.needsUpdate = true;
     grassMesh.receiveShadow = false;
-    scene.add(grassMesh);
+    // Grass is confined to a 116 m radius around the firing position.
+    mergedGrassGeo.boundingSphere=new THREE.Sphere(new THREE.Vector3(),120);
+    grassMesh.frustumCulled=true;
+    const grassLod=new THREE.LOD();
+    grassLod.addLevel(grassMesh,0);
+    grassLod.addLevel(new THREE.Group(),PVO.isTouchDevice||getQuality()==='low'?182:265);
+    scene.add(grassLod);
 
-    const bushGeo = new THREE.DodecahedronGeometry(1.15, 1);
+    const bushGeo = roughen(new THREE.DodecahedronGeometry(1.15, (PVO.isTouchDevice||getQuality()==='low')?0:1),.23);
     const bushMat = addSnowDust(new THREE.MeshStandardMaterial({
       map: wTex.foliageDiff,
       bumpMap: wTex.foliageBump,
@@ -4046,6 +3699,8 @@ window.PVO = window.PVO || {};
     bushMesh.count = bPlaced;
     bushMesh.instanceMatrix.needsUpdate = true;
     if (bushMesh.instanceColor) bushMesh.instanceColor.needsUpdate = true;
+    bushGeo.boundingSphere=new THREE.Sphere(new THREE.Vector3(),242);
+    bushMesh.frustumCulled=true;
     scene.add(bushMesh);
   }
 
@@ -4117,18 +3772,22 @@ window.PVO = window.PVO || {};
       stone(x, z, 0.55 + rand() * 1.15);
     }
 
-    groups.forEach((items, i) => batch(scene, roughen(new THREE.IcosahedronGeometry(1, i), 0.17), mat, items, i !== 0));
+    // On mobile, use the same two stone meshes for the whole map.
+    if(PVO.isTouchDevice || getQuality()==='low'){
+      batch(scene,roughen(new THREE.IcosahedronGeometry(1,0),.13),mat,groups[0].concat(groups[1]),false);
+      batch(scene,roughen(new THREE.IcosahedronGeometry(1,1),.17),mat,groups[2]);
+    }else groups.forEach((items,i)=>batch(scene,roughen(new THREE.IcosahedronGeometry(1,i),.17),mat,items,i!==0));
   }
 
-  function spruce(detail, rng = rand) {
+  function spruce(detail, rng = rand, simple = false) {
     const pos = [], uv = [], colors = [], idx = [];
-    const layers = detail ? 10 : 6, n = detail ? 32 : 16;
+    const layers = detail ? 10 : 6, n = detail ? (simple ? 16 : 32) : (simple ? 10 : 16);
     for (let l = 0; l < layers; l++) {
       const f = l / layers, r = (3.05 - 2.59 * f) * (1 + rng() * 0.12), y = 2.25 + f * 10.9, base = pos.length / 3;
       const turn = l * 2.399;
       for (let j = 0; j < 3; j++) for (let k = 0; k <= n; k++) {
         const a = (k % n) * tau / n + turn, tip = k % 2 === 0;
-        const length = r * (j === 0 ? 0.01 : j === 1 ? 0.56 : tip ? 1.12 : 0.72) * (1 + 0.085 * Math.cos(5 * a));
+        const length = r * (j === 0 ? 0.01 : j === 1 ? 0.56 : tip ? 1.12 : 0.72) * (1 + 0.13 * Math.cos(5 * a) + .055*Math.sin(9*a+y));
         const height = y + (j === 0 ? 3.15 - f * 1.0 : j === 1 ? 1.13 : tip ? -0.42 : 0.22) + 0.19 * Math.cos(3 * a);
         pos.push(Math.cos(a) * length, height, Math.sin(a) * length);
         uv.push(k / n * 2, 1 - j * 0.5);
@@ -4149,13 +3808,23 @@ window.PVO = window.PVO || {};
     return g;
   }
 
+  function shadedCrown(detail) {
+    const geo=roughen(new THREE.IcosahedronGeometry(1,detail),.21);
+    const p=geo.attributes.position, rgb=[];
+    for(let i=0;i<p.count;i++){
+      const light=.82+.24*p.getY(i)+.08*Math.sin(p.getX(i)*10+p.getZ(i)*6);
+      rgb.push(light*.94,light,light*.89);
+    }
+    geo.setAttribute('color',new THREE.Float32BufferAttribute(rgb,3));
+    return geo;
+  }
   function createForest(scene, wTex) {
     const bark = addSnowDust(new THREE.MeshStandardMaterial({
       map: wTex.barkDiff, bumpMap: wTex.barkBump, bumpScale: 0.09, roughness: 1
     }), 0.26, 0.58, 0.6);
 
     const leaves = addSnowDust(new THREE.MeshLambertMaterial({
-      map: wTex.foliageDiff
+      map: wTex.foliageDiff, vertexColors:true
     }), 0.62, 0.36, 0.45);
 
     const needles = addSnowDust(new THREE.MeshLambertMaterial({
@@ -4223,8 +3892,8 @@ window.PVO = window.PVO || {};
     batch(scene, trunk, bark, trunks, true);
     batch(scene, new THREE.CylinderGeometry(0.08, 0.22, 1, 6), bark, arms, false, false);
     for (let j = 0; j < 2; j++) {
-      batch(scene, spruce(j), needles, firs[j], !!j, false);
-      batch(scene, roughen(new THREE.IcosahedronGeometry(1, j ? 2 : 0), 0.18), leaves, crowns[j], !!j, false);
+      batch(scene, spruce(j,rand,PVO.lightGraphics), needles, firs[j], !!j, false);
+      batch(scene, shadedCrown(j ? (PVO.lightGraphics ? 1 : 2) : 0), leaves, crowns[j], !!j, false);
     }
   }
 
@@ -4380,6 +4049,7 @@ window.PVO = window.PVO || {};
     const wrapMats = giftPalettes.map(p => new THREE.MeshStandardMaterial({ color: p.wrap, roughness: 0.48, metalness: 0.08 }));
     const ribbonMats = giftPalettes.map(p => new THREE.MeshStandardMaterial({ color: p.ribbon, roughness: 0.32, metalness: 0.55 }));
 
+    const decorParts = [[], [], []];
     function createGiftBox(x, z, w, h, d, ry, paletteIdx) {
       const idx = paletteIdx % giftPalettes.length;
       const g = new THREE.Group();
@@ -4433,8 +4103,12 @@ window.PVO = window.PVO || {};
       cap.scale.set(w * 0.58, 0.065, d * 0.52);
       cap.position.set((randNY() - 0.5) * w * 0.28, h * 0.5 + lidH * 0.18, (randNY() - 0.5) * d * 0.28);
       g.add(cap);
-
-      scene.add(g);
+      // Static decorations only. Collectible gifts have separate objects and hit tests.
+      g.updateMatrixWorld(true);
+      for (const child of g.children) {
+        const index = child.material===wrapMat ? 0 : child.material===ribMat ? 1 : 2;
+        decorParts[index].push({geo:child.geometry.clone().applyMatrix4(child.matrixWorld),color:child.material.color});
+      }
     }
 
     const bulbPoints = [];
@@ -4625,6 +4299,13 @@ window.PVO = window.PVO || {};
       );
       placedRare++;
     }
+    [wrapMats[0], ribbonMats[0], snowCapMat].forEach((material,i)=>{
+      material.color.set(0xffffff);
+      material.vertexColors=true;
+      const mesh=new THREE.Mesh(mergeColoredGeos(decorParts[i]),material);
+      mesh.castShadow=mesh.receiveShadow=i===0;
+      scene.add(mesh);
+    });
   }
 
   // ------------------------------------------------------------------

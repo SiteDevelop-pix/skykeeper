@@ -1,9 +1,45 @@
 rules_version = '2';
-
 service cloud.firestore {
   match /databases/{database}/documents {
     match /profiles/{uid} {
       allow read, create, update, delete: if request.auth != null && request.auth.uid == uid;
+    }
+    function valid(code) {
+      return request.auth != null && code.matches('[A-HJ-NP-Z2-9]{7}');
+    }
+    function live() {
+      return request.time < resource.data.created + duration.value(10,'m');
+    }
+    match /coopRooms/{code} {
+      function member() { return request.auth.uid in [resource.data.host,resource.data.guest]; }
+      function changed(fields) { return request.resource.data.diff(resource.data).affectedKeys().hasOnly(fields); }
+      function key(k) { return k is string && (k == '' || k.matches('[0-9a-f]{64}')); }
+      function sdp(v) { return v is string && v.size()>0 && v.size()<24576; }
+      allow get: if valid(code) && member();
+      allow create: if valid(code) && key(request.resource.data.lock) && request.resource.data == {
+        'host':request.auth.uid,'created':request.time,'guest':'','offer':'','answer':'',
+        'lock':request.resource.data.lock,'proof':''
+      };
+      allow update: if valid(code) && live() && (
+        (resource.data.guest == '' && request.auth.uid == resource.data.host && changed(['lock']) && key(request.resource.data.lock)) ||
+        (resource.data.guest == '' && request.auth.uid != resource.data.host && changed(['guest','proof']) &&
+          request.resource.data.guest == request.auth.uid && request.resource.data.proof == resource.data.lock) ||
+        (changed(['offer']) && resource.data.guest != '' && request.auth.uid == resource.data.host &&
+          resource.data.offer == '' && sdp(request.resource.data.offer)) ||
+        (changed(['answer']) && request.auth.uid == resource.data.guest && resource.data.offer != '' &&
+          resource.data.answer == '' && sdp(request.resource.data.answer))
+      );
+      allow delete: if valid(code) && (member() || !live());
+    }
+    match /coopDirectory/{code} {
+      function room() { return getAfter(/databases/$(database)/documents/coopRooms/$(code)).data; }
+      allow list: if request.auth != null && request.query.limit <= 20;
+      allow get: if valid(code);
+      allow create, update: if valid(code) && room().host == request.auth.uid && room().guest == '' &&
+        request.resource.data.name is string && request.resource.data.name.size() <= 24 &&
+        request.resource.data == {'name':request.resource.data.name,'locked':room().lock != '',
+          'created':room().created,'owner':request.auth.uid};
+      allow delete: if valid(code) && (resource == null || resource.data.owner == request.auth.uid || !live());
     }
   }
 }

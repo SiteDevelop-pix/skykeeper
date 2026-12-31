@@ -368,6 +368,7 @@
           }),
           mirror: new THREE.MeshStandardMaterial({ color: 0xb8c8d0, roughness: 0.08, metalness: 0.95 })
         };
+        mats.camoMat = mats.olive;
 
         function addBox(parent, w, h, d, x, y, z, mat, rx, ry, rz) {
           const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
